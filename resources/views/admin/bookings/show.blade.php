@@ -18,6 +18,12 @@
                 <span>Hủy Đơn Đặt Này</span>
             </button>
         @endif
+        @if($booking->payment_status !== 'paid' && in_array($booking->payment_method, ['vietqr', 'cash'], true) && $booking->status !== 'cancelled')
+            <form method="POST" action="{{ route('admin.bookings.confirm-payment', $booking->id) }}" onsubmit="return confirm('Xác nhận đã nhận đủ khoản thanh toán cho đơn này?')">
+                @csrf
+                <button class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">Xác nhận đã nhận tiền</button>
+            </form>
+        @endif
     </div>
 
     <!-- Main Card -->
@@ -46,7 +52,7 @@
                 @endif
 
                 <span class="px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200">
-                    {{ $booking->payment_method === 'pay_at_venue' ? 'Thanh toán tại sân' : $booking->payment_method }}
+                    {{ ['wallet' => 'Ví GoSport', 'vietqr' => 'VietQR', 'cash' => 'Tiền mặt', 'vnpay' => 'VNPay', 'pay_at_venue' => 'Thanh toán tại sân'][$booking->payment_method] ?? $booking->payment_method }}
                 </span>
                 <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
                     {{ $booking->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán' }}
