@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\Review;
+use App\Models\PaymentTransaction;
 use App\Services\BookingService;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
@@ -55,7 +56,9 @@ class CustomerBookingController extends Controller
             ->where('user_id', Auth::id())
             ->firstOrFail();
 
-        return view('customer.booking_detail', compact('booking'));
+        $paymentTransaction = PaymentTransaction::where('booking_id', $booking->id)->latest('id')->first();
+
+        return view('customer.booking_detail', compact('booking', 'paymentTransaction'));
     }
 
     public function submitReview(Request $request, string|int $id)

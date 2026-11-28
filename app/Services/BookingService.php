@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\Booking;
 use App\Models\Court;
+use App\Models\PaymentTransaction;
 use App\Models\User;
+use App\Models\WalletAccount;
 use App\Models\VoucherRedemption;
 use App\Models\Venue;
 use Carbon\Carbon;
@@ -37,7 +39,8 @@ class BookingService
         string $date,
         array $slots, // [['court_id' => 1, 'start_time' => '18:00:00', 'end_time' => '19:00:00'], ...]
         ?string $notes = null,
-        ?string $voucherCode = null
+        ?string $voucherCode = null,
+        string $paymentMethod = 'cash'
     ): Booking {
         if (empty($slots)) {
             throw new Exception("Vui lòng chọn ít nhất một khung giờ đặt sân.");
@@ -51,7 +54,11 @@ class BookingService
             return $a['court_id'] <=> $b['court_id'];
         });
 
-        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode) {
+        if (! in_array($paymentMethod, ['wallet', 'vietqr', 'cash'], true)) {
+            throw new Exception('Phương thức thanh toán không hợp lệ.');
+        }
+
+        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod) {
             $totalAmount = 0.00;
             $itemsData = [];
 
@@ -99,7 +106,19 @@ class BookingService
             $bookingCode = 'GS-' . date('Ymd') . '-' . strtoupper(Str::random(6));
             $checkInToken = 'GSCK-' . Str::uuid()->toString();
 
-            // 5. Create confirmed booking with unpaid status (Pay at venue)
+            $finalAmount = max(0.00, $totalAmount - $discountAmount);
+            $wallet = null;
+            if ($paymentMethod === 'wallet' && $finalAmount > 0) {
+                $wallet = WalletAccount::where('user_id', $user->id)->lockForUpdate()->first();
+                if (! $wallet || $wallet->status !== 'active') {
+                    throw new Exception('Ví GoSport chưa sẵn sàng để thanh toán.');
+                }
+                if ((float) $wallet->balance - (float) $wallet->frozen_balance < $finalAmount) {
+                    throw new Exception('Số dư khả dụng trong Ví GoSport không đủ.');
+                }
+            }
+
+            // Create the booking and payment records atomically with the slot reservation.
             $booking = Booking::create([
                 'booking_code' => $bookingCode,
                 'user_id' => $user->id,
@@ -107,13 +126,52 @@ class BookingService
                 'booking_date' => $date,
                 'total_amount' => $totalAmount,
                 'discount_amount' => $discountAmount,
-                'final_amount' => max(0.00, $totalAmount - $discountAmount),
-                'status' => 'confirmed',
-                'payment_status' => 'unpaid',
-                'payment_method' => 'pay_at_venue',
+                'final_amount' => $finalAmount,
+                'status' => $paymentMethod === 'vietqr' && $finalAmount > 0 ? 'pending_payment' : 'confirmed',
+                'payment_status' => $paymentMethod === 'wallet' || $finalAmount <= 0 ? 'paid' : 'unpaid',
+                'payment_method' => $paymentMethod,
                 'check_in_token' => $checkInToken,
                 'notes' => $notes,
             ]);
+
+            $payment = PaymentTransaction::create([
+                'transaction_code' => 'GS'.$booking->id.'-'.Str::upper(Str::random(12)),
+                'booking_id' => $booking->id,
+                'user_id' => $user->id,
+                'gateway' => $paymentMethod,
+                'amount' => $finalAmount,
+                'currency' => 'VND',
+                'status' => $paymentMethod === 'wallet' || $finalAmount <= 0 ? 'succeeded' : 'pending',
+                'paid_at' => $paymentMethod === 'wallet' || $finalAmount <= 0 ? now() : null,
+            ]);
+
+            if ($paymentMethod === 'wallet' && $finalAmount > 0 && $wallet) {
+                $balanceAfter = (float) $wallet->balance - $finalAmount;
+                $wallet->update(['balance' => $balanceAfter]);
+                $wallet->ledgerEntries()->create([
+                    'type' => 'booking_payment',
+                    'amount' => $finalAmount,
+                    'balance_after' => $balanceAfter,
+                    'description' => 'Thanh toán đặt sân '.$booking->booking_code,
+                    'reference_id' => $payment->transaction_code,
+                ]);
+            }
+
+            if ($paymentMethod === 'vietqr' && $finalAmount > 0) {
+                $bankId = config('services.vietqr.bank_id');
+                $accountNo = config('services.vietqr.account_no');
+                $accountName = config('services.vietqr.account_name');
+                $payment->update(['gateway_response' => [
+                    'transfer_content' => $booking->booking_code,
+                    'qr_url' => $bankId && $accountNo
+                        ? 'https://img.vietqr.io/image/'.rawurlencode($bankId).'-'.rawurlencode($accountNo).'-compact2.png?'.http_build_query([
+                            'amount' => (int) round($finalAmount),
+                            'addInfo' => $booking->booking_code,
+                            'accountName' => $accountName,
+                        ])
+                        : null,
+                ]]);
+            }
 
             // 6. Record voucher use only after the booking is created successfully
             if ($voucher && $discountAmount > 0) {
@@ -136,11 +194,11 @@ class BookingService
             // 8. Record initial status history
             $booking->statusHistories()->create([
                 'old_status' => null,
-                'new_status' => 'confirmed',
+                'new_status' => $booking->status,
                 'changed_by_user_id' => $user->id,
-                'reason' => $voucher
-                    ? 'Đặt sân thành công - áp dụng mã '.$voucher->code.' và thanh toán tại sân'
-                    : 'Đặt sân thành công - Thanh toán tại sân',
+                'reason' => $paymentMethod === 'wallet'
+                    ? 'Đặt sân và thanh toán bằng Ví GoSport'
+                    : ($paymentMethod === 'vietqr' ? 'Đặt sân, chờ thanh toán VietQR' : 'Đặt sân, thanh toán tiền mặt tại sân'),
             ]);
 
             return $booking;
@@ -160,7 +218,31 @@ class BookingService
         }
 
         return DB::transaction(function () use ($booking, $user, $reason) {
+            $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if ($booking->status === 'cancelled') {
+                return ['success' => false, 'message' => 'Đơn đặt sân này đã được hủy trước đó.'];
+            }
+
             $oldStatus = $booking->status;
+
+            $payment = PaymentTransaction::where('booking_id', $booking->id)->latest('id')->lockForUpdate()->first();
+            if ($payment && $payment->status === 'pending') {
+                $payment->update(['status' => 'cancelled']);
+            }
+            if ($booking->payment_method === 'wallet' && $booking->payment_status === 'paid' && $payment?->status === 'succeeded' && (float) $payment->amount > 0) {
+                $wallet = WalletAccount::where('user_id', $booking->user_id)->lockForUpdate()->firstOrFail();
+                $balanceAfter = (float) $wallet->balance + (float) $payment->amount;
+                $wallet->update(['balance' => $balanceAfter]);
+                $wallet->ledgerEntries()->create([
+                    'type' => 'refund',
+                    'amount' => $payment->amount,
+                    'balance_after' => $balanceAfter,
+                    'description' => 'Hoàn tiền hủy đặt sân '.$booking->booking_code,
+                    'reference_id' => $payment->transaction_code,
+                ]);
+                $payment->update(['status' => 'refunded']);
+                $booking->update(['payment_status' => 'refunded']);
+            }
 
             $booking->update([
                 'status' => 'cancelled',

@@ -290,6 +290,28 @@
                 </div>
                 <p class="mt-2 text-[11px] text-slate-500">Mã sẽ được kiểm tra lại trên hệ thống và tự động trừ vào tổng tiền nếu đủ điều kiện.</p>
             </div>
+
+        </div>
+
+        <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-md mb-8">
+            <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Bước 4</span>
+            <h2 class="text-xl sm:text-2xl font-bold text-slate-900 font-headline mt-0.5 mb-3">Phương thức thanh toán</h2>
+            <p class="mb-4 text-xs text-slate-500">Chọn cách thanh toán cho đơn đặt sân. Bạn có thể chọn trước khi chọn khung giờ.</p>
+            <div class="grid gap-3 sm:grid-cols-3">
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                    <input type="radio" name="payment_method" value="wallet" @checked(old('payment_method') === 'wallet') class="mt-1 accent-blue-600">
+                    <span><strong class="block text-sm text-slate-800">Ví GoSport</strong><span class="text-xs text-slate-500">Trừ số dư ngay khi đặt sân</span></span>
+                </label>
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                    <input type="radio" name="payment_method" value="vietqr" @checked(old('payment_method') === 'vietqr') class="mt-1 accent-blue-600">
+                    <span><strong class="block text-sm text-slate-800">VietQR</strong><span class="text-xs text-slate-500">Quét mã và chuyển khoản</span></span>
+                </label>
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                    <input type="radio" name="payment_method" value="cash" @checked(old('payment_method', 'cash') === 'cash') class="mt-1 accent-blue-600">
+                    <span><strong class="block text-sm text-slate-800">Tiền mặt</strong><span class="text-xs text-slate-500">Thanh toán tại quầy</span></span>
+                </label>
+            </div>
+            @error('payment_method')<p class="mt-2 text-xs text-rose-600">{{ $message }}</p>@enderror
         </div>
 
         <!-- Sticky Bottom Booking Summary Bar -->
@@ -315,7 +337,7 @@
 
             <div class="flex items-center gap-5 w-full sm:w-auto justify-between sm:justify-end">
                 <div class="text-right">
-                    <span class="text-xs text-slate-500 block font-medium">Tổng tiền (Thanh toán tại sân)</span>
+                        <span class="text-xs text-slate-500 block font-medium">Tổng tiền</span>
                     <span class="text-2xl sm:text-3xl font-extrabold text-blue-600 font-headline" x-text="formatMoney(totalPrice)"></span>
                 </div>
 

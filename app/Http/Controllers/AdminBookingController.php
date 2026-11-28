@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\Venue;
+use App\Models\PaymentTransaction;
 use App\Services\BookingService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 
 class AdminBookingController extends Controller
@@ -100,6 +103,38 @@ class AdminBookingController extends Controller
         }
 
         return back()->with('error', $result['message']);
+    }
+
+    public function confirmPayment(string|int $id)
+    {
+        DB::transaction(function () use ($id) {
+            $booking = Booking::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($booking->payment_status === 'paid') return;
+            if ($booking->status === 'cancelled' || ! in_array($booking->payment_method, ['vietqr', 'cash'], true)) {
+                abort(422, 'Đơn không đủ điều kiện xác nhận thanh toán.');
+            }
+
+            $payment = PaymentTransaction::where('booking_id', $booking->id)
+                ->whereIn('gateway', ['vietqr', 'cash'])->latest('id')->lockForUpdate()->firstOrFail();
+            $payment->update(['status' => 'succeeded', 'paid_at' => now()]);
+            $booking->update(['payment_status' => 'paid', 'status' => 'confirmed']);
+
+            DB::table('invoices')->insertOrIgnore([
+                'invoice_code' => 'INV-'.now()->format('Ymd').'-'.strtoupper(Str::random(8)),
+                'booking_id' => $booking->id,
+                'payment_transaction_id' => $payment->id,
+                'customer_name' => $booking->user?->name,
+                'customer_phone' => $booking->user?->phone,
+                'subtotal' => $booking->total_amount,
+                'tax_amount' => 0,
+                'total' => $booking->final_amount,
+                'payment_method' => $booking->payment_method,
+                'status' => 'paid',
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Đã xác nhận khoản thanh toán và phát hành hóa đơn.');
     }
 
 }

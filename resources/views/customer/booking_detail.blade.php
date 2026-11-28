@@ -35,7 +35,7 @@
                     </span>
                 @endif
                 <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
-                    {{ $booking->payment_method === 'vnpay' ? 'VNPAY' : 'THANH TOÁN TẠI SÂN' }}
+                    {{ ['vnpay' => 'VNPAY', 'wallet' => 'VÍ GOSPORT', 'vietqr' => 'VIETQR', 'cash' => 'TIỀN MẶT'][$booking->payment_method] ?? 'THANH TOÁN TẠI SÂN' }}
                 </span>
             </div>
         </div>
@@ -77,7 +77,7 @@
                     {{ $booking->booking_code }}
                 </div>
                 <p class="text-xs text-slate-300 mt-2">
-                    Vui lòng xuất trình mã đơn đặt sân này tại quầy lễ tân để thanh toán và nhận sân.
+                    {{ $booking->payment_status === 'paid' ? 'Xuất trình mã đơn tại quầy lễ tân để nhận sân.' : 'Xuất trình mã đơn tại quầy lễ tân để thanh toán và nhận sân.' }}
                 </p>
             </div>
             <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 text-xs font-medium text-slate-200">
@@ -97,11 +97,23 @@
             </div>
         @endif
 
+        @if($booking->payment_method === 'vietqr' && $booking->payment_status !== 'paid' && $paymentTransaction)
+            <div class="my-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
+                <h3 class="font-bold text-emerald-900">Thanh toán bằng VietQR</h3>
+                <p class="mt-1 text-xs text-emerald-800">Chuyển đúng {{ number_format($booking->final_amount, 0, ',', '.') }} đ với nội dung <strong>{{ $paymentTransaction->gateway_response['transfer_content'] ?? $booking->booking_code }}</strong>. Đơn sẽ được xác nhận sau khi GoSport nhận và đối soát khoản chuyển.</p>
+                @if(!empty($paymentTransaction->gateway_response['qr_url']))
+                    <img src="{{ $paymentTransaction->gateway_response['qr_url'] }}" alt="Mã thanh toán VietQR" class="mx-auto mt-4 w-56 rounded-xl bg-white p-2">
+                @else
+                    <p class="mt-3 text-xs text-amber-800">Vui lòng liên hệ GoSport để lấy thông tin tài khoản nhận chuyển khoản.</p>
+                @endif
+            </div>
+        @endif
+
         <!-- Financial Summary -->
         <div class="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
             <div class="flex justify-between">
                 <span class="text-slate-500">Hình thức thanh toán:</span>
-                <span class="font-bold text-slate-800">{{ $booking->payment_method === 'vnpay' ? 'VNPay' : 'Thanh toán tại sân khi nhận sân' }}</span>
+                <span class="font-bold text-slate-800">{{ ['vnpay' => 'VNPay', 'wallet' => 'Ví GoSport', 'vietqr' => 'VietQR', 'cash' => 'Tiền mặt tại sân'][$booking->payment_method] ?? 'Thanh toán tại sân khi nhận sân' }}</span>
             </div>
             <div class="flex justify-between">
                 <span class="text-slate-500">Trạng thái thanh toán:</span>
