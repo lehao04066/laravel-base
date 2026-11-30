@@ -158,6 +158,9 @@
                             <button type="button" onclick="fillRole('staff@gosport.vn', 'password123')" class="p-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-left transition truncate">
                                 🧾 Lễ Tân (Front Desk)
                             </button>
+                            <button type="button" onclick="fillRole('owner@gosport.vn', 'password123')" class="p-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold text-left transition truncate">
+                                🏟️ Chủ Sân (Owner)
+                            </button>
                         </div>
                     </div>
                 </div>
