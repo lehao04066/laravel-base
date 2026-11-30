@@ -16,6 +16,9 @@ class AuthController extends Controller
             if (Auth::user()->isAdmin()) {
                 return redirect()->route('admin.dashboard');
             }
+            if (Auth::user()->role === 'staff') {
+                return redirect()->route('staff.dashboard');
+            }
             return redirect()->route('home');
         }
         return view('auth.login');
@@ -40,6 +43,9 @@ class AuthController extends Controller
             $user = Auth::user();
             if ($user->isAdmin()) {
                 return redirect()->intended(route('admin.dashboard'))->with('success', 'Đăng nhập quản trị thành công.');
+            }
+            if ($user->role === 'staff') {
+                return redirect()->intended(route('staff.dashboard'))->with('success', 'Đăng nhập lễ tân thành công.');
             }
 
             return redirect()->intended(route('home'))->with('success', 'Đăng nhập thành công! Chào mừng bạn đến với GoSport.');
