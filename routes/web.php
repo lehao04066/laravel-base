@@ -81,6 +81,7 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
 
 Route::middleware(['auth', 'owner'])->prefix('owner')->name('owner.')->group(function () {
     Route::get('/', [OwnerDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/venues/{venueId}', [OwnerDashboardController::class, 'showVenue'])->name('venues.show');
 });
 
 // Admin Operations & Management Portal Routes (Strict Server-Side Authorization)
