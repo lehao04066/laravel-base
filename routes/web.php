@@ -15,6 +15,7 @@ use App\Http\Controllers\ExploreController;
 use App\Http\Controllers\MatchmakingController;
 use App\Http\Controllers\MatchHistoryController;
 use App\Http\Controllers\StaffDashboardController;
+use App\Http\Controllers\StaffDeskController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\WalletController;
 use App\Http\Controllers\VnpayController;
@@ -72,8 +73,8 @@ Route::middleware(['auth'])->group(function () {
 });
 
 Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(function () {
-    Route::get('/', [StaffDashboardController::class, 'index'])->name('dashboard');
-    Route::post('/check-in', [StaffDashboardController::class, 'checkIn'])->name('check-in');
+    Route::get('/', [StaffDeskController::class, 'index'])->name('dashboard');
+    Route::post('/check-in', [StaffDeskController::class, 'checkIn'])->name('check-in');
     Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->name('confirm-payment');
 });
 
