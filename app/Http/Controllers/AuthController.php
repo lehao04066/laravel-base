@@ -16,6 +16,9 @@ class AuthController extends Controller
             if (Auth::user()->isAdmin()) {
                 return redirect()->route('admin.dashboard');
             }
+            if (Auth::user()->role === 'owner') {
+                return redirect()->route('owner.dashboard');
+            }
             if (Auth::user()->role === 'staff') {
                 return redirect()->route('staff.dashboard');
             }
@@ -43,6 +46,9 @@ class AuthController extends Controller
             $user = Auth::user();
             if ($user->isAdmin()) {
                 return redirect()->intended(route('admin.dashboard'))->with('success', 'Đăng nhập quản trị thành công.');
+            }
+            if ($user->role === 'owner') {
+                return redirect()->intended(route('owner.dashboard'))->with('success', 'Đăng nhập chủ sân thành công.');
             }
             if ($user->role === 'staff') {
                 return redirect()->intended(route('staff.dashboard'))->with('success', 'Đăng nhập lễ tân thành công.');
