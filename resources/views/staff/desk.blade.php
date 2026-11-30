@@ -16,4 +16,59 @@
 
     <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-col gap-3 border-b border-slate-100 p-6 md:flex-row md:items-center md:justify-between"><div><h2 class="font-headline text-lg font-bold text-slate-900">Danh sách lịch sân{{ $date ? ' theo ngày đã chọn' : '' }}</h2><p class="text-xs text-slate-500">Toàn bộ lượt đặt sân cần điều phối và đón khách.</p></div><form method="GET" class="flex gap-2"><input type="hidden" name="date" value="{{ $date }}"><input name="search" value="{{ $search }}" placeholder="Mã đơn, tên, SĐT" class="h-10 w-56 rounded-xl border border-slate-300 px-3 text-xs"><button class="rounded-xl bg-slate-900 px-4 text-xs font-bold text-white">Tìm</button></form></div><div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-600"><thead class="border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase text-slate-400"><tr><th class="px-6 py-3">Mã Booking</th><th class="px-6 py-3">Khách hàng</th><th class="px-6 py-3">Sân / giờ</th><th class="px-6 py-3 text-right">Tổng tiền</th><th class="px-6 py-3 text-center">Trạng thái</th><th class="px-6 py-3 text-right">Tác vụ</th></tr></thead><tbody class="divide-y divide-slate-100">@forelse($bookings as $booking)<tr class="hover:bg-slate-50"><td class="px-6 py-4 font-mono font-bold text-blue-600">{{ $booking->booking_code }}</td><td class="px-6 py-4"><b class="block text-slate-900">{{ $booking->user->name ?? 'Khách hàng' }}</b><span class="text-[11px] text-slate-400">{{ $booking->user->phone ?? '' }}</span></td><td class="px-6 py-4">@foreach($booking->items as $item)<span class="mb-1 block"><b>{{ $item->court->name ?? 'Sân' }}</b> · {{ substr($item->start_time, 0, 5) }} - {{ substr($item->end_time, 0, 5) }}</span>@endforeach</td><td class="px-6 py-4 text-right font-mono font-bold text-slate-900">{{ number_format($booking->final_amount, 0, ',', '.') }}đ<span class="mt-1 block font-sans text-[10px] {{ $booking->payment_status === 'paid' ? 'text-emerald-600' : 'text-amber-600' }}">{{ $booking->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán' }}</span></td><td class="px-6 py-4 text-center">@if($booking->status === 'checked_in')<span class="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-700">ĐÃ VÀO SÂN</span>@elseif($booking->status === 'confirmed')<span class="rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-bold text-blue-700">ĐÃ XÁC NHẬN</span>@else<span class="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">{{ strtoupper($booking->status) }}</span>@endif</td><td class="px-6 py-4 text-right">@if($booking->status === 'confirmed')<form method="POST" action="{{ route('staff.check-in') }}">@csrf<input type="hidden" name="ticket_code" value="{{ $booking->booking_code }}"><button class="rounded-xl bg-emerald-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-emerald-700">Check-in</button></form>@elseif($booking->status === 'checked_in')<span class="font-bold text-slate-400">Đã vào sân</span>@endif @if($booking->payment_status !== 'paid' && in_array($booking->payment_method, ['vietqr', 'cash'], true) && $booking->status !== 'cancelled')<form method="POST" action="{{ route('staff.confirm-payment', $booking->id) }}" class="mt-2">@csrf<button class="rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-blue-700">Xác nhận tiền</button></form>@endif</td></tr>@empty<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">Không có lịch đặt nào.</td></tr>@endforelse</tbody></table></div><div class="p-4">{{ $bookings->links() }}</div></section>
 </div>
+@push('scripts')
+<script>
+(() => {
+    const input = document.querySelector('input[name="ticket_code"]');
+    const form = input?.closest('form');
+    if (!input || !form) return;
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-bold text-emerald-700 hover:bg-emerald-100';
+    button.innerHTML = '<span class="material-symbols-outlined text-base">photo_camera</span>Mở camera quét QR';
+    input.parentElement.insertAdjacentElement('afterend', button);
+
+    let stream;
+    button.addEventListener('click', async () => {
+        if (!('BarcodeDetector' in window)) {
+            alert('Trình duyệt chưa hỗ trợ quét QR bằng camera. Vui lòng dùng Chrome/Edge mới hoặc nhập mã thủ công.');
+            return;
+        }
+
+        const modal = document.createElement('div');
+        modal.className = 'fixed inset-0 z-50 grid place-items-center bg-slate-950/70 p-4';
+        modal.innerHTML = '<div class="w-full max-w-md rounded-2xl bg-white p-4 shadow-2xl"><div class="mb-3 flex items-center justify-between"><b class="text-sm text-slate-900">Quét mã QR vé điện tử</b><button type="button" class="close-scan rounded-lg px-2 py-1 text-xl text-slate-400">×</button></div><video class="scan-video aspect-video w-full rounded-xl bg-slate-900 object-cover" autoplay muted playsinline></video><p class="mt-3 text-center text-xs text-slate-500">Đưa mã QR vào giữa khung hình</p></div>';
+        document.body.appendChild(modal);
+        const video = modal.querySelector('.scan-video');
+        const close = () => { stream?.getTracks().forEach(track => track.stop()); modal.remove(); };
+        modal.querySelector('.close-scan').addEventListener('click', close);
+        modal.addEventListener('click', event => { if (event.target === modal) close(); });
+
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+            video.srcObject = stream;
+            const detector = new BarcodeDetector({ formats: ['qr_code'] });
+            const scan = async () => {
+                if (!document.body.contains(modal)) return;
+                try {
+                    const codes = await detector.detect(video);
+                    if (codes.length && codes[0].rawValue) {
+                        input.value = codes[0].rawValue.trim();
+                        close();
+                        form.requestSubmit();
+                        return;
+                    }
+                } catch (_) {}
+                requestAnimationFrame(scan);
+            };
+            video.addEventListener('playing', scan, { once: true });
+        } catch (error) {
+            close();
+            alert('Không thể mở camera. Hãy cấp quyền camera và dùng HTTPS hoặc localhost.');
+        }
+    });
+})();
+</script>
+@endpush
 @endsection
