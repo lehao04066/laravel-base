@@ -4,8 +4,8 @@
 
 @section('content')
 <div class="space-y-6">
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section class="hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-1">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-1">
             <div class="mb-2 flex items-center gap-2"><span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold uppercase text-emerald-700">Quick Check-in</span><span class="text-xs text-slate-400">Mã đơn hoặc QR</span></div>
             <h1 class="font-headline text-xl font-bold text-slate-900">Tiếp đón & nhận sân</h1><p class="mt-1 text-xs leading-relaxed text-slate-500">Nhập mã đặt sân hoặc mã token QR của khách để xác nhận check-in.</p>
             <form method="POST" action="{{ route('staff.check-in') }}" class="mt-5 space-y-3">@csrf<label class="block text-xs font-bold text-slate-700">Mã vé / token QR</label><div class="relative"><span class="material-symbols-outlined absolute left-3 top-3 text-slate-400">qr_code_scanner</span><input name="ticket_code" required autofocus placeholder="GS-... hoặc GSCK-..." class="h-12 w-full rounded-xl border border-slate-300 pl-10 pr-3 text-sm font-mono font-bold focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"></div><button class="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-bold text-white shadow-md hover:bg-emerald-700"><span class="material-symbols-outlined">login</span>Xác nhận Check-in</button></form>
