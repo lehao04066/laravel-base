@@ -16,6 +16,7 @@ use App\Http\Controllers\MatchmakingController;
 use App\Http\Controllers\MatchHistoryController;
 use App\Http\Controllers\StaffDashboardController;
 use App\Http\Controllers\StaffDeskController;
+use App\Http\Controllers\OwnerDashboardController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\WalletController;
 use App\Http\Controllers\VnpayController;
@@ -76,6 +77,10 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
     Route::get('/', [StaffDeskController::class, 'index'])->name('dashboard');
     Route::post('/check-in', [StaffDeskController::class, 'checkIn'])->name('check-in');
     Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->name('confirm-payment');
+});
+
+Route::middleware(['auth', 'owner'])->prefix('owner')->name('owner.')->group(function () {
+    Route::get('/', [OwnerDashboardController::class, 'index'])->name('dashboard');
 });
 
 // Admin Operations & Management Portal Routes (Strict Server-Side Authorization)
