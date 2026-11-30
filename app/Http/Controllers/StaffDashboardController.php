@@ -12,10 +12,10 @@ class StaffDashboardController extends Controller
 {
     public function index(Request $request): View
     {
-        $date = $request->query('date', now()->toDateString());
+        $date = $request->query('date');
         $search = trim((string) $request->query('search'));
         $bookings = Booking::with(['user', 'venue', 'items.court'])
-            ->whereDate('booking_date', $date)
+            ->when($date, fn ($q) => $q->whereDate('booking_date', $date))
             ->when($search !== '', fn ($q) => $q->where(function ($q) use ($search) {
                 $q->where('booking_code', 'like', "%{$search}%")
                     ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"));
@@ -23,10 +23,10 @@ class StaffDashboardController extends Controller
             ->latest()->paginate(15)->withQueryString();
 
         $stats = [
-            'total' => Booking::whereDate('booking_date', $date)->count(),
-            'confirmed' => Booking::whereDate('booking_date', $date)->where('status', 'confirmed')->count(),
-            'checked_in' => Booking::whereDate('booking_date', $date)->where('status', 'checked_in')->count(),
-            'paid' => Booking::whereDate('booking_date', $date)->where('payment_status', 'paid')->count(),
+            'total' => Booking::when($date, fn ($q) => $q->whereDate('booking_date', $date))->count(),
+            'confirmed' => Booking::when($date, fn ($q) => $q->whereDate('booking_date', $date))->where('status', 'confirmed')->count(),
+            'checked_in' => Booking::when($date, fn ($q) => $q->whereDate('booking_date', $date))->where('status', 'checked_in')->count(),
+            'paid' => Booking::when($date, fn ($q) => $q->whereDate('booking_date', $date))->where('payment_status', 'paid')->count(),
         ];
 
         return view('staff.desk', compact('bookings', 'stats', 'date', 'search'));
