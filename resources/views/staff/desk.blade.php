@@ -71,4 +71,40 @@
 })();
 </script>
 @endpush
+@push('scripts')
+<script>
+document.addEventListener('submit', event => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.action.includes('/staff/check-in') || form.dataset.confirmed === '1') return;
+    event.preventDefault();
+
+    const row = form.closest('tr');
+    const cells = row?.querySelectorAll('td');
+    const code = form.querySelector('input[name="ticket_code"]')?.value || 'Mã QR vừa quét';
+    const customer = cells?.[1]?.innerText.trim() || 'Khách hàng từ mã QR';
+    const courtTime = cells?.[2]?.innerText.trim() || 'Thông tin sẽ được kiểm tra từ mã vé';
+    const modal = document.createElement('div');
+    modal.className = 'fixed inset-0 z-[60] grid place-items-center bg-slate-950/70 p-4';
+    modal.innerHTML = `<div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <h3 class="text-lg font-black text-slate-900">Bạn có chắc chắn muốn check-in đơn đặt sân #${code}</h3>
+        <div class="mt-4 space-y-2 rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
+            <p><b>Sân:</b> ${courtTime}</p>
+            <p><b>Khách hàng:</b> ${customer}</p>
+        </div>
+        <div class="mt-6 flex justify-end gap-3">
+            <button type="button" class="cancel-check-in rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Hủy</button>
+            <button type="button" class="confirm-check-in rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700">Xác nhận check-in</button>
+        </div>
+    </div>`;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelector('.cancel-check-in').addEventListener('click', close);
+    modal.querySelector('.confirm-check-in').addEventListener('click', () => {
+        form.dataset.confirmed = '1';
+        close();
+        form.submit();
+    });
+});
+</script>
+@endpush
 @endsection
