@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Booking;
+use App\Models\CheckIn;
+use Illuminate\Support\Facades\DB;
+
+class CheckInService
+{
+    public function verifyAndCheckIn(string $ticketCode, ?int $staffId = null, string $method = 'staff_manual'): array
+    {
+        $ticketCode = trim($ticketCode);
+        $booking = Booking::with(['items', 'user', 'venue'])
+            ->where(function ($query) use ($ticketCode) {
+                $query->where('booking_code', strtoupper($ticketCode))
+                    ->orWhere('check_in_token', $ticketCode);
+            })
+            ->first();
+
+        if (! $booking) {
+            return ['success' => false, 'message' => 'Mã vé hoặc mã QR không tồn tại.'];
+        }
+
+        if ($booking->status === 'checked_in') {
+            $checkIn = CheckIn::where('booking_id', $booking->id)->latest('check_in_time')->first();
+
+            return [
+                'success' => false,
+                'message' => 'Đơn này đã được check-in trước đó.',
+                'booking' => $booking,
+                'check_in' => $checkIn,
+            ];
+        }
+
+        if ($booking->status !== 'confirmed') {
+            return ['success' => false, 'message' => 'Đơn phải ở trạng thái Đã xác nhận mới được check-in.', 'booking' => $booking];
+        }
+
+        return DB::transaction(function () use ($booking, $staffId, $method) {
+            $checkIns = [];
+            foreach ($booking->items as $item) {
+                $checkIns[] = CheckIn::updateOrCreate(
+                    ['booking_id' => $booking->id, 'court_id' => $item->court_id],
+                    [
+                        'check_in_time' => now(),
+                        'method' => $method,
+                        'verified_by_staff_id' => $staffId,
+                    ]
+                );
+            }
+
+            $booking->update(['status' => 'checked_in']);
+            $booking->statusHistories()->create([
+                'old_status' => 'confirmed',
+                'new_status' => 'checked_in',
+                'changed_by_user_id' => $staffId,
+                'reason' => 'Check-in thành công tại quầy lễ tân bằng mã vé/QR.',
+            ]);
+
+            return [
+                'success' => true,
+                'message' => "Đã check-in thành công đơn {$booking->booking_code}.",
+                'booking' => $booking,
+                'check_ins' => $checkIns,
+            ];
+        });
+    }
+}

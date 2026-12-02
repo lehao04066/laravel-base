@@ -1,0 +1,223 @@
+@extends('layouts.main')
+
+@section('title', 'Chi Tiết Đơn Đặt Sân - ' . $booking->booking_code)
+
+@section('content')
+<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div class="bg-white rounded-3xl p-8 sm:p-10 border border-slate-200/80 shadow-xl space-y-6">
+        
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+            <div>
+                <a href="{{ route('my-bookings') }}" class="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline mb-2">
+                    <span class="material-symbols-outlined text-sm">arrow_back</span>
+                    <span>Quay lại danh sách đơn</span>
+                </a>
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-headline">Chi Tiết Đơn Đặt Sân</h1>
+                <p class="text-xs text-slate-500 mt-1">Mã đơn đặt sân: <strong class="text-slate-900 font-mono text-sm">{{ $booking->booking_code }}</strong></p>
+            </div>
+
+            <div class="flex items-center gap-2">
+                @if($booking->status === 'confirmed')
+                    <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                        ĐÃ XÁC NHẬN
+                    </span>
+                @elseif($booking->status === 'cancelled')
+                    <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">
+                        ĐÃ HỦY
+                    </span>
+                @elseif($booking->status === 'checked_in')
+                    <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-violet-100 text-violet-800">ĐÃ CHECK-IN</span>
+                @elseif($booking->status === 'completed')
+                    <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700">ĐÃ HOÀN THÀNH</span>
+                @else
+                    <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+                        {{ strtoupper($booking->status) }}
+                    </span>
+                @endif
+                <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
+                    {{ ['vnpay' => 'VNPAY', 'wallet' => 'VÍ GOSPORT', 'vietqr' => 'VIETQR', 'cash' => 'TIỀN MẶT'][$booking->payment_method] ?? 'THANH TOÁN TẠI SÂN' }}
+                </span>
+            </div>
+        </div>
+
+        <!-- Venue & Time Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 my-6">
+            <div class="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                <h3 class="font-bold text-slate-900 text-sm font-headline flex items-center gap-2">
+                    <span class="material-symbols-outlined text-blue-600 text-lg">stadium</span>
+                    <span>Thông Tin Cụm Sân</span>
+                </h3>
+                <p class="text-base font-bold text-slate-800">{{ $booking->venue->name }}</p>
+                <p class="text-xs text-slate-500 leading-relaxed">{{ $booking->venue->address }}, {{ $booking->venue->district }}, {{ $booking->venue->city }}</p>
+                <p class="text-xs text-slate-500">Hotline: <strong class="text-slate-800">{{ $booking->venue->phone }}</strong></p>
+            </div>
+
+            <div class="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                <h3 class="font-bold text-slate-900 text-sm font-headline flex items-center gap-2">
+                    <span class="material-symbols-outlined text-blue-600 text-lg">calendar_month</span>
+                    <span>Lịch Thi Đấu</span>
+                </h3>
+                <p class="text-base font-bold text-blue-600 font-headline">Ngày {{ $booking->booking_date->format('d/m/Y') }}</p>
+                <div class="space-y-1">
+                    @foreach($booking->items as $item)
+                        <div class="text-xs text-slate-700 flex justify-between">
+                            <span>{{ $item->court->name ?? 'Sân' }}:</span>
+                            <strong>{{ substr($item->start_time, 0, 5) }} - {{ substr($item->end_time, 0, 5) }}</strong>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+
+        <!-- Booking Code Presentation Banner -->
+        <div class="p-6 rounded-2xl bg-gradient-to-br from-blue-900 via-indigo-950 to-slate-900 text-white text-center">
+            <span class="text-xs font-bold uppercase tracking-wider text-blue-300">Phiếu Nhận Sân GoSport</span>
+            <div class="my-4">
+                <div class="text-3xl sm:text-4xl font-black font-mono tracking-wider text-emerald-400">
+                    {{ $booking->booking_code }}
+                </div>
+                <p class="text-xs text-slate-300 mt-2">
+                    {{ $booking->payment_status === 'paid' ? 'Xuất trình mã đơn tại quầy lễ tân để nhận sân.' : 'Xuất trình mã đơn tại quầy lễ tân để thanh toán và nhận sân.' }}
+                </p>
+            </div>
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 text-xs font-medium text-slate-200">
+                <span class="material-symbols-outlined text-sm text-emerald-400">check_circle</span>
+                <span>Trạng thái: {{ $booking->status === 'confirmed' ? 'Đã xác nhận giữ chỗ' : ($booking->status === 'cancelled' ? 'Đơn đã hủy' : ($booking->status === 'checked_in' ? 'Đã check-in' : ($booking->status === 'completed' ? 'Đã hoàn thành' : $booking->status))) }}</span>
+            </div>
+        </div>
+
+        @if($booking->check_in_token && $booking->status !== 'cancelled')
+            <div class="p-6 rounded-2xl bg-violet-50 border border-violet-100 text-center">
+                <h3 class="font-bold text-violet-900 text-sm">Mã QR check-in</h3>
+                <p class="text-xs text-violet-700 mt-1 mb-4">Xuất trình mã này tại quầy để nhận sân nhanh hơn.</p>
+                <div class="mx-auto w-fit rounded-2xl border border-violet-100 bg-white p-3 shadow-sm">
+                    <img src="{{ route('my-bookings.qr', $booking->booking_code) }}" alt="Mã QR check-in" class="w-52 h-52">
+                </div>
+                <p class="mt-3 text-xs text-violet-700">Mã được tạo riêng trong hệ thống GoSport.</p>
+            </div>
+        @endif
+
+        @if($booking->payment_method === 'vietqr' && $booking->payment_status !== 'paid' && $paymentTransaction)
+            <div class="my-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
+                <h3 class="font-bold text-emerald-900">Thanh toán bằng VietQR</h3>
+                <p class="mt-1 text-xs text-emerald-800">Chuyển đúng {{ number_format($booking->final_amount, 0, ',', '.') }} đ với nội dung <strong>{{ $paymentTransaction->gateway_response['transfer_content'] ?? $booking->booking_code }}</strong>. Đơn sẽ được xác nhận sau khi GoSport nhận và đối soát khoản chuyển.</p>
+                @if(!empty($paymentTransaction->gateway_response['qr_url']))
+                    <img src="{{ $paymentTransaction->gateway_response['qr_url'] }}" alt="Mã thanh toán VietQR" class="mx-auto mt-4 w-56 rounded-xl bg-white p-2">
+                @else
+                    <p class="mt-3 text-xs text-amber-800">Vui lòng liên hệ GoSport để lấy thông tin tài khoản nhận chuyển khoản.</p>
+                @endif
+            </div>
+        @endif
+
+        <!-- Financial Summary -->
+        <div class="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
+            <div class="flex justify-between">
+                <span class="text-slate-500">Hình thức thanh toán:</span>
+                <span class="font-bold text-slate-800">{{ ['vnpay' => 'VNPay', 'wallet' => 'Ví GoSport', 'vietqr' => 'VietQR', 'cash' => 'Tiền mặt tại sân'][$booking->payment_method] ?? 'Thanh toán tại sân khi nhận sân' }}</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-slate-500">Trạng thái thanh toán:</span>
+                <span class="font-bold {{ $booking->payment_status === 'paid' ? 'text-emerald-600' : 'text-amber-600' }}">
+                    {{ $booking->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán' }}
+                </span>
+            </div>
+            @if($booking->invoice)
+                <div class="flex justify-between text-emerald-700">
+                    <span>Hóa đơn:</span>
+                    <strong>{{ $booking->invoice->invoice_code }}</strong>
+                </div>
+            @endif
+            @if($booking->payment_status !== 'paid' && $booking->status !== 'cancelled')
+                <form method="POST" action="{{ route('my-bookings.vnpay', $booking->booking_code) }}" class="pt-3">
+                    @csrf
+                    <button class="w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">Thanh toán qua VNPay</button>
+                </form>
+            @endif
+            <div class="pt-2 border-t border-slate-200 flex justify-between text-sm">
+                <strong class="text-slate-900">Tổng thanh toán:</strong>
+                <strong class="text-blue-600 font-headline text-lg">{{ number_format($booking->final_amount, 0, ',', '.') }} đ</strong>
+            </div>
+            @if((float) $booking->discount_amount > 0)
+                <div class="flex justify-between text-sm text-emerald-600">
+                    <span>Giảm giá voucher:</span>
+                    <strong>-{{ number_format((float) $booking->discount_amount, 0, ',', '.') }} đ</strong>
+                </div>
+                <div class="flex justify-between text-xs text-slate-500">
+                    <span>Giá trước giảm:</span>
+                    <span>{{ number_format((float) $booking->total_amount, 0, ',', '.') }} đ</span>
+                </div>
+            @endif
+        </div>
+
+        @if($booking->notes)
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                <span class="font-bold">Ghi chú của bạn:</span> {{ $booking->notes }}
+            </div>
+        @endif
+
+        @if(in_array($booking->status, ['checked_in', 'completed']))
+            <div class="rounded-2xl border border-amber-200 bg-amber-50 p-6">
+                <h3 class="font-bold text-amber-900">Đánh giá trải nghiệm sân</h3>
+                @if($booking->review)
+                    <p class="mt-2 text-sm text-amber-800">Bạn đã đánh giá {{ $booking->review->rating }}/5 sao. Đánh giá đang {{ $booking->review->is_approved ? 'được hiển thị' : 'chờ duyệt' }}.</p>
+                @else
+                    <form method="POST" action="{{ route('my-bookings.review', $booking->booking_code) }}" class="mt-4 space-y-3">
+                        @csrf
+                        <div><label class="mb-1 block text-xs font-bold text-amber-900">Chọn số sao</label><div class="flex items-center gap-1" role="radiogroup" aria-label="Đánh giá số sao">@for($star = 5; $star >= 1; $star--)<input type="radio" id="rating-{{ $star }}" name="rating" value="{{ $star }}" class="rating-choice sr-only" {{ $star === 5 ? 'required' : '' }}><label for="rating-{{ $star }}" class="rating-star cursor-pointer text-3xl text-slate-300 transition hover:text-amber-400" title="{{ $star }} sao">★</label>@endfor</div><p class="mt-1 text-[11px] text-amber-700">Bấm vào số sao bạn muốn đánh giá</p></div>
+                        <textarea name="comment" required minlength="5" maxlength="1000" rows="3" placeholder="Chia sẻ trải nghiệm của bạn..." class="w-full rounded-xl border-amber-200 bg-white text-sm"></textarea>
+                        <button class="rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-600">Gửi đánh giá</button>
+                    </form>
+                @endif
+            </div>
+        @endif
+
+        <!-- Status History -->
+        @if($booking->statusHistories->isNotEmpty())
+            <div class="pt-4 border-t border-slate-100">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Lịch sử trạng thái đơn:</h4>
+                <div class="space-y-1.5">
+                    @foreach($booking->statusHistories->sortByDesc('created_at') as $h)
+                        <div class="text-xs text-slate-600 flex items-center justify-between p-2 rounded-lg bg-slate-50">
+                            <span>
+                                <strong>{{ $h->new_status === 'confirmed' ? 'Xác nhận đơn' : ($h->new_status === 'cancelled' ? 'Hủy đơn' : $h->new_status) }}</strong>
+                                @if($h->reason) — {{ $h->reason }} @endif
+                            </span>
+                            <span class="text-[11px] text-slate-400">{{ $h->created_at->format('H:i d/m/Y') }}</span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        <div class="mt-8 flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
+            <a href="{{ route('my-bookings') }}" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition">
+                &larr; Về danh sách đơn
+            </a>
+
+            <div class="flex items-center gap-2">
+                @if($booking->status === 'confirmed')
+                    <form method="POST" action="{{ route('my-bookings.cancel', $booking->booking_code) }}" onsubmit="return confirm('Bạn có chắc chắn muốn hủy đơn đặt sân này? Khung giờ sẽ được giải phóng.')">
+                        @csrf
+                        <input type="hidden" name="reason" value="Khách hàng chủ động yêu cầu hủy trên website">
+                        <button type="submit" class="px-5 py-2.5 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold rounded-xl border border-rose-200 transition">
+                            Hủy Đơn Đặt Sân
+                        </button>
+                    </form>
+                @endif
+
+                <button type="button" onclick="window.print()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-base">print</span>
+                    <span>In Phiếu Đặt Sân</span>
+                </button>
+            </div>
+        </div>
+
+    </div>
+</div>
+@endsection
+
+@push('styles')
+<style>
+    .rating-choice:checked + .rating-star { color: #f59e0b; }
+</style>
+@endpush

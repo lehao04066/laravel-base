@@ -1,0 +1,110 @@
+@extends('layouts.staff')
+
+@section('title', 'Bàn Làm Việc Điều Phối Lịch Sân - GoSport')
+
+@section('content')
+<div class="space-y-6">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-1">
+            <div class="mb-2 flex items-center gap-2"><span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold uppercase text-emerald-700">Quick Check-in</span><span class="text-xs text-slate-400">Mã đơn hoặc QR</span></div>
+            <h1 class="font-headline text-xl font-bold text-slate-900">Tiếp đón & nhận sân</h1><p class="mt-1 text-xs leading-relaxed text-slate-500">Nhập mã đặt sân hoặc mã token QR của khách để xác nhận check-in.</p>
+            <form method="POST" action="{{ route('staff.check-in') }}" class="mt-5 space-y-3">@csrf<label class="block text-xs font-bold text-slate-700">Mã vé / token QR</label><div class="relative"><span class="material-symbols-outlined absolute left-3 top-3 text-slate-400">qr_code_scanner</span><input name="ticket_code" required autofocus placeholder="GS-... hoặc GSCK-..." class="h-12 w-full rounded-xl border border-slate-300 pl-10 pr-3 text-sm font-mono font-bold focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"></div><button class="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-bold text-white shadow-md hover:bg-emerald-700"><span class="material-symbols-outlined">login</span>Xác nhận Check-in</button></form>
+            <div class="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs"><span class="font-bold text-emerald-600"><span class="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500"></span>Barrier sẵn sàng</span><span class="text-slate-400">Ca lễ tân</span></div>
+        </section>
+        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2"><div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="font-headline text-xl font-bold text-slate-900">Tổng quan vận hành</h2><p class="text-xs text-slate-500">{{ $date ? 'Lịch sân và thanh toán ngày '.\Carbon\Carbon::parse($date)->format('d/m/Y') : 'Tất cả lịch sân và thanh toán hiện có.' }}</p></div><form method="GET" class="flex gap-2"><input type="date" name="date" value="{{ $date }}" class="h-10 rounded-xl border border-slate-300 px-3 text-xs"><button class="rounded-xl bg-slate-900 px-4 text-xs font-bold text-white">Lọc ngày</button>@if($date)<a href="{{ route('staff.dashboard') }}" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600">Tất cả</a>@endif</form></div><div class="grid grid-cols-2 gap-3 sm:grid-cols-4"><div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><p class="text-[11px] font-bold text-slate-500">Tổng đơn</p><b class="mt-2 block text-2xl text-slate-900">{{ $stats['total'] }}</b></div><div class="rounded-xl border border-blue-100 bg-blue-50 p-4"><p class="text-[11px] font-bold text-blue-600">Đã xác nhận</p><b class="mt-2 block text-2xl text-blue-700">{{ $stats['confirmed'] }}</b></div><div class="rounded-xl border border-violet-100 bg-violet-50 p-4"><p class="text-[11px] font-bold text-violet-600">Đã vào sân</p><b class="mt-2 block text-2xl text-violet-700">{{ $stats['checked_in'] }}</b></div><div class="rounded-xl border border-emerald-100 bg-emerald-50 p-4"><p class="text-[11px] font-bold text-emerald-600">Đã thanh toán</p><b class="mt-2 block text-2xl text-emerald-700">{{ $stats['paid'] }}</b></div></div></section>
+    </div>
+
+    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-col gap-3 border-b border-slate-100 p-6 md:flex-row md:items-center md:justify-between"><div><h2 class="font-headline text-lg font-bold text-slate-900">Danh sách lịch sân{{ $date ? ' theo ngày đã chọn' : '' }}</h2><p class="text-xs text-slate-500">Toàn bộ lượt đặt sân cần điều phối và đón khách.</p></div><form method="GET" class="flex gap-2"><input type="hidden" name="date" value="{{ $date }}"><input name="search" value="{{ $search }}" placeholder="Mã đơn, tên, SĐT" class="h-10 w-56 rounded-xl border border-slate-300 px-3 text-xs"><button class="rounded-xl bg-slate-900 px-4 text-xs font-bold text-white">Tìm</button></form></div><div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-600"><thead class="border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase text-slate-400"><tr><th class="px-6 py-3">Mã Booking</th><th class="px-6 py-3">Khách hàng</th><th class="px-6 py-3">Sân / giờ</th><th class="px-6 py-3 text-right">Tổng tiền</th><th class="px-6 py-3 text-center">Trạng thái</th><th class="px-6 py-3 text-right">Tác vụ</th></tr></thead><tbody class="divide-y divide-slate-100">@forelse($bookings as $booking)<tr class="hover:bg-slate-50"><td class="px-6 py-4 font-mono font-bold text-blue-600">{{ $booking->booking_code }}</td><td class="px-6 py-4"><b class="block text-slate-900">{{ $booking->user->name ?? 'Khách hàng' }}</b><span class="text-[11px] text-slate-400">{{ $booking->user->phone ?? '' }}</span></td><td class="px-6 py-4">@foreach($booking->items as $item)<span class="mb-1 block"><b>{{ $item->court->name ?? 'Sân' }}</b> · {{ substr($item->start_time, 0, 5) }} - {{ substr($item->end_time, 0, 5) }}</span>@endforeach</td><td class="px-6 py-4 text-right font-mono font-bold text-slate-900">{{ number_format($booking->final_amount, 0, ',', '.') }}đ<span class="mt-1 block font-sans text-[10px] {{ $booking->payment_status === 'paid' ? 'text-emerald-600' : 'text-amber-600' }}">{{ $booking->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán' }}</span></td><td class="px-6 py-4 text-center">@if($booking->status === 'checked_in')<span class="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-700">ĐÃ VÀO SÂN</span>@elseif($booking->status === 'confirmed')<span class="rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-bold text-blue-700">ĐÃ XÁC NHẬN</span>@else<span class="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">{{ strtoupper($booking->status) }}</span>@endif</td><td class="px-6 py-4 text-right">@if($booking->status === 'confirmed')<form method="POST" action="{{ route('staff.check-in') }}">@csrf<input type="hidden" name="ticket_code" value="{{ $booking->booking_code }}"><button class="rounded-xl bg-emerald-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-emerald-700">Check-in</button></form>@elseif($booking->status === 'checked_in')<span class="font-bold text-slate-400">Đã vào sân</span>@endif @if($booking->payment_status !== 'paid' && in_array($booking->payment_method, ['vietqr', 'cash'], true) && $booking->status !== 'cancelled')<form method="POST" action="{{ route('staff.confirm-payment', $booking->id) }}" class="mt-2">@csrf<button class="rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-blue-700">Xác nhận tiền</button></form>@endif</td></tr>@empty<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">Không có lịch đặt nào.</td></tr>@endforelse</tbody></table></div><div class="p-4">{{ $bookings->links() }}</div></section>
+</div>
+@push('scripts')
+<script>
+(() => {
+    const input = document.querySelector('input[name="ticket_code"]');
+    const form = input?.closest('form');
+    if (!input || !form) return;
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-bold text-emerald-700 hover:bg-emerald-100';
+    button.innerHTML = '<span class="material-symbols-outlined text-base">photo_camera</span>Mở camera quét QR';
+    input.parentElement.insertAdjacentElement('afterend', button);
+
+    let stream;
+    button.addEventListener('click', async () => {
+        if (!('BarcodeDetector' in window)) {
+            alert('Trình duyệt chưa hỗ trợ quét QR bằng camera. Vui lòng dùng Chrome/Edge mới hoặc nhập mã thủ công.');
+            return;
+        }
+
+        const modal = document.createElement('div');
+        modal.className = 'fixed inset-0 z-50 grid place-items-center bg-slate-950/70 p-4';
+        modal.innerHTML = '<div class="w-full max-w-md rounded-2xl bg-white p-4 shadow-2xl"><div class="mb-3 flex items-center justify-between"><b class="text-sm text-slate-900">Quét mã QR vé điện tử</b><button type="button" class="close-scan rounded-lg px-2 py-1 text-xl text-slate-400">×</button></div><video class="scan-video aspect-video w-full rounded-xl bg-slate-900 object-cover" autoplay muted playsinline></video><p class="mt-3 text-center text-xs text-slate-500">Đưa mã QR vào giữa khung hình</p></div>';
+        document.body.appendChild(modal);
+        const video = modal.querySelector('.scan-video');
+        const close = () => { stream?.getTracks().forEach(track => track.stop()); modal.remove(); };
+        modal.querySelector('.close-scan').addEventListener('click', close);
+        modal.addEventListener('click', event => { if (event.target === modal) close(); });
+
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+            video.srcObject = stream;
+            const detector = new BarcodeDetector({ formats: ['qr_code'] });
+            const scan = async () => {
+                if (!document.body.contains(modal)) return;
+                try {
+                    const codes = await detector.detect(video);
+                    if (codes.length && codes[0].rawValue) {
+                        input.value = codes[0].rawValue.trim();
+                        close();
+                        form.requestSubmit();
+                        return;
+                    }
+                } catch (_) {}
+                requestAnimationFrame(scan);
+            };
+            video.addEventListener('playing', scan, { once: true });
+        } catch (error) {
+            close();
+            alert('Không thể mở camera. Hãy cấp quyền camera và dùng HTTPS hoặc localhost.');
+        }
+    });
+})();
+</script>
+@endpush
+@push('scripts')
+<script>
+document.addEventListener('submit', event => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.action.includes('/staff/check-in') || form.dataset.confirmed === '1') return;
+    event.preventDefault();
+
+    const row = form.closest('tr');
+    const cells = row?.querySelectorAll('td');
+    const code = form.querySelector('input[name="ticket_code"]')?.value || 'Mã QR vừa quét';
+    const customer = cells?.[1]?.innerText.trim() || 'Khách hàng từ mã QR';
+    const courtTime = cells?.[2]?.innerText.trim() || 'Thông tin sẽ được kiểm tra từ mã vé';
+    const modal = document.createElement('div');
+    modal.className = 'fixed inset-0 z-[60] grid place-items-center bg-slate-950/70 p-4';
+    modal.innerHTML = `<div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <h3 class="text-lg font-black text-slate-900">Bạn có chắc chắn muốn check-in đơn đặt sân #${code}</h3>
+        <div class="mt-4 space-y-2 rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
+            <p><b>Sân:</b> ${courtTime}</p>
+            <p><b>Khách hàng:</b> ${customer}</p>
+        </div>
+        <div class="mt-6 flex justify-end gap-3">
+            <button type="button" class="cancel-check-in rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Hủy</button>
+            <button type="button" class="confirm-check-in rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700">Xác nhận check-in</button>
+        </div>
+    </div>`;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelector('.cancel-check-in').addEventListener('click', close);
+    modal.querySelector('.confirm-check-in').addEventListener('click', () => {
+        form.dataset.confirmed = '1';
+        close();
+        form.submit();
+    });
+});
+</script>
+@endpush
+@endsection
