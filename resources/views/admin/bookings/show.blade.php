@@ -12,7 +12,7 @@
             <span>Quay lại danh sách đơn đặt</span>
         </a>
 
-        @if($booking->status === 'confirmed')
+        @if(in_array($booking->status, ['pending_payment', 'confirmed'], true))
             <button type="button" onclick="document.getElementById('cancel-modal').classList.remove('hidden')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 text-xs font-bold transition">
                 <span class="material-symbols-outlined text-base">cancel</span>
                 <span>Hủy Đơn Đặt Này</span>
@@ -139,6 +139,21 @@
         @if($booking->notes)
             <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
                 <span class="font-bold">Ghi chú của khách:</span> {{ $booking->notes }}
+            </div>
+        @endif
+
+        @if($booking->refunds->isNotEmpty())
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+                <h3 class="text-sm font-bold">Yêu cầu hoàn tiền</h3>
+                <div class="mt-2 space-y-1">
+                    @foreach($booking->refunds as $refund)
+                        <p class="text-xs">
+                            {{ number_format($refund->amount, 0, ',', '.') }} đ —
+                            {{ ['pending' => 'Chờ xử lý', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối', 'processed' => 'Đã hoàn'][strtolower($refund->status)] ?? $refund->status }}
+                            <span class="text-amber-700">({{ $refund->reason }})</span>
+                        </p>
+                    @endforeach
+                </div>
             </div>
         @endif
 

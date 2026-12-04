@@ -110,7 +110,7 @@ class VnpayService
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             if (! $booking) return '01';
-            if ($payment->status === 'succeeded' || $booking->payment_status === 'paid') return '02';
+            if ($payment->status === 'succeeded') return '02';
 
             $success = ($input['vnp_ResponseCode'] ?? '') === '00'
                 && ($input['vnp_TransactionStatus'] ?? '') === '00';
@@ -119,23 +119,56 @@ class VnpayService
             if ($success) {
                 $payment->status = 'succeeded';
                 $payment->paid_at = now();
-                $booking->payment_status = 'paid';
-                $booking->payment_method = 'vnpay';
-                if ($booking->status === 'pending_payment') $booking->status = 'confirmed';
-                $booking->save();
-                DB::table('invoices')->insertOrIgnore([
-                    'invoice_code' => 'INV-'.now()->format('Ymd').'-'.strtoupper(Str::random(8)),
-                    'booking_id' => $booking->id,
-                    'payment_transaction_id' => $payment->id,
-                    'customer_name' => $booking->user?->name,
-                    'customer_phone' => $booking->user?->phone,
-                    'subtotal' => $booking->total_amount,
-                    'tax_amount' => 0,
-                    'total' => $booking->final_amount,
-                    'payment_method' => 'vnpay',
-                    'status' => 'paid',
-                    'created_at' => now(), 'updated_at' => now(),
-                ]);
+                if ($booking->status === 'cancelled' || $booking->payment_status === 'paid') {
+                    $reason = $booking->status === 'cancelled'
+                        ? 'VNPay xác nhận thanh toán sau khi đơn đã bị hủy.'
+                        : 'VNPay ghi nhận giao dịch thành công trùng với khoản thanh toán đã có.';
+                    $refundId = DB::table('refunds')->insertGetId([
+                        'booking_id' => $booking->id,
+                        'payment_transaction_id' => $payment->id,
+                        'amount' => $payment->amount,
+                        'reason' => $reason,
+                        'status' => 'pending',
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                    DB::table('payment_events')->insert([
+                        'payment_transaction_id' => $payment->id,
+                        'event_type' => 'refund_requested',
+                        'payload' => json_encode([
+                            'refund_id' => $refundId,
+                            'booking_code' => $booking->booking_code,
+                            'amount' => (float) $payment->amount,
+                            'reason' => $reason,
+                        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+
+                    if ($booking->payment_status !== 'paid') {
+                        $booking->payment_status = 'paid';
+                        $booking->payment_method = 'vnpay';
+                        $booking->save();
+                    }
+                } else {
+                    $booking->payment_status = 'paid';
+                    $booking->payment_method = 'vnpay';
+                    if ($booking->status === 'pending_payment') $booking->status = 'confirmed';
+                    $booking->save();
+                    DB::table('invoices')->insertOrIgnore([
+                        'invoice_code' => 'INV-'.now()->format('Ymd').'-'.strtoupper(Str::random(8)),
+                        'booking_id' => $booking->id,
+                        'payment_transaction_id' => $payment->id,
+                        'customer_name' => $booking->user?->name,
+                        'customer_phone' => $booking->user?->phone,
+                        'subtotal' => $booking->total_amount,
+                        'tax_amount' => 0,
+                        'total' => $booking->final_amount,
+                        'payment_method' => 'vnpay',
+                        'status' => 'paid',
+                        'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
             } else {
                 $payment->status = 'failed';
             }

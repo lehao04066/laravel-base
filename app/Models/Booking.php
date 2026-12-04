@@ -64,4 +64,9 @@ class Booking extends Model
     {
         return $this->hasOne(Invoice::class);
     }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class);
+    }
 }

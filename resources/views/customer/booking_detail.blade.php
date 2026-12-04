@@ -171,6 +171,18 @@
             </div>
         @endif
 
+        @if($booking->refunds->isNotEmpty())
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                <h3 class="font-bold">Yêu cầu hoàn tiền</h3>
+                @foreach($booking->refunds as $refund)
+                    <p class="mt-1 text-xs">
+                        {{ number_format($refund->amount, 0, ',', '.') }} đ —
+                        {{ ['pending' => 'Chờ xử lý', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối', 'processed' => 'Đã hoàn'][strtolower($refund->status)] ?? $refund->status }}
+                    </p>
+                @endforeach
+            </div>
+        @endif
+
         <!-- Status History -->
         @if($booking->statusHistories->isNotEmpty())
             <div class="pt-4 border-t border-slate-100">
@@ -195,7 +207,7 @@
             </a>
 
             <div class="flex items-center gap-2">
-                @if($booking->status === 'confirmed')
+                @if(in_array($booking->status, ['pending_payment', 'confirmed'], true))
                     <form method="POST" action="{{ route('my-bookings.cancel', $booking->booking_code) }}" onsubmit="return confirm('Bạn có chắc chắn muốn hủy đơn đặt sân này? Khung giờ sẽ được giải phóng.')">
                         @csrf
                         <input type="hidden" name="reason" value="Khách hàng chủ động yêu cầu hủy trên website">

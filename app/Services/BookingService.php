@@ -210,43 +210,67 @@ class BookingService
      */
     public function cancelBooking(Booking $booking, User $user, string $reason): array
     {
-        if ($booking->status === 'cancelled') {
-            return [
-                'success' => false,
-                'message' => 'Đơn đặt sân này đã được hủy trước đó.',
-            ];
-        }
-
         return DB::transaction(function () use ($booking, $user, $reason) {
             $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
             if ($booking->status === 'cancelled') {
                 return ['success' => false, 'message' => 'Đơn đặt sân này đã được hủy trước đó.'];
             }
+            if (! in_array($booking->status, ['pending_payment', 'confirmed'], true)) {
+                return ['success' => false, 'message' => 'Chỉ có thể hủy đơn đang chờ thanh toán hoặc đã xác nhận.'];
+            }
+
+            $items = $booking->items()->orderBy('start_time')->lockForUpdate()->get();
+            if ($items->isEmpty()) {
+                return ['success' => false, 'message' => 'Không tìm thấy khung giờ của đơn để xác thực việc hủy.'];
+            }
+
+            foreach ($items as $item) {
+                $slotStartsAt = Carbon::parse($booking->booking_date->toDateString().' '.$item->start_time);
+                if ($slotStartsAt->lte(now())) {
+                    return ['success' => false, 'message' => 'Không thể hủy đơn sau khi khung giờ đã bắt đầu.'];
+                }
+            }
 
             $oldStatus = $booking->status;
 
-            $payment = PaymentTransaction::where('booking_id', $booking->id)->latest('id')->lockForUpdate()->first();
-            if ($payment && $payment->status === 'pending') {
-                $payment->update(['status' => 'cancelled']);
-            }
-            if ($booking->payment_method === 'wallet' && $booking->payment_status === 'paid' && $payment?->status === 'succeeded' && (float) $payment->amount > 0) {
-                $wallet = WalletAccount::where('user_id', $booking->user_id)->lockForUpdate()->firstOrFail();
-                $balanceAfter = (float) $wallet->balance + (float) $payment->amount;
-                $wallet->update(['balance' => $balanceAfter]);
-                $wallet->ledgerEntries()->create([
-                    'type' => 'refund',
+            $payments = PaymentTransaction::where('booking_id', $booking->id)
+                ->orderBy('id')->lockForUpdate()->get();
+
+            foreach ($payments as $payment) {
+                if (in_array($payment->status, ['pending', 'processing'], true)) {
+                    $payment->update(['status' => 'cancelled']);
+                    continue;
+                }
+
+                if ($payment->status !== 'succeeded' || (float) $payment->amount <= 0) {
+                    continue;
+                }
+
+                $refundId = DB::table('refunds')->insertGetId([
+                    'booking_id' => $booking->id,
+                    'payment_transaction_id' => $payment->id,
                     'amount' => $payment->amount,
-                    'balance_after' => $balanceAfter,
-                    'description' => 'Hoàn tiền hủy đặt sân '.$booking->booking_code,
-                    'reference_id' => $payment->transaction_code,
+                    'reason' => $reason,
+                    'status' => 'pending',
+                    'created_at' => now(),
+                    'updated_at' => now(),
                 ]);
-                $payment->update(['status' => 'refunded']);
-                $booking->update(['payment_status' => 'refunded']);
+
+                DB::table('payment_events')->insert([
+                    'payment_transaction_id' => $payment->id,
+                    'event_type' => 'refund_requested',
+                    'payload' => json_encode([
+                        'refund_id' => $refundId,
+                        'booking_code' => $booking->booking_code,
+                        'amount' => (float) $payment->amount,
+                        'reason' => $reason,
+                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
             }
 
-            $booking->update([
-                'status' => 'cancelled',
-            ]);
+            $booking->update(['status' => 'cancelled']);
 
             $booking->statusHistories()->create([
                 'old_status' => $oldStatus,
@@ -257,7 +281,7 @@ class BookingService
 
             return [
                 'success' => true,
-                'message' => 'Đã hủy đơn đặt sân thành công. Khung giờ đã được giải phóng.',
+                'message' => 'Đã hủy đơn đặt sân. Khung giờ đã được giải phóng; yêu cầu hoàn tiền (nếu có) đã được tạo để xử lý.',
                 'booking' => $booking,
             ];
         });
