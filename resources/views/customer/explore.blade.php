@@ -4,8 +4,10 @@
 
 @section('content')
 <!-- Hero Section -->
-<section class="relative bg-gradient-to-b from-blue-900 via-indigo-950 to-slate-900 text-white py-16 px-4 sm:px-6 lg:px-8 overflow-hidden">
-    <div class="absolute inset-0 opacity-10 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:20px_20px]"></div>
+<section class="relative isolate text-white py-16 px-4 sm:px-6 lg:px-8 overflow-hidden">
+    <img src="https://images.unsplash.com/photo-1775993167393-f2add1f8eec2?w=2200&auto=format&fit=crop&q=85" alt="Sân cầu lông trong nhà" class="absolute inset-0 -z-20 h-full w-full object-cover object-center">
+    <div class="absolute inset-0 -z-10 bg-gradient-to-b from-slate-950/80 via-blue-950/85 to-slate-950/95"></div>
+    <div class="absolute inset-0 -z-10 opacity-10 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:20px_20px]"></div>
 
     <div class="max-w-7xl mx-auto relative z-10 text-center">
         <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs font-bold mb-6">
