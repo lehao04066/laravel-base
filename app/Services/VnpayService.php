@@ -10,11 +10,11 @@ use RuntimeException;
 
 class VnpayService
 {
-    public function createPaymentUrl(Booking $booking, string $ipAddress): string
+    public function createPaymentUrl(Booking $booking, string $ipAddress, ?string $callbackUrl = null): string
     {
         $tmnCode = (string) config('services.vnpay.tmn_code');
         $secret = (string) config('services.vnpay.hash_secret');
-        $returnUrl = config('services.vnpay.return_url') ?: route('vnpay.return');
+        $returnUrl = $callbackUrl ?: (config('services.vnpay.return_url') ?: route('vnpay.return'));
         if ($tmnCode === '' || $secret === '') {
             throw new RuntimeException('Chưa cấu hình VNPAY_TMN_CODE và VNPAY_HASH_SECRET.');
         }
