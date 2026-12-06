@@ -69,6 +69,39 @@ class CourtAvailabilityService
     }
 
     /**
+     * Lock every court in a booking and verify its reserved slots still have no
+     * overlapping active booking. Call this from inside a database transaction.
+     */
+    public function lockBookingCourtsAndCheckAvailability(\App\Models\Booking $booking): bool
+    {
+        $items = $booking->items()->orderBy('court_id')->orderBy('start_time')->get();
+        if ($items->isEmpty()) {
+            return false;
+        }
+
+        $courtIds = $items->pluck('court_id')->unique()->sort()->values();
+        foreach ($courtIds as $courtId) {
+            if (! Court::whereKey($courtId)->lockForUpdate()->exists()) {
+                return false;
+            }
+        }
+
+        foreach ($items as $item) {
+            if (! $this->isSlotAvailable(
+                (int) $item->court_id,
+                $booking->booking_date->toDateString(),
+                (string) $item->start_time,
+                (string) $item->end_time,
+                (int) $booking->id
+            )) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Get 1-hour slots for a court on a date with availability status and pricing.
      */
     public function getCourtSlots(Court $court, string $date, ?PricingService $pricingService = null): Collection

@@ -4,13 +4,28 @@ namespace App\Services;
 
 use App\Models\Booking;
 use App\Models\PaymentTransaction;
+use App\Services\CourtAvailabilityService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
 
 class VnpayService
 {
+    public function __construct(private CourtAvailabilityService $availabilityService) {}
+
     public function createPaymentUrl(Booking $booking, string $ipAddress, ?string $callbackUrl = null): string
+    {
+        return DB::transaction(function () use ($booking, $ipAddress, $callbackUrl) {
+            $lockedBooking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if (! $this->availabilityService->lockBookingCourtsAndCheckAvailability($lockedBooking)) {
+                throw new RuntimeException('Khung giờ của đơn không còn khả dụng. Vui lòng liên hệ GoSport trước khi thanh toán.');
+            }
+
+            return $this->buildPaymentUrl($lockedBooking, $ipAddress, $callbackUrl);
+        });
+    }
+
+    private function buildPaymentUrl(Booking $booking, string $ipAddress, ?string $callbackUrl): string
     {
         $tmnCode = (string) config('services.vnpay.tmn_code');
         $secret = (string) config('services.vnpay.hash_secret');
@@ -134,10 +149,30 @@ class VnpayService
                 $alreadyPaid = (float) PaymentTransaction::where('booking_id', $booking->id)
                     ->where('status', 'succeeded')->where('id', '!=', $payment->id)->sum('amount');
                 $overpayment = $alreadyPaid + (float) $payment->amount > (float) $booking->final_amount;
-                if ($booking->status === 'cancelled' || $booking->payment_status === 'paid' || $overpayment) {
-                    $reason = $booking->status === 'cancelled'
-                        ? 'VNPay xác nhận thanh toán sau khi đơn đã bị hủy.'
-                        : 'VNPay ghi nhận khoản thanh toán vượt số dư còn phải trả.';
+                $bookingCancelled = $booking->status === 'cancelled';
+                $alreadyFullyPaid = $booking->payment_status === 'paid';
+                $slotsAvailable = true;
+                if (! $bookingCancelled && ! $alreadyFullyPaid && ! $overpayment) {
+                    $slotsAvailable = $this->availabilityService->lockBookingCourtsAndCheckAvailability($booking);
+                }
+
+                if ($bookingCancelled || $alreadyFullyPaid || $overpayment || ! $slotsAvailable) {
+                    $reason = match (true) {
+                        $bookingCancelled => 'VNPay xác nhận thanh toán sau khi đơn đã bị hủy.',
+                        $alreadyFullyPaid => 'VNPay xác nhận thanh toán khi đơn đã được thanh toán đủ.',
+                        $overpayment => 'VNPay ghi nhận khoản thanh toán vượt số dư còn phải trả.',
+                        default => 'Khung giờ đã được khách hàng khác đặt trước khi VNPay xác nhận thanh toán.',
+                    };
+                    if (! $slotsAvailable && ! $bookingCancelled && ! $alreadyFullyPaid && ! $overpayment) {
+                        $oldStatus = $booking->status;
+                        $booking->update(['status' => 'cancelled']);
+                        $booking->statusHistories()->create([
+                            'old_status' => $oldStatus,
+                            'new_status' => 'cancelled',
+                            'changed_by_user_id' => null,
+                            'reason' => $reason,
+                        ]);
+                    }
                     $refundId = DB::table('refunds')->insertGetId([
                         'booking_id' => $booking->id,
                         'payment_transaction_id' => $payment->id,
