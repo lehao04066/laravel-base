@@ -3,7 +3,7 @@
 @section('title', $venue->name . ' - Chi Tiết Sân & Chọn Giờ Đặt Sân')
 
 @section('content')
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8" x-data="bookingApp()">
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8" x-data="bookingApp(@js($slotAvailabilityByCourt))">
     
     <!-- Venue Header & Info Card -->
     <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-md mb-8">
@@ -153,11 +153,23 @@
 
         <!-- Step 2: Select Court & Visual Time Slots -->
         <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-md mb-8">
-            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+            <div class="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4 mb-6">
                 <div>
                     <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Bước 2</span>
                     <h2 class="text-xl sm:text-2xl font-bold text-slate-900 font-headline mt-0.5">Chọn Khung Giờ &amp; Sân Thi Đấu</h2>
                     <p class="text-xs text-slate-500 mt-1">Bấm vào các ô giờ bên dưới để chọn sân. Có thể chọn nhiều giờ hoặc nhiều sân cùng lúc.</p>
+                </div>
+
+                <div class="w-full sm:w-auto sm:min-w-64">
+                    <label for="time-slot-filter" class="mb-1.5 block text-xs font-bold text-slate-700">Lọc sân trống theo khung giờ</label>
+                    <select id="time-slot-filter" x-model="selectedTimeSlot" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 focus:border-blue-600 focus:outline-none">
+                        <option value="all">Tất cả khung giờ</option>
+                        @foreach($timeFilters as $timeFilter)
+                            <option value="{{ $timeFilter['start_time'] }}">{{ $timeFilter['display_time'] }}</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1 text-[11px] text-slate-500">Chỉ hiện các sân còn trống trong giờ đã chọn.</p>
+                    <p x-cloak x-show="selectedTimeSlot !== 'all'" class="mt-1 text-[11px] font-semibold text-emerald-700" x-text="filteredCourtCount + ' sân còn trống trong khung giờ này.'"></p>
                 </div>
 
                 <!-- Legend -->
@@ -187,7 +199,7 @@
                     @php
                         $slots = $courtSlotsData[$court->id] ?? collect();
                     @endphp
-                    <div class="p-5 sm:p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80">
+                    <div x-show="courtHasAvailableSlot({{ $court->id }})" x-cloak class="p-5 sm:p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80">
                         <!-- Court Title Bar -->
                         <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-200/60">
                             <div class="flex items-center gap-3">
@@ -215,6 +227,7 @@
                                     $endTime = substr($slot['end_time'], 0, 5);
                                 @endphp
                                 <button type="button"
+                                    x-show="selectedTimeSlot === 'all' || selectedTimeSlot === '{{ $slot['start_time'] }}'"
                                     @if($isUnavailable)
                                         disabled
                                     @else
@@ -266,6 +279,11 @@
                         </a>
                     </div>
                 @endforelse
+            </div>
+            <div x-cloak x-show="selectedTimeSlot !== 'all' && filteredCourtCount === 0" class="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-6 text-center">
+                <span class="material-symbols-outlined text-3xl text-amber-500">event_busy</span>
+                <p class="mt-2 text-sm font-bold text-amber-900">Không có sân trống trong khung giờ này.</p>
+                <p class="mt-1 text-xs text-amber-800">Hãy chọn khung giờ khác hoặc đổi ngày thi đấu.</p>
             </div>
         </div>
 
@@ -377,10 +395,24 @@
 </div>
 
 <script>
-function bookingApp() {
+function bookingApp(slotAvailabilityByCourt) {
     return {
         selectedDate: '{{ $selectedDate }}',
+        selectedTimeSlot: '{{ $selectedTimeSlot }}',
         selectedSlots: [],
+        slotAvailabilityByCourt,
+
+        courtHasAvailableSlot(courtId) {
+            if (this.selectedTimeSlot === 'all') return true;
+            return (this.slotAvailabilityByCourt[courtId] || []).some(slot =>
+                slot.start_time === this.selectedTimeSlot && slot.is_available
+            );
+        },
+
+        get filteredCourtCount() {
+            if (this.selectedTimeSlot === 'all') return Object.keys(this.slotAvailabilityByCourt).length;
+            return Object.keys(this.slotAvailabilityByCourt).filter(courtId => this.courtHasAvailableSlot(courtId)).length;
+        },
 
         setDate(date) {
             this.selectedDate = date;

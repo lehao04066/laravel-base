@@ -26,15 +26,16 @@ class CourtBookingController extends Controller
 
     public function showVenue(string $slug, Request $request)
     {
+        $request->validate([
+            'date' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:today'],
+        ]);
+
         $venue = Venue::with(['courts.courtType', 'pricingRules'])
             ->where('slug', $slug)
             ->where('is_active', true)
             ->firstOrFail();
 
         $selectedDate = $request->query('date', Carbon::today()->toDateString());
-        if (Carbon::parse($selectedDate)->lt(Carbon::today())) {
-            $selectedDate = Carbon::today()->toDateString();
-        }
 
         $courts = $venue->courts()->where('is_active', true)->get();
 
@@ -45,7 +46,23 @@ class CourtBookingController extends Controller
             $courtSlotsData[$court->id] = $slots;
         }
 
-        return view('customer.venue_detail', compact('venue', 'courts', 'selectedDate', 'courtSlotsData'));
+        $timeFilters = collect($courtSlotsData)
+            ->flatMap(fn ($slots) => $slots)
+            ->unique('start_time')
+            ->sortBy('start_time')
+            ->values();
+        $selectedTimeSlot = 'all';
+        $slotAvailabilityByCourt = collect($courtSlotsData)
+            ->map(fn ($slots) => $slots->map(fn ($slot) => [
+                'start_time' => $slot['start_time'],
+                'is_available' => $slot['is_available'],
+            ])->values())
+            ->all();
+
+        return view('customer.venue_detail', compact(
+            'venue', 'courts', 'selectedDate', 'courtSlotsData', 'timeFilters',
+            'selectedTimeSlot', 'slotAvailabilityByCourt'
+        ));
     }
 
     public function getSlotsApi(int $courtId, Request $request)

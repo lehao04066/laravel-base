@@ -53,7 +53,7 @@ class CourtAvailabilityService
                 $q->where(function ($sub) use ($date) {
                     $sub->where('booking_date', $date)
                         ->orWhere('booking_date', 'like', "$date%");
-                })->where('status', '!=', 'cancelled');
+                })->whereIn('status', ['pending_payment', 'confirmed', 'checked_in']);
 
                 if ($excludeBookingId) {
                     $q->where('id', '!=', $excludeBookingId);
@@ -94,7 +94,7 @@ class CourtAvailabilityService
                 $q->where(function ($sub) use ($date) {
                     $sub->where('booking_date', $date)
                         ->orWhere('booking_date', 'like', "$date%");
-                })->where('status', '!=', 'cancelled');
+                })->whereIn('status', ['pending_payment', 'confirmed', 'checked_in']);
             })
             ->get();
 
