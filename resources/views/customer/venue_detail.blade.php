@@ -313,22 +313,35 @@
 
         <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-md mb-8">
             <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Bước 4</span>
-            <h2 class="text-xl sm:text-2xl font-bold text-slate-900 font-headline mt-0.5 mb-3">Phương thức thanh toán</h2>
-            <p class="mb-4 text-xs text-slate-500">Chọn cách thanh toán cho đơn đặt sân. Bạn có thể chọn trước khi chọn khung giờ.</p>
+            <h2 class="text-xl sm:text-2xl font-bold text-slate-900 font-headline mt-0.5 mb-3">Chọn mức thanh toán</h2>
+            <p class="mb-4 text-xs text-slate-500">Mức cọc mặc định {{ rtrim(rtrim(number_format((float) config('booking.deposit_percentage', 30), 2, '.', ''), '0'), '.') }}% tổng tiền sau giảm giá. Số dư thanh toán trước khi chơi hoặc tại quầy.</p>
+            <div class="grid gap-3 sm:grid-cols-2 mb-5">
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                    <input type="radio" name="payment_mode" value="deposit" x-model="paymentMode" @checked(old('payment_mode', 'deposit') === 'deposit') class="mt-1 accent-blue-600">
+                    <span><strong class="block text-sm text-slate-800">Đặt cọc {{ rtrim(rtrim(number_format((float) config('booking.deposit_percentage', 30), 2, '.', ''), '0'), '.') }}%</strong><span class="text-xs text-slate-500">Thanh toán <span x-text="formatMoney(depositDue)"></span> ngay, còn <span x-text="formatMoney(balanceDue)"></span></span></span>
+                </label>
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                    <input type="radio" name="payment_mode" value="full" x-model="paymentMode" @checked(old('payment_mode') === 'full') class="mt-1 accent-blue-600">
+                    <span><strong class="block text-sm text-slate-800">Thanh toán đủ</strong><span class="text-xs text-slate-500">Thanh toán toàn bộ tiền sân</span></span>
+                </label>
+            </div>
+            @error('payment_mode')<p class="mb-3 text-xs text-rose-600">{{ $message }}</p>@enderror
+            <h3 class="mb-3 text-sm font-bold text-slate-800">Phương thức thanh toán khoản đến hạn</h3>
             <div class="grid gap-3 sm:grid-cols-3">
                 <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
-                    <input type="radio" name="payment_method" value="wallet" @checked(old('payment_method') === 'wallet') class="mt-1 accent-blue-600">
-                    <span><strong class="block text-sm text-slate-800">Ví GoSport</strong><span class="text-xs text-slate-500">Trừ số dư ngay khi đặt sân</span></span>
+                    <input type="radio" name="payment_method" value="wallet" @checked(old('payment_method', 'vietqr') === 'wallet') class="mt-1 accent-blue-600">
+                    <span><strong class="block text-sm text-slate-800">Ví GoSport</strong><span class="text-xs text-slate-500">Trừ đúng khoản đến hạn</span></span>
                 </label>
                 <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
                     <input type="radio" name="payment_method" value="vietqr" @checked(old('payment_method') === 'vietqr') class="mt-1 accent-blue-600">
                     <span><strong class="block text-sm text-slate-800">VietQR</strong><span class="text-xs text-slate-500">Quét mã và chuyển khoản</span></span>
                 </label>
                 <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
-                    <input type="radio" name="payment_method" value="cash" @checked(old('payment_method', 'cash') === 'cash') class="mt-1 accent-blue-600">
+                    <input type="radio" name="payment_method" value="cash" :disabled="paymentMode === 'deposit'" @checked(old('payment_method') === 'cash') class="mt-1 accent-blue-600 disabled:opacity-40">
                     <span><strong class="block text-sm text-slate-800">Tiền mặt</strong><span class="text-xs text-slate-500">Thanh toán tại quầy</span></span>
                 </label>
             </div>
+            <p x-show="paymentMode === 'deposit'" class="mt-2 text-xs text-slate-500">Thanh toán tiền mặt chỉ dùng khi chọn thanh toán đủ.</p>
             @error('payment_method')<p class="mt-2 text-xs text-rose-600">{{ $message }}</p>@enderror
         </div>
 
@@ -357,11 +370,12 @@
                 <div class="text-right">
                         <span class="text-xs text-slate-500 block font-medium">Tổng tiền</span>
                     <span class="text-2xl sm:text-3xl font-extrabold text-blue-600 font-headline" x-text="formatMoney(totalPrice)"></span>
+                    <span class="block text-xs font-semibold text-emerald-700">Trả ngay: <span x-text="formatMoney(dueNow)"></span></span>
                 </div>
 
                 @auth
                     <button type="submit" class="py-3.5 px-7 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-lg shadow-emerald-500/25 transition transform active:scale-98 flex items-center gap-2 shrink-0 cursor-pointer">
-                        <span>Xác Nhận Đặt Sân</span>
+                        <span x-text="paymentMode === 'deposit' ? 'Xác Nhận Đặt Cọc' : 'Thanh Toán Đủ & Đặt Sân'"></span>
                         <span class="material-symbols-outlined text-lg">check_circle</span>
                     </button>
                 @else
@@ -383,8 +397,8 @@
             <div>
                 <h3 class="font-bold text-slate-900 text-base">Chính Sách Đặt Sân GoSport</h3>
                 <ul class="mt-2 space-y-1.5 text-xs text-slate-600 leading-relaxed list-disc list-inside">
-                    <li><strong>Xác nhận ngay lập tức:</strong> Đơn đặt sân hợp lệ được tạo và xác nhận ngay, quý khách nhận mã đặt sân để xuất trình tại quầy.</li>
-                    <li><strong>Hình thức thanh toán:</strong> Thanh toán trực tiếp tại sân khi đến thi đấu.</li>
+                    <li><strong>Đặt cọc:</strong> Mặc định thanh toán trước {{ rtrim(rtrim(number_format((float) config('booking.deposit_percentage', 30), 2, '.', ''), '0'), '.') }}% để giữ sân; phần còn lại thanh toán qua VNPay hoặc tại quầy.</li>
+                    <li><strong>Xác nhận đơn:</strong> Thanh toán cọc bằng Ví GoSport được xác nhận ngay; chuyển khoản VietQR được xác nhận sau khi GoSport đối soát.</li>
                     <li><strong>Khóa slot chống trùng:</strong> Hệ thống tự động khóa khung giờ trong giao dịch đảm bảo không ai có thể đặt trùng sân của bạn.</li>
                     <li><strong>Hủy đơn linh hoạt:</strong> Quý khách có thể hủy đơn từ trang "Đơn đặt của tôi" nếu có thay đổi kế hoạch.</li>
                 </ul>
@@ -401,6 +415,8 @@ function bookingApp(slotAvailabilityByCourt) {
         selectedTimeSlot: '{{ $selectedTimeSlot }}',
         selectedSlots: [],
         slotAvailabilityByCourt,
+        paymentMode: @json(old('payment_mode', 'deposit')),
+        depositPercentage: @json((float) config('booking.deposit_percentage', 30)),
 
         courtHasAvailableSlot(courtId) {
             if (this.selectedTimeSlot === 'all') return true;
@@ -445,6 +461,18 @@ function bookingApp(slotAvailabilityByCourt) {
 
         get totalPrice() {
             return this.selectedSlots.reduce((acc, slot) => acc + slot.price, 0);
+        },
+
+        get depositDue() {
+            return Math.min(this.totalPrice, Math.round(this.totalPrice * this.depositPercentage / 100));
+        },
+
+        get balanceDue() {
+            return Math.max(0, this.totalPrice - this.depositDue);
+        },
+
+        get dueNow() {
+            return this.paymentMode === 'deposit' ? this.depositDue : this.totalPrice;
         },
 
         formatMoney(amount) {

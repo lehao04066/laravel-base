@@ -12,6 +12,14 @@ class MatchParticipant extends Model
         'user_id',
         'status',
         'deposit_status',
+        'amount_due',
+        'payment_order_id',
+        'vietqr_content',
+        'vietqr_url',
+    ];
+
+    protected $casts = [
+        'amount_due' => 'decimal:2',
     ];
 
     public function matchPost(): BelongsTo

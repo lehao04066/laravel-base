@@ -12,16 +12,16 @@
             <span>Quay lại danh sách đơn đặt</span>
         </a>
 
-        @if($booking->status === 'confirmed')
+        @if(in_array($booking->status, ['pending_payment', 'confirmed'], true))
             <button type="button" onclick="document.getElementById('cancel-modal').classList.remove('hidden')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 text-xs font-bold transition">
                 <span class="material-symbols-outlined text-base">cancel</span>
                 <span>Hủy Đơn Đặt Này</span>
             </button>
         @endif
         @if($booking->payment_status !== 'paid' && in_array($booking->payment_method, ['vietqr', 'cash'], true) && $booking->status !== 'cancelled')
-            <form method="POST" action="{{ route('admin.bookings.confirm-payment', $booking->id) }}" onsubmit="return confirm('Xác nhận đã nhận đủ khoản thanh toán cho đơn này?')">
+            <form method="POST" action="{{ route('admin.bookings.confirm-payment', $booking->id) }}" onsubmit="return confirm('Xác nhận đã nhận khoản thanh toán đang chờ? Nếu không còn khoản chờ, hệ thống sẽ ghi nhận số dư còn lại đã thu tại quầy.')">
                 @csrf
-                <button class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">Xác nhận đã nhận tiền</button>
+                <button class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">Xác nhận khoản đã nhận</button>
             </form>
         @endif
     </div>
@@ -55,7 +55,7 @@
                     {{ ['wallet' => 'Ví GoSport', 'vietqr' => 'VietQR', 'cash' => 'Tiền mặt', 'vnpay' => 'VNPay', 'pay_at_venue' => 'Thanh toán tại sân'][$booking->payment_method] ?? $booking->payment_method }}
                 </span>
                 <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
-                    {{ $booking->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán' }}
+                    {{ $booking->payment_status === 'paid' ? 'Đã thanh toán đủ' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa thanh toán') }}
                 </span>
             </div>
         </div>
@@ -139,6 +139,21 @@
         @if($booking->notes)
             <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
                 <span class="font-bold">Ghi chú của khách:</span> {{ $booking->notes }}
+            </div>
+        @endif
+
+        @if($booking->refunds->isNotEmpty())
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+                <h3 class="text-sm font-bold">Yêu cầu hoàn tiền</h3>
+                <div class="mt-2 space-y-1">
+                    @foreach($booking->refunds as $refund)
+                        <p class="text-xs">
+                            {{ number_format($refund->amount, 0, ',', '.') }} đ —
+                            {{ ['pending' => 'Chờ xử lý', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối', 'processed' => 'Đã hoàn'][strtolower($refund->status)] ?? $refund->status }}
+                            <span class="text-amber-700">({{ $refund->reason }})</span>
+                        </p>
+                    @endforeach
+                </div>
             </div>
         @endif
 

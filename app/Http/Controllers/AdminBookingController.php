@@ -74,8 +74,8 @@ class AdminBookingController extends Controller
     public function show(string|int $id)
     {
         $booking = is_numeric($id)
-            ? Booking::with(['user', 'venue', 'items.court', 'statusHistories.user'])->findOrFail((int) $id)
-            : Booking::with(['user', 'venue', 'items.court', 'statusHistories.user'])->where('booking_code', $id)->firstOrFail();
+            ? Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds'])->findOrFail((int) $id)
+            : Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds'])->where('booking_code', $id)->firstOrFail();
 
         return view('admin.bookings.show', compact('booking'));
     }
@@ -115,11 +115,31 @@ class AdminBookingController extends Controller
             }
 
             $payment = PaymentTransaction::where('booking_id', $booking->id)
-                ->whereIn('gateway', ['vietqr', 'cash'])->latest('id')->lockForUpdate()->firstOrFail();
+                ->whereIn('gateway', ['vietqr', 'cash'])->where('status', 'pending')->latest('id')->lockForUpdate()->first();
+            if (! $payment) {
+                $paidSoFar = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
+                $remaining = max(0, (float) $booking->final_amount - $paidSoFar);
+                if ($remaining <= 0) abort(422, 'Đơn đã thanh toán đủ.');
+                $payment = PaymentTransaction::create([
+                    'transaction_code' => 'GS'.$booking->id.'-'.Str::upper(Str::random(12)),
+                    'booking_id' => $booking->id,
+                    'user_id' => $booking->user_id,
+                    'gateway' => $booking->payment_method,
+                    'payment_phase' => 'balance',
+                    'amount' => $remaining,
+                    'currency' => 'VND',
+                    'status' => 'pending',
+                ]);
+            }
+            PaymentTransaction::where('booking_id', $booking->id)
+                ->where('gateway', 'vnpay')->where('status', 'pending')
+                ->update(['status' => 'cancelled']);
             $payment->update(['status' => 'succeeded', 'paid_at' => now()]);
-            $booking->update(['payment_status' => 'paid', 'status' => 'confirmed']);
+            $paidTotal = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
+            $fullyPaid = $paidTotal >= (float) $booking->final_amount;
+            $booking->update(['payment_status' => $fullyPaid ? 'paid' : 'partially_paid', 'status' => 'confirmed']);
 
-            DB::table('invoices')->insertOrIgnore([
+            if ($fullyPaid) DB::table('invoices')->insertOrIgnore([
                 'invoice_code' => 'INV-'.now()->format('Ymd').'-'.strtoupper(Str::random(8)),
                 'booking_id' => $booking->id,
                 'payment_transaction_id' => $payment->id,
@@ -134,7 +154,7 @@ class AdminBookingController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Đã xác nhận khoản thanh toán và phát hành hóa đơn.');
+        return back()->with('success', 'Đã xác nhận khoản thanh toán.');
     }
 
 }

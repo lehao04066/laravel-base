@@ -26,16 +26,15 @@ class CourtBookingController extends Controller
 
     public function showVenue(string $slug, Request $request)
     {
-        $request->validate([
-            'date' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:today'],
-        ]);
-
         $venue = Venue::with(['courts.courtType', 'pricingRules'])
             ->where('slug', $slug)
             ->where('is_active', true)
             ->firstOrFail();
 
         $selectedDate = $request->query('date', Carbon::today()->toDateString());
+        if (Carbon::parse($selectedDate)->lt(Carbon::today())) {
+            $selectedDate = Carbon::today()->toDateString();
+        }
 
         $courts = $venue->courts()->where('is_active', true)->get();
 
@@ -96,6 +95,7 @@ class CourtBookingController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
             'voucher_code' => ['nullable', 'string', 'max:50'],
             'payment_method' => ['required', 'in:wallet,vietqr,cash'],
+            'payment_mode' => ['required', 'in:deposit,full'],
         ], [
             'slots.required' => 'Vui lòng chọn ít nhất một khung giờ sân để đặt.',
             'booking_date.after_or_equal' => 'Không thể đặt sân cho ngày trong quá khứ.',
@@ -114,7 +114,8 @@ class CourtBookingController extends Controller
                 $slots,
                 $request->notes,
                 $request->voucher_code,
-                $request->payment_method
+                $request->payment_method,
+                $request->payment_mode
             );
 
             return redirect()->route('my-bookings.show', $booking->booking_code)

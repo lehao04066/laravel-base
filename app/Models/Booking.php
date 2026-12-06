@@ -20,6 +20,8 @@ class Booking extends Model
         'total_amount',
         'discount_amount',
         'final_amount',
+        'deposit_percentage',
+        'deposit_amount',
         'status',
         'payment_status',
         'payment_method',
@@ -33,6 +35,8 @@ class Booking extends Model
         'total_amount' => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'final_amount' => 'decimal:2',
+        'deposit_percentage' => 'decimal:2',
+        'deposit_amount' => 'decimal:2',
     ];
 
     public function user(): BelongsTo
@@ -63,5 +67,10 @@ class Booking extends Model
     public function invoice(): HasOne
     {
         return $this->hasOne(Invoice::class);
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class);
     }
 }

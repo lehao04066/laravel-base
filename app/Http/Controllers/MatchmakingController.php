@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\MatchPost;
 use App\Models\Venue;
+use App\Services\VietQrProService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class MatchmakingController extends Controller
 {
@@ -51,8 +53,16 @@ class MatchmakingController extends Controller
     public function show(MatchPost $matchPost)
     {
         $matchPost->load(['user', 'venue', 'participants.user']);
+        $myParticipant = $matchPost->participants->firstWhere('user_id', Auth::id());
+        $vietQrReady = collect([
+            config('services.vietqr.pro.username'),
+            config('services.vietqr.pro.password'),
+            config('services.vietqr.pro.bank_code'),
+            config('services.vietqr.account_no'),
+            config('services.vietqr.account_name'),
+        ])->every(fn ($value) => filled($value));
 
-        return view('customer.matchmaking_room', compact('matchPost'));
+        return view('customer.matchmaking_room', compact('matchPost', 'myParticipant', 'vietQrReady'));
     }
 
     public function store(Request $request)
@@ -65,21 +75,27 @@ class MatchmakingController extends Controller
             'duration_hours' => ['required', 'numeric', 'min:0.5', 'max:8'],
             'target_level' => ['required', 'in:all,beginner,intermediate,intermediate_plus,advanced'],
             'players_needed' => ['required', 'integer', 'min:2', 'max:20'],
-            'fee_per_player' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'total_cost' => ['required', 'integer', 'min:0', 'max:1000000000'],
             'description' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $post = DB::transaction(function () use ($data) {
+            $totalCost = (int) $data['total_cost'];
+            $playersNeeded = (int) $data['players_needed'];
+            $data['fee_per_player'] = round($totalCost / $playersNeeded, 2);
+
             $post = MatchPost::create(array_merge($data, [
                 'user_id' => Auth::id(),
                 'players_joined' => 1,
-                'fee_per_player' => $data['fee_per_player'] ?? 0,
                 'status' => 'open',
             ]));
 
+            $ownerAmountDue = $this->amountForSeat($totalCost, $playersNeeded, 1);
             $post->participants()->create([
                 'user_id' => Auth::id(),
                 'status' => 'joined',
+                'deposit_status' => $ownerAmountDue > 0 ? 'unpaid' : 'paid',
+                'amount_due' => $ownerAmountDue,
             ]);
 
             return $post;
@@ -105,9 +121,13 @@ class MatchmakingController extends Controller
                 return false;
             }
 
+            $seatNumber = (int) $post->players_joined + 1;
+            $amountDue = $this->amountForSeat((int) round((float) $post->total_cost), (int) $post->players_needed, $seatNumber);
             $post->participants()->create([
                 'user_id' => Auth::id(),
                 'status' => 'joined',
+                'deposit_status' => $amountDue > 0 ? 'unpaid' : 'paid',
+                'amount_due' => $amountDue,
             ]);
             $post->increment('players_joined');
 
@@ -121,5 +141,47 @@ class MatchmakingController extends Controller
         return redirect()->route('matchmaking.show', $matchPost)->with($joined ? 'success' : 'error', $joined
             ? 'Bạn đã tham gia kèo thành công.'
             : 'Kèo này đã đủ người hoặc bạn đã tham gia rồi.');
+    }
+
+    public function generateVietQr(MatchPost $matchPost, VietQrProService $vietQr)
+    {
+        $participant = $matchPost->participants()
+            ->where('user_id', Auth::id())
+            ->firstOrFail();
+
+        if ($participant->deposit_status === 'paid') {
+            return back()->with('success', 'Khoản chia sẻ của bạn đã được xác nhận thanh toán.');
+        }
+        if (! in_array($matchPost->status, ['open', 'full'], true) || $matchPost->play_datetime->isPast()) {
+            return back()->with('error', 'Kèo này không còn nhận thanh toán.');
+        }
+        if ($participant->vietqr_url) {
+            return back()->with('success', 'Mã VietQR Pro của bạn đã sẵn sàng.');
+        }
+
+        try {
+            $payment = $vietQr->createPaymentUrl($matchPost, $participant);
+            $participant->update([
+                'payment_order_id' => $payment['payment_order_id'],
+                'vietqr_content' => $payment['vietqr_content'],
+                'vietqr_url' => $payment['vietqr_url'],
+            ]);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Đã tạo mã VietQR Pro cho khoản chia sẻ của bạn.');
+    }
+
+    private function amountForSeat(int $totalCost, int $playersNeeded, int $seatNumber): int
+    {
+        if ($playersNeeded < 1) return 0;
+
+        $baseAmount = intdiv($totalCost, $playersNeeded);
+        $remainder = $totalCost % $playersNeeded;
+
+        return $baseAmount + ($seatNumber <= $remainder ? 1 : 0);
     }
 }

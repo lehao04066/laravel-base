@@ -3,143 +3,111 @@
 @section('title', 'Khám Phá Cụm Sân Cầu Lông GoSport - Đặt Sân Trực Tuyến')
 
 @section('content')
-<!-- Hero Section -->
-<section class="relative bg-gradient-to-b from-blue-900 via-indigo-950 to-slate-900 text-white py-16 px-4 sm:px-6 lg:px-8 overflow-hidden">
-    <div class="absolute inset-0 opacity-10 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:20px_20px]"></div>
+<section class="relative isolate overflow-hidden px-4 py-14 text-white sm:px-6 sm:py-16 lg:px-8">
+    <img src="https://images.unsplash.com/photo-1775993167393-f2add1f8eec2?w=2200&auto=format&fit=crop&q=85" alt="Sân cầu lông trong nhà" class="absolute inset-0 -z-20 h-full w-full object-cover object-center">
+    <div class="absolute inset-0 -z-10 bg-gradient-to-b from-slate-950/80 via-blue-950/85 to-slate-950/95"></div>
+    <div class="absolute inset-0 -z-10 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] opacity-10 [background-size:20px_20px]"></div>
 
-    <div class="max-w-7xl mx-auto relative z-10 text-center">
-        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs font-bold mb-6">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-            <span>HỆ THỐNG ĐẶT SÂN CẦU LÔNG GOSPORT</span>
-        </div>
+    <div class="relative z-10 mx-auto max-w-7xl text-center">
+        <div class="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-400/30 bg-blue-500/20 px-3.5 py-1.5 text-xs font-bold text-blue-300"><span class="h-2 w-2 animate-ping rounded-full bg-emerald-400"></span>HỆ THỐNG ĐẶT SÂN CẦU LÔNG GOSPORT</div>
+        <h1 class="mx-auto mb-5 max-w-4xl font-headline text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">Tìm sân phù hợp<br><span class="bg-gradient-to-r from-blue-400 via-teal-300 to-emerald-400 bg-clip-text text-transparent">Đặt giờ nhanh chóng</span></h1>
+        <p class="mx-auto mb-9 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">Lọc theo khoảng cách, giá thuê, khu vực, loại sân và khung giờ còn trống.</p>
 
-        <h1 class="font-headline font-extrabold text-3xl sm:text-5xl lg:text-6xl tracking-tight leading-tight max-w-4xl mx-auto mb-6">
-            Tìm Sân Thi Đấu Chuẩn BWF <br>
-            <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-teal-300 to-emerald-400">Giữ Chỗ Nhanh Chóng</span>
-        </h1>
-
-        <p class="text-slate-300 text-sm sm:text-base max-w-2xl mx-auto mb-10 leading-relaxed">
-            Hệ thống sân cầu lông cao cấp với thảm tiêu chuẩn BWF, đèn chống lóa, xem lịch trống trực quan và xác nhận đặt sân thanh toán tại quầy.
-        </p>
-
-        <!-- Search Box -->
-        <div class="max-w-4xl mx-auto bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 shadow-2xl text-slate-800">
-            <form method="GET" action="{{ route('explore') }}" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-                <!-- Keyword Input -->
-                <div class="sm:col-span-5 relative">
-                    <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xl">search</span>
-                    <input type="text" name="q" value="{{ request('q') }}" placeholder="Tìm theo tên sân, đường, quận..." class="w-full pl-10 pr-4 py-3 bg-slate-50 hover:bg-slate-100/70 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-blue-600 focus:bg-white transition">
+        <div class="mx-auto max-w-6xl rounded-3xl bg-white p-4 text-left text-slate-800 shadow-2xl sm:p-6">
+            <form id="venue-search-form" method="GET" action="{{ route('explore') }}" class="space-y-4">
+                <input type="hidden" name="latitude" id="search-latitude" value="{{ request('latitude') }}">
+                <input type="hidden" name="longitude" id="search-longitude" value="{{ request('longitude') }}">
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <label class="text-xs font-semibold text-slate-600 lg:col-span-2">Từ khóa
+                        <input type="search" name="q" value="{{ request('q') }}" placeholder="Tên sân, đường, quận..." class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-medium focus:border-blue-600 focus:bg-white focus:outline-none">
+                    </label>
+                    <label class="text-xs font-semibold text-slate-600">Tỉnh / thành phố
+                        <select name="city" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none"><option value="all">Tất cả thành phố</option>@foreach($cities as $city)<option value="{{ $city }}" @selected(request('city') === $city)>{{ $city }}</option>@endforeach</select>
+                    </label>
+                    <label class="text-xs font-semibold text-slate-600">Quận / khu vực
+                        <select name="district" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none"><option value="all">Tất cả khu vực</option>@foreach($districts as $district)<option value="{{ $district }}" @selected(request('district') === $district)>{{ $district }}</option>@endforeach</select>
+                    </label>
+                    <label class="text-xs font-semibold text-slate-600">Giá thấp nhất / giờ
+                        <input type="number" name="min_price" min="0" step="10000" value="{{ request('min_price') }}" placeholder="Không giới hạn" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none">
+                    </label>
+                    <label class="text-xs font-semibold text-slate-600">Giá cao nhất / giờ
+                        <input type="number" name="max_price" min="0" step="10000" value="{{ request('max_price') }}" placeholder="Không giới hạn" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none">
+                    </label>
+                    <label class="text-xs font-semibold text-slate-600">Loại sân
+                        <select name="court_type_id" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none"><option value="">Tất cả loại sân</option>@foreach($courtTypes as $type)<option value="{{ $type->id }}" @selected((string) request('court_type_id') === (string) $type->id)>{{ $type->name }}</option>@endforeach</select>
+                    </label>
+                    <label class="text-xs font-semibold text-slate-600">Sắp xếp
+                        <select name="sort" id="venue-sort" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none"><option value="recommended" @selected($sort === 'recommended')>Đề xuất</option><option value="distance" @selected($sort === 'distance')>Gần tôi nhất</option><option value="price_asc" @selected($sort === 'price_asc')>Giá thấp đến cao</option><option value="price_desc" @selected($sort === 'price_desc')>Giá cao đến thấp</option></select>
+                    </label>
                 </div>
 
-                <!-- District Filter -->
-                <div class="sm:col-span-4 relative">
-                    <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xl">location_on</span>
-                    <select name="district" class="w-full pl-10 pr-8 py-3 bg-slate-50 hover:bg-slate-100/70 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-blue-600 focus:bg-white transition appearance-none">
-                        <option value="all">Tất cả khu vực (Hà Nội)</option>
-                        @foreach($districts as $d)
-                            <option value="{{ $d }}" {{ request('district') === $d ? 'selected' : '' }}>{{ $d }}</option>
-                        @endforeach
-                    </select>
-                    <span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">expand_more</span>
+                <div class="grid gap-3 rounded-2xl bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto_auto] lg:items-end">
+                    <label class="text-xs font-semibold text-slate-600">Ngày chơi
+                        <input type="date" name="date" min="{{ now()->toDateString() }}" value="{{ request('date') }}" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                    </label>
+                    <label class="text-xs font-semibold text-slate-600">Từ giờ
+                        <input type="time" name="start_time" value="{{ request('start_time') }}" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                    </label>
+                    <label class="text-xs font-semibold text-slate-600">Đến giờ
+                        <input type="time" name="end_time" value="{{ request('end_time') }}" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                    </label>
+                    <button type="button" id="nearby-search" class="h-11 rounded-xl border border-blue-200 bg-white px-4 text-sm font-bold text-blue-700 hover:bg-blue-50"><span class="material-symbols-outlined mr-1 align-middle text-lg">my_location</span>Gần tôi</button>
+                    <button type="submit" class="h-11 rounded-xl bg-blue-600 px-6 text-sm font-bold text-white shadow-lg shadow-blue-500/20 hover:bg-blue-700">Tìm sân</button>
+                    <p class="text-xs text-slate-500 sm:col-span-2 lg:col-span-5">Chọn ngày và cả hai mốc giờ để chỉ hiện cụm sân có sân trống trong khung đó. <span id="location-status" class="font-semibold text-blue-700">@if($sort === 'distance' && ! $hasCoordinates) Bấm “Gần tôi” để cấp quyền vị trí và sắp xếp theo khoảng cách. @elseif($hasCoordinates) Đã nhận vị trí để sắp xếp sân gần nhất. @endif</span></p>
                 </div>
-
-                <!-- Submit Button -->
-                <div class="sm:col-span-3">
-                    <button type="submit" class="w-full py-3 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-lg shadow-blue-500/25 transition transform active:scale-98 flex items-center justify-center gap-2">
-                        <span>Tìm Kiếm Sân</span>
-                        <span class="material-symbols-outlined text-lg">arrow_forward</span>
-                    </button>
-                </div>
+                @if($errors->any())<div class="rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-700">{{ $errors->first() }}</div>@endif
             </form>
         </div>
     </div>
 </section>
 
-<!-- Main Venue Explorer Grid -->
-<section id="venue-list" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-    <div class="flex items-end justify-between mb-8">
-        <div>
-            <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Hệ Thống Cơ Sở</span>
-            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1 font-headline">Cụm Sân Cầu Lông Đang Mở</h2>
-            <p class="text-xs sm:text-sm text-slate-500 mt-1">Được trang bị sàn thảm Yonex BWF, hệ thống đèn chống lóa và điều hòa mát mẻ.</p>
-        </div>
-        <div class="text-xs font-bold text-slate-400">
-            Hiển thị {{ $venues->count() }} cơ sở
-        </div>
+<section id="venue-list" class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+    <div class="mb-8 flex items-end justify-between gap-4">
+        <div><span class="text-xs font-bold uppercase tracking-wider text-blue-600">Hệ thống cơ sở</span><h2 class="mt-1 font-headline text-2xl font-extrabold text-slate-900 sm:text-3xl">Cụm sân cầu lông đang mở</h2><p class="mt-1 text-xs text-slate-500 sm:text-sm">Hiển thị kết quả phù hợp với bộ lọc bạn chọn.</p></div>
+        <div class="shrink-0 text-xs font-bold text-slate-400">{{ $venues->count() }} cơ sở</div>
     </div>
 
     @if($venues->isEmpty())
-        <div class="bg-white rounded-3xl p-12 text-center border border-slate-200">
-            <span class="material-symbols-outlined text-5xl text-slate-300 mb-3">search_off</span>
-            <h3 class="text-lg font-bold text-slate-800">Không tìm thấy cụm sân phù hợp</h3>
-            <p class="text-xs text-slate-500 mt-1">Vui lòng thử tìm kiếm với từ khóa hoặc khu vực khác.</p>
-            <a href="{{ route('explore') }}" class="inline-block mt-4 px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl">Xem tất cả cụm sân</a>
-        </div>
+        <div class="rounded-3xl border border-slate-200 bg-white p-12 text-center"><span class="material-symbols-outlined mb-3 text-5xl text-slate-300">search_off</span><h3 class="text-lg font-bold text-slate-800">Không tìm thấy cụm sân phù hợp</h3><p class="mt-1 text-xs text-slate-500">Thử đổi khu vực, giá hoặc khung giờ khác.</p><a href="{{ route('explore') }}" class="mt-4 inline-block rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white">Xóa bộ lọc</a></div>
     @else
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <div class="grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
             @foreach($venues as $venue)
-                <div class="bg-white rounded-3xl overflow-hidden border border-slate-200/80 shadow-md hover:shadow-xl transition-all duration-300 group flex flex-col">
-                    
-                    <!-- Thumbnail with tags -->
-                    <div class="relative aspect-video overflow-hidden bg-slate-900">
-                        <img src="{{ $venue->featured_image ?? 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80' }}" alt="{{ $venue->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
-                        <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/30"></div>
-                        
-                        <!-- Badges -->
-                        <div class="absolute top-3 left-3 flex items-center gap-1.5">
-                            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500 text-white flex items-center gap-1 shadow-md">
-                                <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                                <span>{{ $venue->courts->where('is_active', true)->count() }} Sân Hoạt Động</span>
-                            </span>
-                        </div>
-
-                        <!-- Distance / Area -->
-                        <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white text-xs">
-                            <div class="flex items-center gap-1 truncate font-medium">
-                                <span class="material-symbols-outlined text-sm text-blue-400">location_on</span>
-                                <span class="truncate">{{ $venue->district }}, {{ $venue->city }}</span>
-                            </div>
-                            <span class="font-bold text-emerald-400 text-[11px] shrink-0 bg-slate-900/60 px-2 py-0.5 rounded-md">
-                                {{ substr($venue->opening_time, 0, 5) }} - {{ substr($venue->closing_time, 0, 5) }}
-                            </span>
-                        </div>
+                <article class="group flex flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-md transition-all hover:shadow-xl">
+                    <div class="relative aspect-video overflow-hidden bg-slate-900"><img src="{{ $venue->featured_image ?? 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80' }}" alt="{{ $venue->name }}" class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"><div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/30"></div>
+                        <div class="absolute left-3 top-3"><span class="flex items-center gap-1.5 rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-white shadow-md"><span class="h-1.5 w-1.5 rounded-full bg-white"></span>{{ $venue->courts->count() }} sân phù hợp</span></div>
+                        <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 text-xs text-white"><div class="flex min-w-0 items-center gap-1 truncate font-medium"><span class="material-symbols-outlined text-sm text-blue-400">location_on</span><span class="truncate">{{ $venue->district }}, {{ $venue->city }}</span></div>@if(isset($venue->distance_km))<span class="shrink-0 rounded-md bg-slate-900/70 px-2 py-1 font-bold text-emerald-300">{{ number_format($venue->distance_km, 1) }} km</span>@else<span class="shrink-0 rounded-md bg-slate-900/60 px-2 py-0.5 text-[11px] font-bold text-emerald-300">{{ substr($venue->opening_time, 0, 5) }}–{{ substr($venue->closing_time, 0, 5) }}</span>@endif</div>
                     </div>
-
-                    <!-- Card Body -->
-                    <div class="p-6 flex-1 flex flex-col justify-between">
-                        <div>
-                            <h3 class="font-headline font-bold text-xl text-slate-900 group-hover:text-blue-600 transition">
-                                <a href="{{ route('venues.show', $venue->slug) }}">{{ $venue->name }}</a>
-                            </h3>
-                            <p class="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">{{ $venue->description ?? $venue->address }}</p>
-                            <p class="text-[11px] text-slate-400 mt-2 flex items-center gap-1">
-                                <span class="material-symbols-outlined text-xs">pin_drop</span>
-                                <span>{{ $venue->address }}</span>
-                            </p>
-                        </div>
-
-                        <!-- Pricing & CTA -->
-                        <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
-                            <div>
-                                <span class="text-[11px] text-slate-400 font-medium block">Giá thuê chỉ từ</span>
-                                <div class="flex items-baseline gap-1">
-                                    <span class="text-lg font-extrabold text-blue-600 font-headline">
-                                        {{ number_format($venue->pricingRules->min('price_per_hour') ?? 120000, 0, ',', '.') }}đ
-                                    </span>
-                                    <span class="text-[11px] text-slate-500 font-normal">/giờ</span>
-                                </div>
-                            </div>
-
-                            <a href="{{ route('venues.show', $venue->slug) }}" class="py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md shadow-blue-500/20 transition transform active:scale-98 flex items-center gap-1.5">
-                                <span>Chọn Giờ Sân</span>
-                                <span class="material-symbols-outlined text-sm">chevron_right</span>
-                            </a>
-                        </div>
-                    </div>
-
-                </div>
+                    <div class="flex flex-1 flex-col justify-between p-6"><div><h3 class="font-headline text-xl font-bold text-slate-900 transition group-hover:text-blue-600"><a href="{{ route('venues.show', $venue->slug) }}">{{ $venue->name }}</a></h3><p class="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{{ $venue->description ?? $venue->address }}</p><p class="mt-2 flex items-center gap-1 text-[11px] text-slate-400"><span class="material-symbols-outlined text-xs">pin_drop</span>{{ $venue->address }}</p>
+                        @if(request('date') && request('start_time') && request('end_time'))<p class="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">Có {{ $venue->courts->count() }} sân trống · {{ request('date') }} · {{ request('start_time') }}–{{ request('end_time') }}</p>@endif
+                    </div><div class="mt-6 flex items-center justify-between border-t border-slate-100 pt-4"><div><span class="block text-[11px] font-medium text-slate-400">Giá thấp nhất</span><div class="flex items-baseline gap-1"><span class="font-headline text-lg font-extrabold text-blue-600">{{ number_format($venue->min_hourly_price ?? 150000, 0, ',', '.') }}đ</span><span class="text-[11px] text-slate-500">/giờ</span></div></div><a href="{{ route('venues.show', ['slug' => $venue->slug, 'date' => request('date')]) }}" class="flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-500/20 transition hover:bg-blue-700"><span>Chọn giờ sân</span><span class="material-symbols-outlined text-sm">chevron_right</span></a></div></div>
+                </article>
             @endforeach
         </div>
     @endif
 </section>
+
+<script>
+(() => {
+    const button = document.getElementById('nearby-search');
+    const form = document.getElementById('venue-search-form');
+    const status = document.getElementById('location-status');
+    if (!button || !form) return;
+
+    button.addEventListener('click', () => {
+        if (!navigator.geolocation) {
+            status.textContent = 'Trình duyệt này không hỗ trợ định vị.';
+            return;
+        }
+        status.textContent = 'Đang lấy vị trí của bạn…';
+        navigator.geolocation.getCurrentPosition((position) => {
+            document.getElementById('search-latitude').value = position.coords.latitude;
+            document.getElementById('search-longitude').value = position.coords.longitude;
+            document.getElementById('venue-sort').value = 'distance';
+            form.requestSubmit();
+        }, () => {
+            status.textContent = 'Không lấy được vị trí. Hãy cho phép trình duyệt truy cập vị trí rồi thử lại.';
+        }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 });
+    });
+})();
+</script>
 @endsection

@@ -51,14 +51,18 @@ class CustomerBookingController extends Controller
     public function show(string|int $id)
     {
         // Enforce that client can ONLY see their own booking
-        $booking = Booking::with(['items.court', 'venue', 'statusHistories.user', 'review.reply', 'invoice'])
+        $booking = Booking::with(['items.court', 'venue', 'statusHistories.user', 'review.reply', 'invoice', 'refunds'])
             ->where(is_numeric($id) ? 'id' : 'booking_code', $id)
             ->where('user_id', Auth::id())
             ->firstOrFail();
 
-        $paymentTransaction = PaymentTransaction::where('booking_id', $booking->id)->latest('id')->first();
+        $paymentTransaction = PaymentTransaction::where('booking_id', $booking->id)
+            ->where('status', 'pending')->where('gateway', 'vietqr')->latest('id')->first();
+        $paidAmount = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
+        $remainingAmount = max(0, (float) $booking->final_amount - $paidAmount);
+        $pendingGateway = PaymentTransaction::where('booking_id', $booking->id)->whereIn('status', ['pending', 'processing'])->latest('id')->value('gateway');
 
-        return view('customer.booking_detail', compact('booking', 'paymentTransaction'));
+        return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway'));
     }
 
     public function submitReview(Request $request, string|int $id)

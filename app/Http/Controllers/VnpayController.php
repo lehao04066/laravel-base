@@ -16,7 +16,8 @@ class VnpayController extends Controller
         $booking = Booking::where(is_numeric($id) ? 'id' : 'booking_code', $id)
             ->where('user_id', $request->user()->id)->firstOrFail();
         try {
-            return redirect()->away($this->vnpay->createPaymentUrl($booking, $request->ip()));
+            $returnUrl = route('vnpay.return');
+            return redirect()->away($this->vnpay->createPaymentUrl($booking, $request->ip(), $returnUrl));
         } catch (Throwable $e) {
             return back()->with('error', $e->getMessage());
         }

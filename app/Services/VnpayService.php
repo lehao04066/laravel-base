@@ -10,31 +10,43 @@ use RuntimeException;
 
 class VnpayService
 {
-    public function createPaymentUrl(Booking $booking, string $ipAddress): string
+    public function createPaymentUrl(Booking $booking, string $ipAddress, ?string $callbackUrl = null): string
     {
         $tmnCode = (string) config('services.vnpay.tmn_code');
         $secret = (string) config('services.vnpay.hash_secret');
-        $returnUrl = config('services.vnpay.return_url') ?: route('vnpay.return');
+        $returnUrl = $callbackUrl ?: (config('services.vnpay.return_url') ?: route('vnpay.return'));
         if ($tmnCode === '' || $secret === '') {
             throw new RuntimeException('Chưa cấu hình VNPAY_TMN_CODE và VNPAY_HASH_SECRET.');
         }
         if ($booking->payment_status === 'paid' || $booking->status === 'cancelled') {
             throw new RuntimeException('Đơn này không còn đủ điều kiện thanh toán.');
         }
-        $amount = (int) round((float) $booking->final_amount);
-        if ($amount < 1 || abs($amount - (float) $booking->final_amount) > 0.001) {
+        $paidAmount = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
+        $amountDue = max(0, (float) $booking->final_amount - $paidAmount);
+        $pendingOtherGateway = PaymentTransaction::where('booking_id', $booking->id)
+            ->whereIn('status', ['pending', 'processing'])->where('gateway', '!=', 'vnpay')->exists();
+        if ($pendingOtherGateway) {
+            throw new RuntimeException('Đơn đang có khoản thanh toán chờ đối soát. Vui lòng thanh toán hoặc chờ xác nhận khoản đó trước.');
+        }
+        $amount = (int) round($amountDue);
+        if ($amount < 1 || abs($amount - $amountDue) > 0.001) {
             throw new RuntimeException('Số tiền thanh toán không hợp lệ.');
         }
 
         $transaction = PaymentTransaction::query()
             ->where('booking_id', $booking->id)->where('gateway', 'vnpay')
             ->where('status', 'pending')->latest('id')->first();
+        if ($transaction && abs((float) $transaction->amount - $amountDue) > 0.001) {
+            $transaction->update(['status' => 'cancelled']);
+            $transaction = null;
+        }
         if (! $transaction) {
             $transaction = PaymentTransaction::create([
                 'transaction_code' => 'GS'.$booking->id.'-'.Str::upper(Str::random(12)),
                 'booking_id' => $booking->id,
                 'user_id' => $booking->user_id,
                 'gateway' => 'vnpay',
+                'payment_phase' => $paidAmount > 0 ? 'balance' : (((float) $booking->deposit_amount > 0 && (float) $booking->deposit_amount < (float) $booking->final_amount) ? 'deposit' : 'full'),
                 'amount' => $amount,
                 'currency' => 'VND',
                 'status' => 'pending',
@@ -110,7 +122,7 @@ class VnpayService
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             if (! $booking) return '01';
-            if ($payment->status === 'succeeded' || $booking->payment_status === 'paid') return '02';
+            if ($payment->status === 'succeeded') return '02';
 
             $success = ($input['vnp_ResponseCode'] ?? '') === '00'
                 && ($input['vnp_TransactionStatus'] ?? '') === '00';
@@ -119,23 +131,56 @@ class VnpayService
             if ($success) {
                 $payment->status = 'succeeded';
                 $payment->paid_at = now();
-                $booking->payment_status = 'paid';
-                $booking->payment_method = 'vnpay';
-                if ($booking->status === 'pending_payment') $booking->status = 'confirmed';
-                $booking->save();
-                DB::table('invoices')->insertOrIgnore([
-                    'invoice_code' => 'INV-'.now()->format('Ymd').'-'.strtoupper(Str::random(8)),
-                    'booking_id' => $booking->id,
-                    'payment_transaction_id' => $payment->id,
-                    'customer_name' => $booking->user?->name,
-                    'customer_phone' => $booking->user?->phone,
-                    'subtotal' => $booking->total_amount,
-                    'tax_amount' => 0,
-                    'total' => $booking->final_amount,
-                    'payment_method' => 'vnpay',
-                    'status' => 'paid',
-                    'created_at' => now(), 'updated_at' => now(),
-                ]);
+                $alreadyPaid = (float) PaymentTransaction::where('booking_id', $booking->id)
+                    ->where('status', 'succeeded')->where('id', '!=', $payment->id)->sum('amount');
+                $overpayment = $alreadyPaid + (float) $payment->amount > (float) $booking->final_amount;
+                if ($booking->status === 'cancelled' || $booking->payment_status === 'paid' || $overpayment) {
+                    $reason = $booking->status === 'cancelled'
+                        ? 'VNPay xác nhận thanh toán sau khi đơn đã bị hủy.'
+                        : 'VNPay ghi nhận khoản thanh toán vượt số dư còn phải trả.';
+                    $refundId = DB::table('refunds')->insertGetId([
+                        'booking_id' => $booking->id,
+                        'payment_transaction_id' => $payment->id,
+                        'amount' => $payment->amount,
+                        'reason' => $reason,
+                        'status' => 'pending',
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                    DB::table('payment_events')->insert([
+                        'payment_transaction_id' => $payment->id,
+                        'event_type' => 'refund_requested',
+                        'payload' => json_encode([
+                            'refund_id' => $refundId,
+                            'booking_code' => $booking->booking_code,
+                            'amount' => (float) $payment->amount,
+                            'reason' => $reason,
+                        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+
+                } else {
+                    $paidTotal = $alreadyPaid + (float) $payment->amount;
+                    $fullyPaid = $paidTotal >= (float) $booking->final_amount;
+                    $booking->payment_status = $fullyPaid ? 'paid' : 'partially_paid';
+                    $booking->payment_method = 'vnpay';
+                    if ($booking->status === 'pending_payment') $booking->status = 'confirmed';
+                    $booking->save();
+                    if ($fullyPaid) DB::table('invoices')->insertOrIgnore([
+                        'invoice_code' => 'INV-'.now()->format('Ymd').'-'.strtoupper(Str::random(8)),
+                        'booking_id' => $booking->id,
+                        'payment_transaction_id' => $payment->id,
+                        'customer_name' => $booking->user?->name,
+                        'customer_phone' => $booking->user?->phone,
+                        'subtotal' => $booking->total_amount,
+                        'tax_amount' => 0,
+                        'total' => $booking->final_amount,
+                        'payment_method' => 'vnpay',
+                        'status' => 'paid',
+                        'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
             } else {
                 $payment->status = 'failed';
             }
