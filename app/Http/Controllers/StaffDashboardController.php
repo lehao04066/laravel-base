@@ -41,6 +41,7 @@ class StaffDashboardController extends Controller
             ->first();
 
         if (! $booking) return back()->with('error', 'Không tìm thấy đơn hoặc mã QR hợp lệ.');
+        if ($booking->payment_status !== 'paid') return back()->with('error', 'Đơn cần được thanh toán đủ trước khi check-in.');
         if ($booking->status !== 'confirmed') return back()->with('error', 'Đơn phải ở trạng thái Đã xác nhận mới được check-in.');
 
         DB::transaction(function () use ($booking, $request) {

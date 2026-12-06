@@ -22,6 +22,10 @@ class CheckInService
             return ['success' => false, 'message' => 'Mã vé hoặc mã QR không tồn tại.'];
         }
 
+        if ($booking->payment_status !== 'paid') {
+            return ['success' => false, 'message' => 'Đơn cần được thanh toán đủ trước khi check-in.', 'booking' => $booking];
+        }
+
         if ($booking->status === 'checked_in') {
             $checkIn = CheckIn::where('booking_id', $booking->id)->latest('check_in_time')->first();
 

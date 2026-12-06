@@ -114,11 +114,13 @@
                         </div>
 
                         <div class="flex items-center gap-4 text-xs">
-                            @if($booking->check_in_token && $booking->status !== 'cancelled')
+                            @if($booking->check_in_token && $booking->payment_status === 'paid' && $booking->status === 'confirmed')
                                 <button type="button" @click="openQrModal(@js(route('my-bookings.qr', $booking->booking_code)), @js($booking->booking_code), @js($booking->venue->name ?? 'GoSport'))" class="text-violet-600 hover:text-violet-700 hover:underline font-bold flex items-center gap-1">
                                     <span class="material-symbols-outlined text-sm">qr_code_2</span>
                                     <span>Xem mã QR check-in</span>
                                 </button>
+                            @elseif($booking->check_in_token && $booking->status === 'confirmed' && $booking->payment_status !== 'paid')
+                                <span class="text-xs font-medium text-slate-400">Mã check-in hiện sau khi thanh toán đủ</span>
                             @endif
                             @if($booking->status === 'confirmed')
                                 <form method="POST" action="{{ route('my-bookings.cancel', $booking->booking_code) }}" onsubmit="return confirm('Bạn có chắc chắn muốn hủy đơn đặt sân này? Khung giờ sẽ được giải phóng.')">

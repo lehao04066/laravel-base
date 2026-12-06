@@ -96,6 +96,8 @@ class CustomerBookingController extends Controller
     {
         $booking = Booking::where(is_numeric($id) ? 'id' : 'booking_code', $id)
             ->where('user_id', Auth::id())
+            ->where('payment_status', 'paid')
+            ->where('status', 'confirmed')
             ->whereNotNull('check_in_token')
             ->firstOrFail();
 

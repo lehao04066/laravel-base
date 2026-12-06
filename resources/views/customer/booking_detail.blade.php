@@ -86,7 +86,7 @@
             </div>
         </div>
 
-        @if($booking->check_in_token && $booking->status !== 'cancelled')
+        @if($booking->check_in_token && $booking->payment_status === 'paid' && $booking->status === 'confirmed')
             <div class="p-6 rounded-2xl bg-violet-50 border border-violet-100 text-center">
                 <h3 class="font-bold text-violet-900 text-sm">Mã QR check-in</h3>
                 <p class="text-xs text-violet-700 mt-1 mb-4">Xuất trình mã này tại quầy để nhận sân nhanh hơn.</p>
@@ -94,6 +94,11 @@
                     <img src="{{ route('my-bookings.qr', $booking->booking_code) }}" alt="Mã QR check-in" class="w-52 h-52">
                 </div>
                 <p class="mt-3 text-xs text-violet-700">Mã được tạo riêng trong hệ thống GoSport.</p>
+            </div>
+        @elseif($booking->status === 'confirmed' && $booking->payment_status !== 'paid')
+            <div class="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center">
+                <h3 class="font-bold text-amber-900 text-sm">Mã check-in sẽ hiển thị sau khi thanh toán đủ</h3>
+                <p class="mt-1 text-xs text-amber-800">Còn phải thanh toán {{ number_format($remainingAmount, 0, ',', '.') }} đ để nhận mã QR và check-in.</p>
             </div>
         @endif
 
