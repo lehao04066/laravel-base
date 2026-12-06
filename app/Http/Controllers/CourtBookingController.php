@@ -79,6 +79,7 @@ class CourtBookingController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
             'voucher_code' => ['nullable', 'string', 'max:50'],
             'payment_method' => ['required', 'in:wallet,vietqr,cash'],
+            'payment_mode' => ['required', 'in:deposit,full'],
         ], [
             'slots.required' => 'Vui lòng chọn ít nhất một khung giờ sân để đặt.',
             'booking_date.after_or_equal' => 'Không thể đặt sân cho ngày trong quá khứ.',
@@ -97,7 +98,8 @@ class CourtBookingController extends Controller
                 $slots,
                 $request->notes,
                 $request->voucher_code,
-                $request->payment_method
+                $request->payment_method,
+                $request->payment_mode
             );
 
             return redirect()->route('my-bookings.show', $booking->booking_code)

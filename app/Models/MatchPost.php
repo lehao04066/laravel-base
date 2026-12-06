@@ -19,6 +19,7 @@ class MatchPost extends Model
         'target_level',
         'players_needed',
         'players_joined',
+        'total_cost',
         'fee_per_player',
         'description',
         'status',
@@ -27,6 +28,7 @@ class MatchPost extends Model
     protected $casts = [
         'play_datetime' => 'datetime',
         'duration_hours' => 'decimal:1',
+        'total_cost' => 'decimal:2',
         'fee_per_player' => 'decimal:2',
     ];
 

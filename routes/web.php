@@ -61,6 +61,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/matchmaking', [MatchmakingController::class, 'store'])->name('matchmaking.store');
     Route::get('/matchmaking/{matchPost}', [MatchmakingController::class, 'show'])->name('matchmaking.show');
     Route::post('/matchmaking/{matchPost}/join', [MatchmakingController::class, 'join'])->name('matchmaking.join');
+    Route::post('/matchmaking/{matchPost}/vietqr', [MatchmakingController::class, 'generateVietQr'])->name('matchmaking.vietqr');
     Route::get('/match-history', [MatchHistoryController::class, 'index'])->name('match-history.index');
     Route::post('/match-history', [MatchHistoryController::class, 'store'])->name('match-history.store');
     Route::post('/booking/submit', [CourtBookingController::class, 'submitBooking'])->name('booking.submit');
@@ -82,6 +83,8 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
 Route::middleware(['auth', 'owner'])->prefix('owner')->name('owner.')->group(function () {
     Route::get('/', [OwnerDashboardController::class, 'index'])->name('dashboard');
     Route::get('/venues/{venueId}', [OwnerDashboardController::class, 'showVenue'])->name('venues.show');
+    Route::post('/financial-statements', [OwnerDashboardController::class, 'createStatement'])->name('financial-statements.store');
+    Route::post('/financial-statements/{statement}/withdrawals', [OwnerDashboardController::class, 'createWithdrawal'])->name('withdrawals.store');
 });
 
 // Admin Operations & Management Portal Routes (Strict Server-Side Authorization)

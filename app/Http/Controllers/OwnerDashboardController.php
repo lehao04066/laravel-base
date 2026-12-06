@@ -5,11 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Booking;
 use App\Models\Court;
 use App\Models\Venue;
+use App\Models\VenueFinancialStatement;
+use App\Models\VenueWithdrawal;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class OwnerDashboardController extends Controller
@@ -106,7 +109,20 @@ class OwnerDashboardController extends Controller
                 'venue_name' => $row->venue_name, 'customer_name' => $row->customer_name,
                 'status' => 'Đã hoàn',
             ]);
-        $cashLedger = $ledgerPayments->concat($ledgerRefunds)->sortByDesc('occurred_at')->take(200)->values();
+        $ledgerWithdrawals = VenueWithdrawal::with('venue:id,name')
+            ->whereIn('venue_id', $venueIds)->where('status', 'completed')
+            ->whereBetween('completed_at', [$from, $to])->latest('completed_at')->limit(200)->get()
+            ->map(fn ($row) => [
+                'kind' => 'out', 'reference' => $row->order_code, 'method' => 'Chi doanh thu',
+                'amount' => -1 * (float) $row->amount, 'occurred_at' => $row->completed_at,
+                'booking_code' => '—', 'venue_id' => (int) $row->venue_id,
+                'venue_name' => $row->venue?->name ?? 'Cụm sân', 'customer_name' => 'Chủ sân',
+                'status' => 'Đã chuyển',
+            ]);
+        $cashLedger = $ledgerPayments->concat($ledgerRefunds)->concat($ledgerWithdrawals)
+            ->sortByDesc('occurred_at')->take(200)->values();
+        $statements = VenueFinancialStatement::with(['venue:id,name', 'withdrawal'])
+            ->whereIn('venue_id', $venueIds)->latest('period_end')->take(30)->get();
 
         $stats = [
             'venues' => count($venueIds),
@@ -127,7 +143,7 @@ class OwnerDashboardController extends Controller
 
         return view('owner.dashboard', compact(
             'venues', 'stats', 'recentBookings', 'revenueByVenue', 'chartData',
-            'cashLedger', 'from', 'to', 'selectedVenueId'
+            'cashLedger', 'statements', 'from', 'to', 'selectedVenueId'
         ));
     }
 
@@ -153,6 +169,121 @@ class OwnerDashboardController extends Controller
         $chartData = $this->chartData($venueIds, $stats['active_courts']);
 
         return view('owner.venue', compact('venue', 'stats', 'recentBookings', 'chartData'));
+    }
+
+    public function createStatement(Request $request)
+    {
+        $data = $request->validate([
+            'venue_id' => ['required', 'integer'],
+            'period_start' => ['required', 'date'],
+            'period_end' => ['required', 'date', 'after_or_equal:period_start'],
+        ]);
+        $start = Carbon::parse($data['period_start'])->startOfDay();
+        $end = Carbon::parse($data['period_end'])->endOfDay();
+
+        $statement = DB::transaction(function () use ($data, $start, $end) {
+            $venue = Venue::where('owner_id', Auth::id())->whereKey($data['venue_id'])
+                ->lockForUpdate()->firstOrFail();
+            $existing = VenueFinancialStatement::where('venue_id', $venue->id)
+                ->whereDate('period_start', $start)->whereDate('period_end', $end)->first();
+            if ($existing) return ['statement' => $existing, 'created' => false, 'overlap' => false];
+            $overlapExists = VenueFinancialStatement::where('venue_id', $venue->id)
+                ->whereDate('period_start', '<=', $end->toDateString())
+                ->whereDate('period_end', '>=', $start->toDateString())
+                ->exists();
+            if ($overlapExists) return ['statement' => null, 'created' => false, 'overlap' => true];
+
+            $payments = DB::table('payment_transactions as pt')
+                ->join('bookings as b', 'b.id', '=', 'pt.booking_id')
+                ->where('b.venue_id', $venue->id)->whereNull('b.deleted_at')
+                ->where('pt.status', 'succeeded')->whereNotNull('pt.paid_at')
+                ->where('pt.amount', '>', 0)->whereBetween('pt.paid_at', [$start, $end]);
+            $refunds = DB::table('refunds as r')
+                ->join('bookings as b', 'b.id', '=', 'r.booking_id')
+                ->where('b.venue_id', $venue->id)->whereNull('b.deleted_at')
+                ->where('r.status', 'processed')->where('r.amount', '>', 0)
+                ->whereBetween('r.updated_at', [$start, $end]);
+
+            $gross = (float) (clone $payments)->sum('pt.amount');
+            $refundTotal = (float) (clone $refunds)->sum('r.amount');
+            $feeRate = 5.00;
+            $feeBase = max(0, $gross - $refundTotal);
+            $platformFee = round($feeBase * $feeRate / 100, 0);
+            $ownerNet = $gross - $refundTotal - $platformFee;
+
+            $created = VenueFinancialStatement::create([
+                'venue_id' => $venue->id,
+                'period_start' => $start->toDateString(),
+                'period_end' => $end->toDateString(),
+                'gross_collected' => $gross,
+                'refunds_processed' => $refundTotal,
+                'fee_rate' => $feeRate,
+                'platform_fee' => $platformFee,
+                'owner_net' => $ownerNet,
+                'payment_count' => (clone $payments)->count('pt.id'),
+                'refund_count' => (clone $refunds)->count('r.id'),
+                'status' => 'reconciled',
+                'created_by_user_id' => Auth::id(),
+            ]);
+
+            return ['statement' => $created, 'created' => true, 'overlap' => false];
+        });
+
+        if ($statement['overlap']) {
+            return back()->with('error', 'Khoảng ngày này chồng lấn với bảng kê đã tạo cho cụm sân. Không tạo bảng kê để tránh tính trùng doanh thu.');
+        }
+
+        return redirect()->route('owner.dashboard')->with(
+            'success', $statement['created']
+                ? 'Đã tạo bảng kê đối soát. Phí vận hành nền tảng 5% đã được khấu trừ.'
+                : 'Bảng kê cho cụm sân và kỳ này đã tồn tại; hệ thống không tạo trùng.'
+        );
+    }
+
+    public function createWithdrawal(Request $request, VenueFinancialStatement $statement)
+    {
+        $data = $request->validate([
+            'bank_code' => ['required', 'string', 'max:20'],
+            'account_number' => ['required', 'string', 'regex:/^[0-9]{6,34}$/'],
+            'account_name' => ['required', 'string', 'max:120'],
+        ]);
+
+        $result = DB::transaction(function () use ($statement, $data) {
+            $locked = VenueFinancialStatement::whereKey($statement->id)
+                ->whereHas('venue', fn ($query) => $query->where('owner_id', Auth::id()))
+                ->lockForUpdate()->firstOrFail();
+            $existing = VenueWithdrawal::where('venue_financial_statement_id', $locked->id)->first();
+            if ($existing) return ['created' => false, 'withdrawal' => $existing];
+            if ((float) $locked->owner_net <= 0) {
+                return ['created' => false, 'error' => 'Bảng kê không có số dư được phép rút.'];
+            }
+
+            $withdrawal = VenueWithdrawal::create([
+                'order_code' => 'WD'.now()->format('ymd').Str::upper(Str::random(12)),
+                'venue_financial_statement_id' => $locked->id,
+                'venue_id' => $locked->venue_id,
+                'owner_id' => Auth::id(),
+                'amount' => $locked->owner_net,
+                'provider' => 'vietqr_pro',
+                'bank_code' => strtoupper($data['bank_code']),
+                'account_number' => $data['account_number'],
+                'account_name' => trim($data['account_name']),
+                'status' => 'queued',
+            ]);
+
+            return ['created' => true, 'withdrawal' => $withdrawal];
+        });
+
+        if (isset($result['error'])) {
+            return back()->with('error', $result['error']);
+        }
+        if (! $result['created']) {
+            return back()->with('error', 'Bảng kê này đã có lệnh rút '.$result['withdrawal']->order_code.'. Hệ thống không tạo lệnh trùng.');
+        }
+
+        return redirect()->route('owner.dashboard')->with(
+            'success', 'Đã tạo lệnh '.$result['withdrawal']->order_code.' ở trạng thái chờ xử lý. Chưa có lệnh chuyển tiền nào được gửi tới ngân hàng.'
+        );
     }
 
     private function paymentBaseQuery(array $venueIds): Builder

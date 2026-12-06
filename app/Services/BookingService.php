@@ -40,7 +40,8 @@ class BookingService
         array $slots, // [['court_id' => 1, 'start_time' => '18:00:00', 'end_time' => '19:00:00'], ...]
         ?string $notes = null,
         ?string $voucherCode = null,
-        string $paymentMethod = 'cash'
+        string $paymentMethod = 'cash',
+        string $paymentMode = 'deposit'
     ): Booking {
         if (empty($slots)) {
             throw new Exception("Vui lòng chọn ít nhất một khung giờ đặt sân.");
@@ -57,8 +58,14 @@ class BookingService
         if (! in_array($paymentMethod, ['wallet', 'vietqr', 'cash'], true)) {
             throw new Exception('Phương thức thanh toán không hợp lệ.');
         }
+        if (! in_array($paymentMode, ['deposit', 'full'], true)) {
+            throw new Exception('Hình thức thanh toán không hợp lệ.');
+        }
+        if ($paymentMode === 'deposit' && $paymentMethod === 'cash') {
+            throw new Exception('Đặt cọc cần thanh toán bằng Ví GoSport hoặc VietQR.');
+        }
 
-        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod) {
+        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod, $paymentMode) {
             $totalAmount = 0.00;
             $itemsData = [];
 
@@ -107,16 +114,22 @@ class BookingService
             $checkInToken = 'GSCK-' . Str::uuid()->toString();
 
             $finalAmount = max(0.00, $totalAmount - $discountAmount);
+            $depositPercentage = min(100, max(1, (float) config('booking.deposit_percentage', 30)));
+            $depositAmount = $finalAmount > 0 ? min($finalAmount, round($finalAmount * $depositPercentage / 100)) : 0;
+            $amountDueNow = $paymentMode === 'deposit' ? $depositAmount : $finalAmount;
             $wallet = null;
-            if ($paymentMethod === 'wallet' && $finalAmount > 0) {
+            if ($paymentMethod === 'wallet' && $amountDueNow > 0) {
                 $wallet = WalletAccount::where('user_id', $user->id)->lockForUpdate()->first();
                 if (! $wallet || $wallet->status !== 'active') {
                     throw new Exception('Ví GoSport chưa sẵn sàng để thanh toán.');
                 }
-                if ((float) $wallet->balance - (float) $wallet->frozen_balance < $finalAmount) {
-                    throw new Exception('Số dư khả dụng trong Ví GoSport không đủ.');
+                if ((float) $wallet->balance - (float) $wallet->frozen_balance < $amountDueNow) {
+                    throw new Exception('Số dư khả dụng trong Ví GoSport không đủ để thanh toán khoản đến hạn.');
                 }
             }
+            $isFullyPaidAtCreation = $amountDueNow >= $finalAmount;
+            $isPaidImmediately = ($paymentMethod === 'wallet' || $finalAmount <= 0) && $isFullyPaidAtCreation;
+            $isPartiallyPaidImmediately = $paymentMethod === 'wallet' && $finalAmount > 0 && ! $isFullyPaidAtCreation;
 
             // Create the booking and payment records atomically with the slot reservation.
             $booking = Booking::create([
@@ -127,8 +140,10 @@ class BookingService
                 'total_amount' => $totalAmount,
                 'discount_amount' => $discountAmount,
                 'final_amount' => $finalAmount,
-                'status' => $paymentMethod === 'vietqr' && $finalAmount > 0 ? 'pending_payment' : 'confirmed',
-                'payment_status' => $paymentMethod === 'wallet' || $finalAmount <= 0 ? 'paid' : 'unpaid',
+                'deposit_percentage' => $depositPercentage,
+                'deposit_amount' => $depositAmount,
+                'status' => $paymentMethod === 'vietqr' && $amountDueNow > 0 ? 'pending_payment' : 'confirmed',
+                'payment_status' => $isPaidImmediately ? 'paid' : ($isPartiallyPaidImmediately ? 'partially_paid' : 'unpaid'),
                 'payment_method' => $paymentMethod,
                 'check_in_token' => $checkInToken,
                 'notes' => $notes,
@@ -139,25 +154,26 @@ class BookingService
                 'booking_id' => $booking->id,
                 'user_id' => $user->id,
                 'gateway' => $paymentMethod,
-                'amount' => $finalAmount,
+                'payment_phase' => $paymentMode === 'deposit' && ! $isFullyPaidAtCreation ? 'deposit' : 'full',
+                'amount' => $amountDueNow,
                 'currency' => 'VND',
                 'status' => $paymentMethod === 'wallet' || $finalAmount <= 0 ? 'succeeded' : 'pending',
                 'paid_at' => $paymentMethod === 'wallet' || $finalAmount <= 0 ? now() : null,
             ]);
 
-            if ($paymentMethod === 'wallet' && $finalAmount > 0 && $wallet) {
-                $balanceAfter = (float) $wallet->balance - $finalAmount;
+            if ($paymentMethod === 'wallet' && $amountDueNow > 0 && $wallet) {
+                $balanceAfter = (float) $wallet->balance - $amountDueNow;
                 $wallet->update(['balance' => $balanceAfter]);
                 $wallet->ledgerEntries()->create([
                     'type' => 'booking_payment',
-                    'amount' => $finalAmount,
+                    'amount' => $amountDueNow,
                     'balance_after' => $balanceAfter,
                     'description' => 'Thanh toán đặt sân '.$booking->booking_code,
                     'reference_id' => $payment->transaction_code,
                 ]);
             }
 
-            if ($paymentMethod === 'vietqr' && $finalAmount > 0) {
+            if ($paymentMethod === 'vietqr' && $amountDueNow > 0) {
                 $bankId = config('services.vietqr.bank_id');
                 $accountNo = config('services.vietqr.account_no');
                 $accountName = config('services.vietqr.account_name');
@@ -165,7 +181,7 @@ class BookingService
                     'transfer_content' => $booking->booking_code,
                     'qr_url' => $bankId && $accountNo
                         ? 'https://img.vietqr.io/image/'.rawurlencode($bankId).'-'.rawurlencode($accountNo).'-compact2.png?'.http_build_query([
-                            'amount' => (int) round($finalAmount),
+                            'amount' => (int) round($amountDueNow),
                             'addInfo' => $booking->booking_code,
                             'accountName' => $accountName,
                         ])
@@ -196,9 +212,9 @@ class BookingService
                 'old_status' => null,
                 'new_status' => $booking->status,
                 'changed_by_user_id' => $user->id,
-                'reason' => $paymentMethod === 'wallet'
-                    ? 'Đặt sân và thanh toán bằng Ví GoSport'
-                    : ($paymentMethod === 'vietqr' ? 'Đặt sân, chờ thanh toán VietQR' : 'Đặt sân, thanh toán tiền mặt tại sân'),
+                'reason' => $paymentMode === 'deposit'
+                    ? ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán cọc bằng Ví GoSport' : 'Đặt sân, chờ thanh toán cọc VietQR')
+                    : ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán đủ bằng Ví GoSport' : ($paymentMethod === 'vietqr' ? 'Đặt sân, chờ thanh toán đủ qua VietQR' : 'Đặt sân, thanh toán tiền mặt tại sân')),
             ]);
 
             return $booking;

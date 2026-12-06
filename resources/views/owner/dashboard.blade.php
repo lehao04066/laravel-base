@@ -86,6 +86,51 @@
         </section>
     </div>
 
+    <section class="space-y-5 rounded-2xl border border-amber-400/20 bg-slate-900 p-6">
+        <div>
+            <h2 class="font-headline text-xl font-bold text-white">Bảng kê đối soát & lệnh rút</h2>
+            <p class="mt-1 text-xs text-slate-400">Phí nền tảng 5% được tính trên tiền thu thành công sau khi trừ hoàn tiền đã xử lý.</p>
+        </div>
+        @if(session('error'))<div class="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-300">{{ session('error') }}</div>@endif
+        @if($errors->any())<div class="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-300">{{ $errors->first() }}</div>@endif
+        <form method="POST" action="{{ route('owner.financial-statements.store') }}" class="grid gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4 sm:grid-cols-2 lg:grid-cols-4">
+            @csrf
+            <label class="text-xs font-semibold text-slate-400">Cụm sân<select name="venue_id" required class="mt-1 block h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-white">@foreach($venues as $venue)<option value="{{ $venue->id }}" @selected($selectedVenueId === $venue->id)>{{ $venue->name }}</option>@endforeach</select></label>
+            <label class="text-xs font-semibold text-slate-400">Từ ngày<input type="date" name="period_start" value="{{ $from->toDateString() }}" required class="mt-1 block h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-white"></label>
+            <label class="text-xs font-semibold text-slate-400">Đến ngày<input type="date" name="period_end" value="{{ $to->toDateString() }}" required class="mt-1 block h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-white"></label>
+            <button class="self-end rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-amber-300">Tạo bảng kê đối soát</button>
+        </form>
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="w-full min-w-[950px] text-left text-xs"><thead class="bg-slate-950 text-[10px] uppercase text-slate-500"><tr><th class="px-4 py-3">Cụm sân / kỳ</th><th class="px-4 py-3 text-right">Thu gộp</th><th class="px-4 py-3 text-right">Hoàn tiền</th><th class="px-4 py-3 text-right">Phí 5%</th><th class="px-4 py-3 text-right">Chủ sân nhận</th><th class="px-4 py-3">Lệnh rút</th></tr></thead>
+                <tbody class="divide-y divide-slate-800">
+                    @forelse($statements as $statement)
+                        <tr class="align-top"><td class="px-4 py-4"><b class="text-slate-200">{{ $statement->venue?->name ?? 'Cụm sân' }}</b><span class="mt-1 block text-slate-500">{{ $statement->period_start->format('d/m/Y') }} – {{ $statement->period_end->format('d/m/Y') }}</span><span class="text-[10px] text-slate-600">{{ $statement->payment_count }} giao dịch · {{ $statement->refund_count }} hoàn</span></td>
+                        <td class="px-4 py-4 text-right text-emerald-300">{{ number_format($statement->gross_collected, 0, ',', '.') }}đ</td><td class="px-4 py-4 text-right text-rose-300">−{{ number_format($statement->refunds_processed, 0, ',', '.') }}đ</td><td class="px-4 py-4 text-right text-amber-300">−{{ number_format($statement->platform_fee, 0, ',', '.') }}đ</td><td class="px-4 py-4 text-right font-bold text-white">{{ number_format($statement->owner_net, 0, ',', '.') }}đ</td>
+                        <td class="min-w-[310px] px-4 py-4">
+                            @if($statement->withdrawal)
+                                <span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold {{ $statement->withdrawal->status === 'completed' ? 'bg-emerald-400/10 text-emerald-300' : ($statement->withdrawal->status === 'failed' ? 'bg-rose-400/10 text-rose-300' : 'bg-amber-400/10 text-amber-300') }}">{{ $statement->withdrawal->status === 'completed' ? 'Đã chuyển' : ($statement->withdrawal->status === 'failed' ? 'Lỗi' : 'Chờ xử lý') }}</span>
+                                <span class="mt-1 block font-mono text-[10px] text-slate-500">{{ $statement->withdrawal->order_code }}</span>
+                            @elseif((float) $statement->owner_net > 0)
+                                <form method="POST" action="{{ route('owner.withdrawals.store', $statement) }}" class="space-y-2">
+                                    @csrf
+                                    <input name="bank_code" required maxlength="20" placeholder="Mã ngân hàng" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white">
+                                    <input name="account_number" required inputmode="numeric" pattern="[0-9]{6,34}" placeholder="Số tài khoản" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white">
+                                    <input name="account_name" required maxlength="120" placeholder="Tên chủ tài khoản" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white">
+                                    <button class="w-full rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-500">Tạo lệnh rút {{ number_format($statement->owner_net, 0, ',', '.') }}đ</button>
+                                </form>
+                            @else
+                                <span class="text-slate-500">Không có số dư rút</span>
+                            @endif
+                        </td></tr>
+                    @empty
+                        <tr><td colspan="6" class="px-6 py-10 text-center text-slate-500">Chưa có bảng kê. Chọn cụm sân và kỳ để tạo bảng kê đầu tiên.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        <p class="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-200">Lệnh rút hiện được ghi nhận nội bộ ở trạng thái chờ. VietQR Pro yêu cầu quyền/API chi tiền ra riêng; hệ thống chưa gửi tiền hoặc đánh dấu đã chuyển cho đến khi có tích hợp và xác nhận giao dịch từ nhà cung cấp.</p>
+    </section>
+
     <section class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
         <div class="border-b border-slate-800 p-6"><h2 class="font-headline text-xl font-bold text-white">Đơn đặt sân gần đây</h2><p class="mt-1 text-xs text-slate-400">Các lượt đặt chưa bị hủy thuộc cụm sân đang lọc.</p></div>
         <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-950/50 text-xs uppercase text-slate-500"><tr><th class="px-6 py-3">Mã đơn</th><th class="px-6 py-3">Khách hàng</th><th class="px-6 py-3">Cụm sân</th><th class="px-6 py-3">Ngày đặt</th><th class="px-6 py-3 text-right">Trạng thái</th></tr></thead><tbody class="divide-y divide-slate-800">

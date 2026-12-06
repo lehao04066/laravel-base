@@ -103,8 +103,8 @@ class GosportDataSeeder extends Seeder
             (3, 1, 1, 'led_scoreboard', 'Bảng Điểm Điện Tử LED Sân 1', 'LED-CRT-01', '192.168.1.111', 'online', '2026-11-09 03:07:17', '2026-11-09 03:07:17', '2026-11-09 03:07:17')
             SQL,
             <<<'SQL'
-            INSERT IGNORE INTO `match_posts` (`id`, `user_id`, `booking_id`, `venue_id`, `title`, `play_datetime`, `duration_hours`, `target_level`, `players_needed`, `players_joined`, `fee_per_player`, `description`, `status`, `created_at`, `updated_at`) VALUES
-            (1, 6, 1, 1, 'Tìm 2 tay vợt Nam/Nữ ghép kèo tối nay (Trình độ TB+)', '2026-11-09 18:00:00', 2.0, 'intermediate_plus', 4, 2, 87500.00, 'Sân 1 đã book sẵn, có nước mát, cần tìm 2 bạn nam hoặc nữ trình độ TB+ đập cầu đều tay giao lưu vui vẻ!', 'open', '2026-11-09 03:07:17', '2026-11-09 03:07:17')
+            INSERT IGNORE INTO `match_posts` (`id`, `user_id`, `booking_id`, `venue_id`, `title`, `play_datetime`, `duration_hours`, `target_level`, `players_needed`, `total_cost`, `players_joined`, `fee_per_player`, `description`, `status`, `created_at`, `updated_at`) VALUES
+            (1, 6, 1, 1, 'Tìm 2 tay vợt Nam/Nữ ghép kèo tối nay (Trình độ TB+)', '2026-11-09 18:00:00', 2.0, 'intermediate_plus', 4, 350000.00, 2, 87500.00, 'Sân 1 đã book sẵn, có nước mát, cần tìm 2 bạn nam hoặc nữ trình độ TB+ đập cầu đều tay giao lưu vui vẻ!', 'open', '2026-11-09 03:07:17', '2026-11-09 03:07:17')
             SQL,
             <<<'SQL'
             INSERT IGNORE INTO `membership_tiers` (`id`, `name`, `slug`, `min_spending`, `discount_percentage`, `priority_booking_days`, `perk_description`, `created_at`, `updated_at`) VALUES

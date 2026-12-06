@@ -51,6 +51,12 @@ return [
         'bank_id' => env('VIETQR_BANK_ID'),
         'account_no' => env('VIETQR_ACCOUNT_NO'),
         'account_name' => env('VIETQR_ACCOUNT_NAME'),
+        'pro' => [
+            'environment' => env('VIETQR_PRO_ENV', 'dev'),
+            'username' => env('VIETQR_PRO_USERNAME'),
+            'password' => env('VIETQR_PRO_PASSWORD'),
+            'bank_code' => env('VIETQR_PRO_BANK_CODE'),
+        ],
     ],
 
 ];
