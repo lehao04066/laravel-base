@@ -93,11 +93,11 @@
         </div>
         @if(session('error'))<div class="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-300">{{ session('error') }}</div>@endif
         @if($errors->any())<div class="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-300">{{ $errors->first() }}</div>@endif
-        <form method="POST" action="{{ route('owner.financial-statements.store') }}" class="grid gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <form method="POST" action="{{ route('owner.financial-statements.store') }}" class="grid gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4 sm:grid-cols-2 lg:grid-cols-4" novalidate>
             @csrf
-            <label class="text-xs font-semibold text-slate-400">Cụm sân<select name="venue_id" required class="mt-1 block h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-white">@foreach($venues as $venue)<option value="{{ $venue->id }}" @selected($selectedVenueId === $venue->id)>{{ $venue->name }}</option>@endforeach</select></label>
-            <label class="text-xs font-semibold text-slate-400">Từ ngày<input type="date" name="period_start" value="{{ $from->toDateString() }}" required class="mt-1 block h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-white"></label>
-            <label class="text-xs font-semibold text-slate-400">Đến ngày<input type="date" name="period_end" value="{{ $to->toDateString() }}" required class="mt-1 block h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-white"></label>
+            <label class="text-xs font-semibold text-slate-400">Cụm sân<select name="venue_id" class="mt-1 block h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-white">@foreach($venues as $venue)<option value="{{ $venue->id }}" @selected($selectedVenueId === $venue->id)>{{ $venue->name }}</option>@endforeach</select>@error('venue_id')<span class="mt-1 block text-xs font-medium text-rose-300">{{ $message }}</span>@enderror</label>
+            <label class="text-xs font-semibold text-slate-400">Từ ngày<input type="date" name="period_start" value="{{ $from->toDateString() }}" class="mt-1 block h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-white">@error('period_start')<span class="mt-1 block text-xs font-medium text-rose-300">{{ $message }}</span>@enderror</label>
+            <label class="text-xs font-semibold text-slate-400">Đến ngày<input type="date" name="period_end" value="{{ $to->toDateString() }}" class="mt-1 block h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-white">@error('period_end')<span class="mt-1 block text-xs font-medium text-rose-300">{{ $message }}</span>@enderror</label>
             <button class="self-end rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-amber-300">Tạo bảng kê đối soát</button>
         </form>
         <div class="overflow-x-auto rounded-xl border border-slate-800">
@@ -111,11 +111,14 @@
                                 <span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold {{ $statement->withdrawal->status === 'completed' ? 'bg-emerald-400/10 text-emerald-300' : ($statement->withdrawal->status === 'failed' ? 'bg-rose-400/10 text-rose-300' : 'bg-amber-400/10 text-amber-300') }}">{{ $statement->withdrawal->status === 'completed' ? 'Đã chuyển' : ($statement->withdrawal->status === 'failed' ? 'Lỗi' : 'Chờ xử lý') }}</span>
                                 <span class="mt-1 block font-mono text-[10px] text-slate-500">{{ $statement->withdrawal->order_code }}</span>
                             @elseif((float) $statement->owner_net > 0)
-                                <form method="POST" action="{{ route('owner.withdrawals.store', $statement) }}" class="space-y-2">
+                                <form method="POST" action="{{ route('owner.withdrawals.store', $statement) }}" class="space-y-2" novalidate>
                                     @csrf
-                                    <input name="bank_code" required maxlength="20" placeholder="Mã ngân hàng" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white">
-                                    <input name="account_number" required inputmode="numeric" pattern="[0-9]{6,34}" placeholder="Số tài khoản" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white">
-                                    <input name="account_name" required maxlength="120" placeholder="Tên chủ tài khoản" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white">
+                                    <input name="bank_code" placeholder="Mã ngân hàng" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white">
+                                    @error('bank_code')<p class="text-xs font-medium text-rose-300">{{ $message }}</p>@enderror
+                                    <input name="account_number" inputmode="numeric" placeholder="Số tài khoản" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white">
+                                    @error('account_number')<p class="text-xs font-medium text-rose-300">{{ $message }}</p>@enderror
+                                    <input name="account_name" placeholder="Tên chủ tài khoản" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white">
+                                    @error('account_name')<p class="text-xs font-medium text-rose-300">{{ $message }}</p>@enderror
                                     <button class="w-full rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-500">Tạo lệnh rút {{ number_format($statement->owner_net, 0, ',', '.') }}đ</button>
                                 </form>
                             @else

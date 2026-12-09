@@ -197,11 +197,12 @@
             Khung giờ của đơn này sẽ ngay lập tức được giải phóng để khách hàng khác có thể đặt. Lịch sử hủy sẽ được lưu trữ đầy đủ.
         </p>
 
-        <form method="POST" action="{{ route('admin.bookings.cancel', $booking->id) }}" class="space-y-4">
+        <form method="POST" action="{{ route('admin.bookings.cancel', $booking->id) }}" class="space-y-4" novalidate>
             @csrf
             <div>
                 <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Lý do hủy đơn *</label>
-                <textarea name="reason" rows="3" required placeholder="Ví dụ: Khách gọi điện báo bận đột xuất..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-rose-600"></textarea>
+                <textarea name="reason" rows="3" placeholder="Ví dụ: Khách gọi điện báo bận đột xuất..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-rose-600"></textarea>
+                @error('reason')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-2">
