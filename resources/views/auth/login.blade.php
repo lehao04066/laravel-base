@@ -118,7 +118,7 @@
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">mail</span>
                                 <input type="text" name="email" value="{{ old('email') }}" placeholder="Nhập email hoặc số điện thoại" class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition">
                             </div>
-                            @if($authForm === 'login')@error('email')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror@endif
+                            @if($authForm === 'login' && $errors->has('email'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('email') }}</p>@endif
                         </div>
 
                         <div>
@@ -132,7 +132,7 @@
                                     <span class="material-symbols-outlined text-lg" x-text="showPassword ? 'visibility_off' : 'visibility'"></span>
                                 </button>
                             </div>
-                            @if($authForm === 'login')@error('password')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror@endif
+                            @if($authForm === 'login' && $errors->has('password'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('password') }}</p>@endif
                         </div>
 
                         <div class="flex items-center justify-between py-1">
@@ -188,7 +188,7 @@
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">badge</span>
                                 <input type="text" name="name" value="{{ old('name') }}" placeholder="Ví dụ: Nguyễn Văn An" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
                             </div>
-                            @if($authForm === 'register')@error('name')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror@endif
+                            @if($authForm === 'register' && $errors->has('name'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('name') }}</p>@endif
                         </div>
 
                         <div>
@@ -197,7 +197,7 @@
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">call</span>
                                 <input type="text" name="phone" value="{{ old('phone') }}" placeholder="0912345678" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
                             </div>
-                            @if($authForm === 'register')@error('phone')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror@endif
+                            @if($authForm === 'register' && $errors->has('phone'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('phone') }}</p>@endif
                         </div>
 
                         <div>
@@ -206,14 +206,14 @@
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">mail</span>
                                 <input type="text" name="email" value="{{ old('email') }}" placeholder="email@example.com" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
                             </div>
-                            @if($authForm === 'register')@error('email')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror@endif
+                            @if($authForm === 'register' && $errors->has('email'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('email') }}</p>@endif
                         </div>
 
                         <div class="grid grid-cols-2 gap-2">
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Mật khẩu *</label>
                                 <input type="password" name="password" placeholder="Tối thiểu 6 ký tự" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
-                                @if($authForm === 'register')@error('password')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror@endif
+                                @if($authForm === 'register' && $errors->has('password'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('password') }}</p>@endif
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Xác nhận *</label>
