@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\BookingItem;
 use App\Models\Court;
 use App\Models\Venue;
 use App\Services\BookingService;
@@ -23,7 +24,7 @@ class StaffDeskController extends Controller
     {
         $date = $request->query('date');
         $search = trim((string) $request->query('search'));
-        $bookings = Booking::with(['user', 'venue', 'items.court'])
+        $bookings = Booking::with(['user', 'venue', 'items.court', 'parentBooking'])
             ->when($date, fn ($query) => $query->whereDate('booking_date', $date))
             ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search) {
                 $query->where('booking_code', 'like', "%{$search}%")
@@ -49,8 +50,11 @@ class StaffDeskController extends Controller
             ->whereHas('venue', fn ($query) => $query->where('is_active', true))
             ->orderBy('venue_id')->orderBy('court_number')->get();
         $venues = Venue::where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        $extendableItems = BookingItem::with(['booking.user', 'booking.venue', 'court'])
+            ->whereHas('booking', fn ($query) => $query->where('status', 'checked_in')->whereDate('booking_date', today()))
+            ->orderBy('court_id')->orderBy('start_time')->get();
 
-        return view('staff.desk', compact('bookings', 'stats', 'date', 'search', 'courts', 'venues'));
+        return view('staff.desk', compact('bookings', 'stats', 'date', 'search', 'courts', 'venues', 'extendableItems'));
     }
 
     public function storeWalkInBooking(Request $request): RedirectResponse
@@ -98,6 +102,31 @@ class StaffDeskController extends Controller
 
         return redirect()->route('staff.dashboard', ['date' => $booking->booking_date->toDateString()])
             ->with('success', "Đã tạo đơn tại quầy {$booking->booking_code}; khung giờ đã được giữ. Xác nhận tiền sau khi thu của khách.");
+    }
+
+    public function extendBooking(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'booking_item_id' => ['required', 'integer', 'exists:booking_items,id'],
+            'additional_minutes' => ['required', 'integer', 'in:30,60,90,120'],
+        ]);
+        $sourceItem = BookingItem::with('booking')->findOrFail($data['booking_item_id']);
+        if (! $sourceItem->booking || $sourceItem->booking->status !== 'checked_in' || ! $sourceItem->booking->booking_date->isToday()) {
+            return back()->withInput()->withErrors(['booking_item_id' => 'Đơn này không còn đủ điều kiện gia hạn.']);
+        }
+
+        try {
+            $extension = $this->bookingService->createExtensionBooking(
+                $request->user(),
+                $sourceItem,
+                (int) $data['additional_minutes']
+            );
+        } catch (Throwable $exception) {
+            return back()->withInput()->with('error', $exception->getMessage());
+        }
+
+        return redirect()->route('staff.dashboard', ['date' => $extension->booking_date->toDateString()])
+            ->with('success', "Đã gia hạn sân bằng đơn {$extension->booking_code}. Thu tiền của khách rồi xác nhận thanh toán.");
     }
 
     public function checkIn(Request $request): RedirectResponse

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Booking;
+use App\Models\BookingItem;
 use App\Models\Court;
 use App\Models\PaymentTransaction;
 use App\Models\User;
@@ -42,7 +43,9 @@ class BookingService
         ?string $voucherCode = null,
         string $paymentMethod = 'cash',
         string $paymentMode = 'deposit',
-        ?array $walkInCustomer = null
+        ?array $walkInCustomer = null,
+        ?int $parentBookingId = null,
+        bool $allowStartAtNow = false
     ): Booking {
         if (empty($slots)) {
             throw new Exception("Vui lòng chọn ít nhất một khung giờ đặt sân.");
@@ -72,7 +75,7 @@ class BookingService
             throw new Exception('Vui lòng nhập tên và số điện thoại khách hàng.');
         }
 
-        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod, $paymentMode, $walkInCustomer) {
+        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod, $paymentMode, $walkInCustomer, $parentBookingId, $allowStartAtNow) {
             $totalAmount = 0.00;
             $itemsData = [];
 
@@ -85,7 +88,7 @@ class BookingService
                 $court = Court::where('id', $courtId)->lockForUpdate()->firstOrFail();
 
                 // 2. Strict backend availability check
-                if (!$this->availabilityService->isSlotAvailable($courtId, $date, $startTime, $endTime)) {
+                if (!$this->availabilityService->isSlotAvailable($courtId, $date, $startTime, $endTime, null, $allowStartAtNow)) {
                     throw new Exception("Sân {$court->name} vào khung giờ {$startTime} - {$endTime} không khả dụng hoặc vừa có người đặt.");
                 }
 
@@ -145,6 +148,7 @@ class BookingService
                 'customer_name' => $walkInCustomer['name'] ?? null,
                 'customer_phone' => $walkInCustomer['phone'] ?? null,
                 'created_by_staff_id' => $walkInCustomer === null ? null : $user->id,
+                'parent_booking_id' => $parentBookingId,
                 'venue_id' => $venue->id,
                 'booking_date' => $date,
                 'total_amount' => $totalAmount,
@@ -254,6 +258,73 @@ class BookingService
             'full',
             ['name' => trim($customerName), 'phone' => trim($customerPhone)]
         );
+    }
+
+    public function createExtensionBooking(User $staff, BookingItem $sourceItem, int $additionalMinutes): Booking
+    {
+        if (! in_array($additionalMinutes, [30, 60, 90, 120], true)) {
+            throw new Exception('Thời lượng gia hạn không hợp lệ.');
+        }
+
+        return DB::transaction(function () use ($staff, $sourceItem, $additionalMinutes) {
+            $sourceBooking = Booking::with(['user', 'venue'])->whereKey($sourceItem->booking_id)->lockForUpdate()->firstOrFail();
+            $lockedItem = BookingItem::whereKey($sourceItem->id)
+                ->where('booking_id', $sourceBooking->id)->lockForUpdate()->firstOrFail();
+
+            if ($sourceBooking->status !== 'checked_in' || ! $sourceBooking->booking_date->isToday()) {
+                throw new Exception('Chỉ có thể gia hạn đơn đang check-in trong ngày hôm nay.');
+            }
+
+            $lastReservedEnd = (string) $lockedItem->end_time;
+            $activeExtensionEnd = DB::table('booking_items as extension_items')
+                ->join('bookings as extension_bookings', 'extension_bookings.id', '=', 'extension_items.booking_id')
+                ->where('extension_bookings.parent_booking_id', $sourceBooking->id)
+                ->where('extension_items.court_id', $lockedItem->court_id)
+                ->whereIn('extension_bookings.status', ['pending_payment', 'confirmed', 'checked_in'])
+                ->max('extension_items.end_time');
+            if ($activeExtensionEnd && $activeExtensionEnd > $lastReservedEnd) {
+                $lastReservedEnd = (string) $activeExtensionEnd;
+            }
+
+            $date = $sourceBooking->booking_date->toDateString();
+            $startAt = Carbon::parse($date.' '.$lastReservedEnd);
+            if ($startAt->lte(now())) {
+                $startAt = now()->copy()->startOfMinute();
+                $remainder = $startAt->minute % 30;
+                $startAt->addMinutes($remainder === 0 ? 30 : 30 - $remainder)->second(0);
+            }
+            $endAt = $startAt->copy()->addMinutes($additionalMinutes);
+            if ($endAt->toDateString() !== $date) {
+                throw new Exception('Không thể gia hạn vượt quá ngày hoạt động hiện tại.');
+            }
+
+            $customerName = $sourceBooking->customer_name ?? $sourceBooking->user?->name ?? 'Khách đặt tại quầy';
+            $customerPhone = $sourceBooking->customer_phone ?? $sourceBooking->user?->phone ?? 'N/A';
+            $extension = $this->createBooking(
+                $staff,
+                $sourceBooking->venue,
+                $date,
+                [[
+                    'court_id' => $lockedItem->court_id,
+                    'start_time' => $startAt->format('H:i'),
+                    'end_time' => $endAt->format('H:i'),
+                ]],
+                'Gia hạn từ đơn '.$sourceBooking->booking_code,
+                null,
+                'cash',
+                'full',
+                ['name' => $customerName, 'phone' => $customerPhone],
+                $sourceBooking->id,
+                true
+            );
+
+            $extension->update(['user_id' => $sourceBooking->user_id]);
+            $extension->statusHistories()->latest('id')->update([
+                'reason' => 'Nhân viên gia hạn từ đơn '.$sourceBooking->booking_code,
+            ]);
+
+            return $extension;
+        });
     }
 
     /**

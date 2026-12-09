@@ -77,6 +77,7 @@ Route::middleware(['auth'])->group(function () {
 Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(function () {
     Route::get('/', [StaffDeskController::class, 'index'])->name('dashboard');
     Route::post('/bookings/walk-in', [StaffDeskController::class, 'storeWalkInBooking'])->name('bookings.walk-in');
+    Route::post('/bookings/extend', [StaffDeskController::class, 'extendBooking'])->name('bookings.extend');
     Route::post('/check-in', [StaffDeskController::class, 'checkIn'])->name('check-in');
     Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->name('confirm-payment');
 });

@@ -13,7 +13,7 @@ class CourtAvailabilityService
     /**
      * Check if a specific time slot is available on a court on a given date.
      */
-    public function isSlotAvailable(int $courtId, string $date, string $startTime, string $endTime, ?int $excludeBookingId = null): bool
+    public function isSlotAvailable(int $courtId, string $date, string $startTime, string $endTime, ?int $excludeBookingId = null, bool $allowStartAtNow = false): bool
     {
         $court = Court::with('venue')->find($courtId);
         if (!$court || !$court->is_active || !$court->venue || !$court->venue->is_active) {
@@ -26,7 +26,7 @@ class CourtAvailabilityService
 
         // Verify slot is in the future
         $slotStartDatetime = Carbon::parse("$date $startFormatted");
-        if ($slotStartDatetime->lte(Carbon::now())) {
+        if ($allowStartAtNow ? $slotStartDatetime->lt(Carbon::now()) : $slotStartDatetime->lte(Carbon::now())) {
             return false;
         }
 
