@@ -73,7 +73,7 @@
         </section>
 
         <!-- Right Column: Auth Card -->
-        <section class="lg:col-span-5 flex flex-col justify-center" x-data="{ tab: 'login' }">
+        <section class="lg:col-span-5 flex flex-col justify-center" x-data="{ tab: @js((old('auth_form') === 'register' || $errors->has('name') || $errors->has('phone')) ? 'register' : 'login') }">
             <div class="w-full bg-white rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-100 flex flex-col">
                 
                 <!-- Tab Navigation: Login vs Register -->
@@ -180,6 +180,7 @@
 
                     <form method="POST" action="{{ route('register') }}" class="space-y-3.5" novalidate>
                         @csrf
+                        <input type="hidden" name="auth_form" value="register">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Họ và Tên *</label>
                             <div class="relative">
