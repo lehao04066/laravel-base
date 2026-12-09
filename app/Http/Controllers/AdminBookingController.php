@@ -105,9 +105,9 @@ class AdminBookingController extends Controller
         return back()->with('error', $result['message']);
     }
 
-    public function confirmPayment(string|int $id)
+    public function confirmPayment(Request $request, string|int $id)
     {
-        DB::transaction(function () use ($id) {
+        DB::transaction(function () use ($id, $request) {
             $booking = Booking::whereKey($id)->lockForUpdate()->firstOrFail();
             if ($booking->payment_status === 'paid') return;
             if ($booking->status === 'cancelled' || ! in_array($booking->payment_method, ['vietqr', 'cash'], true)) {
@@ -123,7 +123,7 @@ class AdminBookingController extends Controller
                 $payment = PaymentTransaction::create([
                     'transaction_code' => 'GS'.$booking->id.'-'.Str::upper(Str::random(12)),
                     'booking_id' => $booking->id,
-                    'user_id' => $booking->user_id,
+                    'user_id' => $booking->user_id ?? $request->user()->id,
                     'gateway' => $booking->payment_method,
                     'payment_phase' => 'balance',
                     'amount' => $remaining,
@@ -143,8 +143,8 @@ class AdminBookingController extends Controller
                 'invoice_code' => 'INV-'.now()->format('Ymd').'-'.strtoupper(Str::random(8)),
                 'booking_id' => $booking->id,
                 'payment_transaction_id' => $payment->id,
-                'customer_name' => $booking->user?->name,
-                'customer_phone' => $booking->user?->phone,
+                'customer_name' => $booking->customer_name ?? $booking->user?->name,
+                'customer_phone' => $booking->customer_phone ?? $booking->user?->phone,
                 'subtotal' => $booking->total_amount,
                 'tax_amount' => 0,
                 'total' => $booking->final_amount,
