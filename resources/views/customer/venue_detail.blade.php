@@ -227,24 +227,22 @@
                                     $endTime = substr($slot['end_time'], 0, 5);
                                 @endphp
                                 <button type="button"
+                                    data-slot-button
+                                    data-court-id="{{ $court->id }}"
+                                    data-start-time="{{ $slot['start_time'] }}"
                                     x-show="selectedTimeSlot === 'all' || selectedTimeSlot === '{{ $slot['start_time'] }}'"
                                     @if($isUnavailable)
                                         disabled
-                                    @else
-                                        @click="toggleSlot({{ $court->id }}, '{{ $court->name }}', '{{ $slot['start_time'] }}', '{{ $slot['end_time'] }}', '{{ $slot['display_time'] }}', {{ $slot['price'] }})"
                                     @endif
+                                    :disabled="!isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}')"
+                                    @click="toggleSlot({{ $court->id }}, '{{ $court->name }}', '{{ $slot['start_time'] }}', '{{ $slot['end_time'] }}', '{{ $slot['display_time'] }}', {{ $slot['price'] }})"
                                     :class="isSlotSelected({{ $court->id }}, '{{ $slot['start_time'] }}') 
                                         ? '!bg-blue-600 !text-white !border-blue-600 !shadow-lg shadow-blue-500/25 ring-2 ring-blue-400 font-bold scale-[1.02]' 
-                                        : ''"
-                                    class="relative flex flex-col items-center justify-center py-2.5 px-2 rounded-xl border text-center transition-all duration-150 select-none cursor-pointer
-                                        @if($isUnavailable)
-                                            bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-65
-                                        @elseif($isPeak)
-                                            bg-amber-50/90 border-amber-300 text-amber-950 hover:bg-amber-100 hover:border-amber-400 shadow-xs
-                                        @else
-                                            bg-white border-slate-200 text-slate-800 hover:border-emerald-500 hover:bg-emerald-50/30 shadow-xs
-                                        @endif
-                                    ">
+                                        : !isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}')
+                                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-65'
+                                            : {{ $isPeak ? "'bg-amber-50/90 border-amber-300 text-amber-950 hover:bg-amber-100 hover:border-amber-400 shadow-xs'" : "'bg-white border-slate-200 text-slate-800 hover:border-emerald-500 hover:bg-emerald-50/30 shadow-xs'" }}
+                                        "
+                                    class="relative flex flex-col items-center justify-center py-2.5 px-2 rounded-xl border text-center transition-all duration-150 select-none cursor-pointer">
                                     
                                     @if($isPeak && !$isUnavailable)
                                         <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-extrabold uppercase leading-none tracking-wider mb-1">
@@ -252,17 +250,14 @@
                                         </span>
                                     @endif
 
-                                    <span class="text-xs font-bold tracking-tight {{ $isUnavailable ? 'line-through' : '' }}">
+                                    <span class="text-xs font-bold tracking-tight" :class="isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}') ? '' : 'line-through'">
                                         {{ $startTime }} - {{ $endTime }}
                                     </span>
                                     
-                                    <span class="text-[11px] font-semibold mt-0.5 {{ $isUnavailable ? 'text-slate-400' : 'text-slate-500' }}"
-                                          :class="isSlotSelected({{ $court->id }}, '{{ $slot['start_time'] }}') ? '!text-blue-100' : ''">
-                                        @if($isUnavailable)
-                                            Đã kín
-                                        @else
-                                            {{ number_format($slot['price'], 0, ',', '.') }}đ
-                                        @endif
+                                    <span class="text-[11px] font-semibold mt-0.5 text-slate-500"
+                                          :class="isSlotSelected({{ $court->id }}, '{{ $slot['start_time'] }}') ? '!text-blue-100' : (!isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}') ? '!text-slate-400' : '')"
+                                          x-text="slotLabel({{ $court->id }}, '{{ $slot['start_time'] }}', '{{ number_format($slot['price'], 0, ',', '.') }}đ')">
+                                        {{ $isUnavailable ? ($slot['status'] === 'past' ? 'Đã qua' : 'Đã đặt') : number_format($slot['price'], 0, ',', '.') . 'đ' }}
                                     </span>
                                 </button>
                             @endforeach
@@ -415,8 +410,59 @@ function bookingApp(slotAvailabilityByCourt) {
         selectedTimeSlot: '{{ $selectedTimeSlot }}',
         selectedSlots: [],
         slotAvailabilityByCourt,
+        refreshTimer: null,
         paymentMode: @json(old('payment_mode', 'deposit')),
         depositPercentage: @json((float) config('booking.deposit_percentage', 30)),
+
+        init() {
+            this.refreshAvailability();
+            this.refreshTimer = window.setInterval(() => this.refreshAvailability(), 30000);
+        },
+
+        async refreshAvailability() {
+            const courtIds = Object.keys(this.slotAvailabilityByCourt);
+            await Promise.all(courtIds.map(async courtId => {
+                try {
+                    const url = `{{ url('/api/courts') }}/${courtId}/slots?date=${encodeURIComponent(this.selectedDate)}`;
+                    const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                    if (!response.ok) return;
+                    const payload = await response.json();
+                    const refreshed = new Map(payload.slots.map(slot => [slot.start_time, slot]));
+                    this.slotAvailabilityByCourt[courtId] = (this.slotAvailabilityByCourt[courtId] || []).map(slot => {
+                        const current = refreshed.get(slot.start_time);
+                        return current ? { ...slot, status: current.status, is_available: current.is_available } : slot;
+                    });
+                } catch (error) {
+                    // Keep the last known slot state if a temporary network error occurs.
+                }
+            }));
+
+            const availability = this.slotAvailabilityByCourt;
+            this.selectedSlots = this.selectedSlots.filter(selected =>
+                this.isSlotAvailable(selected.court_id, selected.start_time)
+            );
+            this.$nextTick(() => {
+                document.querySelectorAll('[data-slot-button]').forEach(button => {
+                    const courtId = Number(button.dataset.courtId);
+                    const startTime = button.dataset.startTime;
+                    const state = (availability[courtId] || []).find(slot => slot.start_time === startTime);
+                    if (state?.status === 'past') button.dataset.slotStatus = 'past';
+                    else if (state?.status === 'booked') button.dataset.slotStatus = 'booked';
+                });
+            });
+        },
+
+        isSlotAvailable(courtId, startTime) {
+            return (this.slotAvailabilityByCourt[courtId] || []).some(slot =>
+                slot.start_time === startTime && slot.is_available
+            );
+        },
+
+        slotLabel(courtId, startTime, price) {
+            const slot = (this.slotAvailabilityByCourt[courtId] || []).find(item => item.start_time === startTime);
+            if (!slot || slot.is_available) return price;
+            return slot.status === 'past' ? 'Đã qua' : 'Đã đặt';
+        },
 
         courtHasAvailableSlot(courtId) {
             if (this.selectedTimeSlot === 'all') return true;
@@ -440,6 +486,7 @@ function bookingApp(slotAvailabilityByCourt) {
         },
 
         toggleSlot(courtId, courtName, startTime, endTime, displayTime, price) {
+            if (!this.isSlotAvailable(courtId, startTime)) return;
             const index = this.selectedSlots.findIndex(s => s.court_id === courtId && s.start_time === startTime);
             if (index > -1) {
                 this.selectedSlots.splice(index, 1);

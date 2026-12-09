@@ -54,6 +54,7 @@ class CourtBookingController extends Controller
         $slotAvailabilityByCourt = collect($courtSlotsData)
             ->map(fn ($slots) => $slots->map(fn ($slot) => [
                 'start_time' => $slot['start_time'],
+                'status' => $slot['status'],
                 'is_available' => $slot['is_available'],
             ])->values())
             ->all();
