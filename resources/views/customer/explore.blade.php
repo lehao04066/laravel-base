@@ -14,7 +14,7 @@
         <p class="mx-auto mb-9 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">Lọc theo khoảng cách, giá thuê, khu vực, loại sân và khung giờ còn trống.</p>
 
         <div class="mx-auto max-w-6xl rounded-3xl bg-white p-4 text-left text-slate-800 shadow-2xl sm:p-6">
-            <form id="venue-search-form" method="GET" action="{{ route('explore') }}" class="space-y-4">
+            <form id="venue-search-form" method="GET" action="{{ route('explore') }}" class="space-y-4" novalidate>
                 <input type="hidden" name="latitude" id="search-latitude" value="{{ request('latitude') }}">
                 <input type="hidden" name="longitude" id="search-longitude" value="{{ request('longitude') }}">
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -28,10 +28,12 @@
                         <select name="district" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none"><option value="all">Tất cả khu vực</option>@foreach($districts as $district)<option value="{{ $district }}" @selected(request('district') === $district)>{{ $district }}</option>@endforeach</select>
                     </label>
                     <label class="text-xs font-semibold text-slate-600">Giá thấp nhất / giờ
-                        <input type="number" name="min_price" min="0" step="10000" value="{{ request('min_price') }}" placeholder="Không giới hạn" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none">
+                        <input type="number" name="min_price" step="10000" value="{{ request('min_price') }}" placeholder="Không giới hạn" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none">
+                        @error('min_price')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </label>
                     <label class="text-xs font-semibold text-slate-600">Giá cao nhất / giờ
-                        <input type="number" name="max_price" min="0" step="10000" value="{{ request('max_price') }}" placeholder="Không giới hạn" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none">
+                        <input type="number" name="max_price" step="10000" value="{{ request('max_price') }}" placeholder="Không giới hạn" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none">
+                        @error('max_price')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </label>
                     <label class="text-xs font-semibold text-slate-600">Loại sân
                         <select name="court_type_id" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none"><option value="">Tất cả loại sân</option>@foreach($courtTypes as $type)<option value="{{ $type->id }}" @selected((string) request('court_type_id') === (string) $type->id)>{{ $type->name }}</option>@endforeach</select>
@@ -43,13 +45,16 @@
 
                 <div class="grid gap-3 rounded-2xl bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto_auto] lg:items-end">
                     <label class="text-xs font-semibold text-slate-600">Ngày chơi
-                        <input type="date" name="date" min="{{ now()->toDateString() }}" value="{{ request('date') }}" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                        <input type="date" name="date" value="{{ request('date') }}" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                        @error('date')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </label>
                     <label class="text-xs font-semibold text-slate-600">Từ giờ
                         <input type="time" name="start_time" value="{{ request('start_time') }}" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                        @error('start_time')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </label>
                     <label class="text-xs font-semibold text-slate-600">Đến giờ
                         <input type="time" name="end_time" value="{{ request('end_time') }}" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                        @error('end_time')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </label>
                     <button type="button" id="nearby-search" class="h-11 rounded-xl border border-blue-200 bg-white px-4 text-sm font-bold text-blue-700 hover:bg-blue-50"><span class="material-symbols-outlined mr-1 align-middle text-lg">my_location</span>Gần tôi</button>
                     <button type="submit" class="h-11 rounded-xl bg-blue-600 px-6 text-sm font-bold text-white shadow-lg shadow-blue-500/20 hover:bg-blue-700">Tìm sân</button>
