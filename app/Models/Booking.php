@@ -30,6 +30,7 @@ class Booking extends Model
         'check_in_token',
         'notes',
         'created_by_staff_id',
+        'parent_booking_id',
     ];
 
     protected $casts = [
@@ -54,6 +55,16 @@ class Booking extends Model
     public function items(): HasMany
     {
         return $this->hasMany(BookingItem::class);
+    }
+
+    public function parentBooking(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_booking_id');
+    }
+
+    public function extensions(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_booking_id');
     }
 
     public function statusHistories(): HasMany
