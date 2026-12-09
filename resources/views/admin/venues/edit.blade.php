@@ -48,59 +48,69 @@
             </div>
         </div>
 
-        <form method="POST" action="{{ route('admin.venues.update', $venue->id) }}" class="space-y-6">
+        <form method="POST" action="{{ route('admin.venues.update', $venue->id) }}" class="space-y-6" novalidate>
             @csrf
             @method('PUT')
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tên cụm sân *</label>
-                    <input type="text" name="name" value="{{ old('name', $venue->name) }}" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="name" value="{{ old('name', $venue->name) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('name')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Địa chỉ chi tiết *</label>
-                    <input type="text" name="address" value="{{ old('address', $venue->address) }}" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="address" value="{{ old('address', $venue->address) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('address')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Quận / Huyện *</label>
-                    <input type="text" name="district" value="{{ old('district', $venue->district) }}" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="district" value="{{ old('district', $venue->district) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('district')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tỉnh / Thành phố</label>
                     <input type="text" name="city" value="{{ old('city', $venue->city) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('city')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Số điện thoại *</label>
-                    <input type="text" name="phone" value="{{ old('phone', $venue->phone) }}" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="phone" value="{{ old('phone', $venue->phone) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('phone')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Email liên hệ</label>
-                    <input type="email" name="email" value="{{ old('email', $venue->email) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="email" value="{{ old('email', $venue->email) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('email')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Giờ mở cửa mặc định *</label>
-                    <input type="time" name="opening_time" value="{{ old('opening_time', substr($venue->opening_time, 0, 5)) }}" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="time" name="opening_time" value="{{ old('opening_time', substr($venue->opening_time, 0, 5)) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('opening_time')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Giờ đóng cửa mặc định *</label>
-                    <input type="time" name="closing_time" value="{{ old('closing_time', substr($venue->closing_time, 0, 5)) }}" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="time" name="closing_time" value="{{ old('closing_time', substr($venue->closing_time, 0, 5)) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('closing_time')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Link ảnh đại diện (URL)</label>
-                    <input type="url" name="featured_image" value="{{ old('featured_image', $venue->featured_image) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="featured_image" value="{{ old('featured_image', $venue->featured_image) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('featured_image')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mô tả cụm sân</label>
                     <textarea name="description" rows="3" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">{{ old('description', $venue->description) }}</textarea>
+                    @error('description')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
             </div>
 
@@ -129,16 +139,18 @@
         <!-- Add Child Court Form Drawer -->
         <div x-show="addingCourt" x-transition class="mb-6 p-5 rounded-2xl bg-emerald-50/50 border border-emerald-200">
             <h3 class="text-sm font-bold text-emerald-900 mb-3">Thêm Sân Con Mới</h3>
-            <form method="POST" action="{{ route('admin.courts.store', $venue->id) }}" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <form method="POST" action="{{ route('admin.courts.store', $venue->id) }}" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end" novalidate>
                 @csrf
                 <div>
                     <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Số thứ tự sân *</label>
-                    <input type="number" name="court_number" value="{{ ($venue->courts->max('court_number') ?? 0) + 1 }}" required min="1" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                    <input type="number" name="court_number" value="{{ ($venue->courts->max('court_number') ?? 0) + 1 }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                    @error('court_number')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Tên sân con *</label>
-                    <input type="text" name="name" placeholder="Ví dụ: Sân 9 - Center Court" required class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                    <input type="text" name="name" placeholder="Ví dụ: Sân 9 - Center Court" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                    @error('name')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
@@ -177,11 +189,12 @@
                                     <div class="font-bold text-slate-900">{{ $c->name }}</div>
                                 </div>
                                 <div x-show="editing" class="space-y-1">
-                                    <form id="edit-court-{{ $c->id }}" method="POST" action="{{ route('admin.courts.update', $c->id) }}" class="flex gap-2">
+                                    <form id="edit-court-{{ $c->id }}" method="POST" action="{{ route('admin.courts.update', $c->id) }}" class="flex gap-2" novalidate>
                                         @csrf
                                         @method('PUT')
                                         <input type="number" name="court_number" value="{{ $c->court_number }}" class="w-16 px-2 py-1 bg-white border border-slate-300 rounded text-xs" title="Số thứ tự">
-                                        <input type="text" name="name" value="{{ $c->name }}" required class="px-2 py-1 bg-white border border-slate-300 rounded text-xs">
+                                        <input type="text" name="name" value="{{ $c->name }}" class="px-2 py-1 bg-white border border-slate-300 rounded text-xs">
+                                        @error('name')<p class="text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                                         <input type="text" name="surface_type" value="{{ $c->surface_type }}" class="px-2 py-1 bg-white border border-slate-300 rounded text-xs">
                                         <button type="submit" class="px-2 py-1 bg-blue-600 text-white rounded text-xs font-bold">Lưu</button>
                                         <button type="button" @click="editing = false" class="px-2 py-1 bg-slate-200 text-slate-700 rounded text-xs">Hủy</button>
