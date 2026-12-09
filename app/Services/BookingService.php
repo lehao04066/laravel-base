@@ -41,7 +41,8 @@ class BookingService
         ?string $notes = null,
         ?string $voucherCode = null,
         string $paymentMethod = 'cash',
-        string $paymentMode = 'deposit'
+        string $paymentMode = 'deposit',
+        ?array $walkInCustomer = null
     ): Booking {
         if (empty($slots)) {
             throw new Exception("Vui lòng chọn ít nhất một khung giờ đặt sân.");
@@ -64,8 +65,14 @@ class BookingService
         if ($paymentMode === 'deposit' && $paymentMethod === 'cash') {
             throw new Exception('Đặt cọc cần thanh toán bằng Ví GoSport hoặc VietQR.');
         }
+        if ($walkInCustomer !== null && ($paymentMethod !== 'cash' || $paymentMode !== 'full')) {
+            throw new Exception('Đơn đặt tại quầy cần được ghi nhận thanh toán tiền mặt toàn bộ.');
+        }
+        if ($walkInCustomer !== null && (trim((string) ($walkInCustomer['name'] ?? '')) === '' || trim((string) ($walkInCustomer['phone'] ?? '')) === '')) {
+            throw new Exception('Vui lòng nhập tên và số điện thoại khách hàng.');
+        }
 
-        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod, $paymentMode) {
+        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod, $paymentMode, $walkInCustomer) {
             $totalAmount = 0.00;
             $itemsData = [];
 
@@ -134,7 +141,10 @@ class BookingService
             // Create the booking and payment records atomically with the slot reservation.
             $booking = Booking::create([
                 'booking_code' => $bookingCode,
-                'user_id' => $user->id,
+                'user_id' => $walkInCustomer === null ? $user->id : null,
+                'customer_name' => $walkInCustomer['name'] ?? null,
+                'customer_phone' => $walkInCustomer['phone'] ?? null,
+                'created_by_staff_id' => $walkInCustomer === null ? null : $user->id,
                 'venue_id' => $venue->id,
                 'booking_date' => $date,
                 'total_amount' => $totalAmount,
@@ -214,11 +224,36 @@ class BookingService
                 'changed_by_user_id' => $user->id,
                 'reason' => $paymentMode === 'deposit'
                     ? ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán cọc bằng Ví GoSport' : 'Đặt sân, chờ thanh toán cọc VietQR')
-                    : ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán đủ bằng Ví GoSport' : ($paymentMethod === 'vietqr' ? 'Đặt sân, chờ thanh toán đủ qua VietQR' : 'Đặt sân, thanh toán tiền mặt tại sân')),
+                    : ($walkInCustomer !== null ? 'Nhân viên tạo đơn trực tiếp tại quầy'
+                        : ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán đủ bằng Ví GoSport' : ($paymentMethod === 'vietqr' ? 'Đặt sân, chờ thanh toán đủ qua VietQR' : 'Đặt sân, thanh toán tiền mặt tại sân'))),
             ]);
 
             return $booking;
         });
+    }
+
+    public function createWalkInBooking(
+        User $staff,
+        Venue $venue,
+        Court $court,
+        string $date,
+        string $startTime,
+        string $endTime,
+        string $customerName,
+        string $customerPhone,
+        ?string $notes = null
+    ): Booking {
+        return $this->createBooking(
+            $staff,
+            $venue,
+            $date,
+            [['court_id' => $court->id, 'start_time' => $startTime, 'end_time' => $endTime]],
+            $notes,
+            null,
+            'cash',
+            'full',
+            ['name' => trim($customerName), 'phone' => trim($customerPhone)]
+        );
     }
 
     /**

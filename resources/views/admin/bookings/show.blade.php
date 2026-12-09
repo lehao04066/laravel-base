@@ -67,8 +67,8 @@
                     <span class="material-symbols-outlined text-base text-blue-600">person</span>
                     <span>Thông Tin Khách Hàng</span>
                 </h3>
-                <div class="text-sm font-bold text-slate-900">{{ $booking->user->name ?? 'N/A' }}</div>
-                <div class="text-xs text-slate-600">Số điện thoại: <span class="font-semibold">{{ $booking->user->phone ?? 'N/A' }}</span></div>
+                <div class="text-sm font-bold text-slate-900">{{ $booking->customer_name ?? $booking->user?->name ?? 'N/A' }}</div>
+                <div class="text-xs text-slate-600">Số điện thoại: <span class="font-semibold">{{ $booking->customer_phone ?? $booking->user?->phone ?? 'N/A' }}</span></div>
                 <div class="text-xs text-slate-600">Email: <span class="font-semibold">{{ $booking->user->email ?? 'N/A' }}</span></div>
             </div>
 

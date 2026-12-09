@@ -137,10 +137,13 @@
                     <strong>{{ $booking->invoice->invoice_code }}</strong>
                 </div>
             @endif
-            @if($remainingAmount > 0 && $booking->status !== 'cancelled' && !($pendingGateway && $pendingGateway !== 'vnpay'))
+            @if($remainingAmount > 0 && $booking->status !== 'cancelled' && (!$pendingGateway || in_array($pendingGateway, ['vnpay', 'vietqr'], true)))
+                @if($pendingGateway === 'vietqr')
+                    <p class="pt-3 text-xs text-amber-700">Chuyển sang VNPay sẽ hủy hiệu lực giao dịch VietQR đang chờ. Nếu bạn đã chuyển khoản, vui lòng chờ đối soát và không thanh toán lại.</p>
+                @endif
                 <form method="POST" action="{{ route('my-bookings.vnpay', $booking->booking_code) }}" class="pt-3">
                     @csrf
-                    <button class="w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">{{ $paidAmount > 0 ? 'Thanh toán số dư qua VNPay' : 'Thanh toán qua VNPay' }} · {{ number_format($remainingAmount, 0, ',', '.') }} đ</button>
+                    <button class="w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">{{ $pendingGateway === 'vietqr' ? 'Chuyển sang thanh toán VNPay' : ($paidAmount > 0 ? 'Thanh toán số dư qua VNPay' : 'Thanh toán qua VNPay') }} · {{ number_format($remainingAmount, 0, ',', '.') }} đ</button>
                 </form>
             @endif
             <div class="pt-2 border-t border-slate-200 flex justify-between text-sm">

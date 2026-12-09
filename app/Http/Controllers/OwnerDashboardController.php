@@ -90,7 +90,7 @@ class OwnerDashboardController extends Controller
             ->select([
                 'pt.id', 'pt.transaction_code as reference', 'pt.gateway as method', 'pt.amount',
                 'pt.paid_at as occurred_at', 'b.booking_code', 'b.venue_id', 'v.name as venue_name',
-                'u.name as customer_name',
+                DB::raw('COALESCE(b.customer_name, u.name) as customer_name'),
             ])->orderByDesc('pt.paid_at')->limit(200)->get()->map(fn ($row) => [
                 'kind' => 'in', 'reference' => $row->reference, 'method' => $this->paymentMethodLabel($row->method),
                 'amount' => (float) $row->amount, 'occurred_at' => Carbon::parse($row->occurred_at),
@@ -101,7 +101,7 @@ class OwnerDashboardController extends Controller
         $ledgerRefunds = (clone $refundBase)->whereBetween('r.updated_at', [$from, $to])
             ->select([
                 'r.id', 'r.amount', 'r.updated_at as occurred_at', 'r.reason', 'b.booking_code',
-                'b.venue_id', 'v.name as venue_name', 'u.name as customer_name',
+                'b.venue_id', 'v.name as venue_name', DB::raw('COALESCE(b.customer_name, u.name) as customer_name'),
             ])->orderByDesc('r.updated_at')->limit(200)->get()->map(fn ($row) => [
                 'kind' => 'out', 'reference' => 'RF-'.$row->id, 'method' => 'Hoàn tiền · '.$row->reason,
                 'amount' => -1 * (float) $row->amount, 'occurred_at' => Carbon::parse($row->occurred_at),

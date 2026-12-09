@@ -15,6 +15,8 @@ class Booking extends Model
     protected $fillable = [
         'booking_code',
         'user_id',
+        'customer_name',
+        'customer_phone',
         'venue_id',
         'booking_date',
         'total_amount',

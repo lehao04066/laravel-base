@@ -38,14 +38,37 @@ class VnpayService
         }
         $paidAmount = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
         $amountDue = max(0, (float) $booking->final_amount - $paidAmount);
-        $pendingOtherGateway = PaymentTransaction::where('booking_id', $booking->id)
-            ->whereIn('status', ['pending', 'processing'])->where('gateway', '!=', 'vnpay')->exists();
-        if ($pendingOtherGateway) {
-            throw new RuntimeException('Đơn đang có khoản thanh toán chờ đối soát. Vui lòng thanh toán hoặc chờ xác nhận khoản đó trước.');
+        $pendingUnsupportedGateway = PaymentTransaction::where('booking_id', $booking->id)
+            ->where('status', 'pending')->whereNotIn('gateway', ['vnpay', 'vietqr'])->exists();
+        $processingOtherGateway = PaymentTransaction::where('booking_id', $booking->id)
+            ->where('status', 'processing')->where('gateway', '!=', 'vnpay')->exists();
+        if ($pendingUnsupportedGateway || $processingOtherGateway) {
+            throw new RuntimeException('Đơn đang có khoản thanh toán khác được xử lý. Vui lòng chờ xác nhận khoản đó trước.');
         }
         $amount = (int) round($amountDue);
         if ($amount < 1 || abs($amount - $amountDue) > 0.001) {
             throw new RuntimeException('Số tiền thanh toán không hợp lệ.');
+        }
+
+        // A pending VietQR transfer cannot be revoked at the bank. Mark it cancelled
+        // when the customer switches gateways, retain an audit event, and warn the
+        // customer that a transfer already sent must be reconciled before paying again.
+        $pendingVietQrTransactions = PaymentTransaction::where('booking_id', $booking->id)
+            ->where('gateway', 'vietqr')->where('status', 'pending')->lockForUpdate()->get();
+        foreach ($pendingVietQrTransactions as $vietQrPayment) {
+            $vietQrPayment->update(['status' => 'cancelled']);
+            DB::table('payment_events')->insert([
+                'payment_transaction_id' => $vietQrPayment->id,
+                'event_type' => 'gateway_switch_cancelled',
+                'payload' => json_encode([
+                    'from_gateway' => 'vietqr',
+                    'to_gateway' => 'vnpay',
+                    'reason' => 'Customer switched payment gateway before VietQR reconciliation.',
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                'ip_address' => $ipAddress,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
         }
 
         $transaction = PaymentTransaction::query()
@@ -206,8 +229,8 @@ class VnpayService
                         'invoice_code' => 'INV-'.now()->format('Ymd').'-'.strtoupper(Str::random(8)),
                         'booking_id' => $booking->id,
                         'payment_transaction_id' => $payment->id,
-                        'customer_name' => $booking->user?->name,
-                        'customer_phone' => $booking->user?->phone,
+                        'customer_name' => $booking->customer_name ?? $booking->user?->name,
+                        'customer_phone' => $booking->customer_phone ?? $booking->user?->phone,
                         'subtotal' => $booking->total_amount,
                         'tax_amount' => 0,
                         'total' => $booking->final_amount,
