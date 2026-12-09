@@ -18,63 +18,74 @@
             <p class="text-xs text-slate-500 mt-1">Điền đầy đủ thông tin để khởi tạo cụm sân và tự động sinh các sân con ban đầu.</p>
         </div>
 
-        <form method="POST" action="{{ route('admin.venues.store') }}" class="space-y-6">
+        <form method="POST" action="{{ route('admin.venues.store') }}" class="space-y-6" novalidate>
             @csrf
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tên cụm sân *</label>
-                    <input type="text" name="name" value="{{ old('name') }}" required placeholder="Ví dụ: GoSport Arena Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="name" value="{{ old('name') }}" placeholder="Ví dụ: GoSport Arena Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('name')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Địa chỉ chi tiết *</label>
-                    <input type="text" name="address" value="{{ old('address') }}" required placeholder="Số 18 Định Công, Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="address" value="{{ old('address') }}" placeholder="Số 18 Định Công, Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('address')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Quận / Huyện *</label>
-                    <input type="text" name="district" value="{{ old('district') }}" required placeholder="Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="district" value="{{ old('district') }}" placeholder="Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('district')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tỉnh / Thành phố</label>
                     <input type="text" name="city" value="{{ old('city', 'Hà Nội') }}" placeholder="Hà Nội" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('city')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Số điện thoại *</label>
-                    <input type="text" name="phone" value="{{ old('phone') }}" required placeholder="024 3888 9999" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="phone" value="{{ old('phone') }}" placeholder="024 3888 9999" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('phone')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Email liên hệ</label>
-                    <input type="email" name="email" value="{{ old('email') }}" placeholder="arena@gosport.vn" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="email" value="{{ old('email') }}" placeholder="arena@gosport.vn" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('email')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Giờ mở cửa *</label>
-                    <input type="time" name="opening_time" value="{{ old('opening_time', '06:00') }}" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="time" name="opening_time" value="{{ old('opening_time', '06:00') }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('opening_time')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Giờ đóng cửa *</label>
-                    <input type="time" name="closing_time" value="{{ old('closing_time', '23:00') }}" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="time" name="closing_time" value="{{ old('closing_time', '23:00') }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('closing_time')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Số sân con khởi tạo ban đầu</label>
-                    <input type="number" name="initial_courts_count" value="{{ old('initial_courts_count', 4) }}" min="1" max="30" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="number" name="initial_courts_count" value="{{ old('initial_courts_count', 4) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('initial_courts_count')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Link ảnh đại diện (URL)</label>
-                    <input type="url" name="featured_image" value="{{ old('featured_image', 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80') }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="featured_image" value="{{ old('featured_image', 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80') }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('featured_image')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mô tả cụm sân</label>
                     <textarea name="description" rows="3" placeholder="Giới thiệu về tiện ích, thảm sân và trang thiết bị..." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">{{ old('description') }}</textarea>
+                    @error('description')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
             </div>
 

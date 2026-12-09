@@ -4,6 +4,7 @@
 
 @section('content')
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    @php($authForm = old('auth_form', 'login'))
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         
         <!-- Left Column: Hero Branding Showcase -->
@@ -73,7 +74,7 @@
         </section>
 
         <!-- Right Column: Auth Card -->
-        <section class="lg:col-span-5 flex flex-col justify-center" x-data="{ tab: 'login' }">
+        <section class="lg:col-span-5 flex flex-col justify-center" x-data="{ tab: @js($authForm) }">
             <div class="w-full bg-white rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-100 flex flex-col">
                 
                 <!-- Tab Navigation: Login vs Register -->
@@ -102,34 +103,36 @@
                         </div>
                     @endif
 
-                    @if($errors->any())
+                    @if($authForm === 'login' && $errors->any())
                         <div class="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-medium">
                             {{ $errors->first() }}
                         </div>
                     @endif
 
-                    <form method="POST" action="{{ route('login') }}" class="space-y-4">
+                    <form method="POST" action="{{ route('login') }}" class="space-y-4" novalidate>
                         @csrf
+                        <input type="hidden" name="auth_form" value="login">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Email hoặc Số điện thoại</label>
                             <div class="relative">
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">mail</span>
-                                <input type="text" name="email" value="{{ old('email', 'customer@gosport.vn') }}" required placeholder="customer@gosport.vn hoặc 0988889999" class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                                <input type="text" name="email" value="{{ old('email') }}" placeholder="Nhập email hoặc số điện thoại" class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition">
                             </div>
+                            @if($authForm === 'login' && $errors->has('email'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('email') }}</p>@endif
                         </div>
 
                         <div>
                             <div class="flex items-center justify-between mb-1">
                                 <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Mật khẩu</label>
-                                <span class="text-xs font-semibold text-slate-400">Mật khẩu demo: password123</span>
                             </div>
                             <div class="relative" x-data="{ showPassword: false }">
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">lock</span>
-                                <input :type="showPassword ? 'text' : 'password'" name="password" value="password123" required placeholder="Nhập mật khẩu" class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                                <input :type="showPassword ? 'text' : 'password'" name="password" placeholder="Nhập mật khẩu" class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition">
                                 <button type="button" @click="showPassword = !showPassword" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600" :aria-label="showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'">
                                     <span class="material-symbols-outlined text-lg" x-text="showPassword ? 'visibility_off' : 'visibility'"></span>
                                 </button>
                             </div>
+                            @if($authForm === 'login' && $errors->has('password'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('password') }}</p>@endif
                         </div>
 
                         <div class="flex items-center justify-between py-1">
@@ -176,40 +179,45 @@
                         <p class="text-xs text-slate-500 mt-1">Đăng ký tài khoản để tìm và đặt sân dễ dàng tại các cụm sân GoSport.</p>
                     </div>
 
-                    <form method="POST" action="{{ route('register') }}" class="space-y-3.5">
+                    <form method="POST" action="{{ route('register') }}" class="space-y-3.5" novalidate>
                         @csrf
+                        <input type="hidden" name="auth_form" value="register">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Họ và Tên *</label>
                             <div class="relative">
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">badge</span>
-                                <input type="text" name="name" value="{{ old('name') }}" required placeholder="Ví dụ: Nguyễn Văn An" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                                <input type="text" name="name" value="{{ old('name') }}" placeholder="Ví dụ: Nguyễn Văn An" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
                             </div>
+                            @if($authForm === 'register' && $errors->has('name'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('name') }}</p>@endif
                         </div>
 
                         <div>
                             <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Số điện thoại *</label>
                             <div class="relative">
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">call</span>
-                                <input type="text" name="phone" value="{{ old('phone') }}" required placeholder="0912345678" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                                <input type="text" name="phone" value="{{ old('phone') }}" placeholder="0912345678" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
                             </div>
+                            @if($authForm === 'register' && $errors->has('phone'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('phone') }}</p>@endif
                         </div>
 
                         <div>
                             <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Email *</label>
                             <div class="relative">
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">mail</span>
-                                <input type="email" name="email" value="{{ old('email') }}" required placeholder="email@example.com" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                                <input type="text" name="email" value="{{ old('email') }}" placeholder="email@example.com" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
                             </div>
+                            @if($authForm === 'register' && $errors->has('email'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('email') }}</p>@endif
                         </div>
 
                         <div class="grid grid-cols-2 gap-2">
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Mật khẩu *</label>
-                                <input type="password" name="password" required placeholder="Tối thiểu 6 ký tự" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                                <input type="password" name="password" placeholder="Tối thiểu 6 ký tự" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                                @if($authForm === 'register' && $errors->has('password'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('password') }}</p>@endif
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Xác nhận *</label>
-                                <input type="password" name="password_confirmation" required placeholder="Nhập lại mật khẩu" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                                <input type="password" name="password_confirmation" placeholder="Nhập lại mật khẩu" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
                             </div>
                         </div>
 

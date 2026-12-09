@@ -95,7 +95,7 @@
     </div>
 
     <!-- Booking Form & Visual Slot Selection -->
-    <form method="POST" action="{{ route('booking.submit') }}" id="booking-form">
+    <form method="POST" action="{{ route('booking.submit') }}" id="booking-form" novalidate>
         @csrf
         <input type="hidden" name="venue_id" value="{{ $venue->id }}">
         <input type="hidden" name="booking_date" :value="selectedDate">
@@ -122,7 +122,8 @@
                 <div class="flex items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200">
                     <span class="material-symbols-outlined text-slate-500 text-lg">calendar_today</span>
                     <span class="text-xs font-semibold text-slate-600">Ngày khác:</span>
-                    <input type="date" min="{{ \Carbon\Carbon::today()->toDateString() }}" x-model="selectedDate" @change="changeDate()" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600">
+                    <input type="date" x-model="selectedDate" @change="changeDate()" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600">
+                    @error('booking_date')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
             </div>
 
@@ -280,6 +281,7 @@
                     </div>
                 @endforelse
             </div>
+            @error('slots')<p class="mt-3 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
             <div x-cloak x-show="selectedTimeSlot !== 'all' && filteredCourtCount === 0" class="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-6 text-center">
                 <span class="material-symbols-outlined text-3xl text-amber-500">event_busy</span>
                 <p class="mt-2 text-sm font-bold text-amber-900">Không có sân trống trong khung giờ này.</p>
@@ -295,6 +297,7 @@
             <div>
                 <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Ghi chú thêm cho sân (không bắt buộc):</label>
                 <input type="text" name="notes" placeholder="Ví dụ: Đặt thêm 2 ống cầu Ba Sao, mượn 2 vợt tập..." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                @error('notes')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
             </div>
 
             <div class="mt-4">
@@ -306,6 +309,7 @@
                         Xem mã đang có
                     </a>
                 </div>
+                @error('voucher_code')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 <p class="mt-2 text-[11px] text-slate-500">Mã sẽ được kiểm tra lại trên hệ thống và tự động trừ vào tổng tiền nếu đủ điều kiện.</p>
             </div>
 
