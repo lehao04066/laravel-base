@@ -114,7 +114,7 @@
                             <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Email hoặc Số điện thoại</label>
                             <div class="relative">
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">mail</span>
-                                <input type="text" name="email" value="{{ old('email') }}" placeholder="customer@gosport.vn hoặc 0988889999" class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                                <input type="text" name="email" value="{{ old('email') }}" placeholder="Nhập email hoặc số điện thoại" class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition">
                             </div>
                             @error('email')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                         </div>
@@ -122,7 +122,6 @@
                         <div>
                             <div class="flex items-center justify-between mb-1">
                                 <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Mật khẩu</label>
-                                <span class="text-xs font-semibold text-slate-400">Mật khẩu demo: password123</span>
                             </div>
                             <div class="relative" x-data="{ showPassword: false }">
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">lock</span>
