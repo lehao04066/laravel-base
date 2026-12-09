@@ -38,7 +38,7 @@
                 </span>
             </div>
 
-            <form method="POST" action="{{ route('admin.pricing.operatingHours') }}" class="space-y-4">
+            <form method="POST" action="{{ route('admin.pricing.operatingHours') }}" class="space-y-4" novalidate>
                 @csrf
                 <input type="hidden" name="venue_id" value="{{ $venue->id }}">
 
@@ -67,12 +67,14 @@
 
                             <div>
                                 <label class="text-[10px] text-slate-500 block">Mở cửa:</label>
-                                <input type="time" name="hours[{{ $index }}][open_time]" value="{{ substr($hour->open_time, 0, 5) }}" required class="w-full px-2 py-1 bg-white border border-slate-200 rounded text-xs">
+                                <input type="time" name="hours[{{ $index }}][open_time]" value="{{ substr($hour->open_time, 0, 5) }}" class="w-full px-2 py-1 bg-white border border-slate-200 rounded text-xs">
+                                @error("hours.$index.open_time")<p class="mt-1 text-[10px] font-medium text-rose-600">{{ $message }}</p>@enderror
                             </div>
 
                             <div>
                                 <label class="text-[10px] text-slate-500 block">Đóng cửa:</label>
-                                <input type="time" name="hours[{{ $index }}][close_time]" value="{{ substr($hour->close_time, 0, 5) }}" required class="w-full px-2 py-1 bg-white border border-slate-200 rounded text-xs">
+                                <input type="time" name="hours[{{ $index }}][close_time]" value="{{ substr($hour->close_time, 0, 5) }}" class="w-full px-2 py-1 bg-white border border-slate-200 rounded text-xs">
+                                @error("hours.$index.close_time")<p class="mt-1 text-[10px] font-medium text-rose-600">{{ $message }}</p>@enderror
                             </div>
 
                             <label class="flex items-center gap-1.5 text-xs text-slate-600 pt-1 cursor-pointer">
@@ -108,13 +110,14 @@
             <!-- Add Rule Form Drawer -->
             <div x-show="addingRule" x-transition class="mb-6 p-5 rounded-2xl bg-emerald-50/50 border border-emerald-200">
                 <h3 class="text-sm font-bold text-emerald-900 mb-3">Thêm Khung Giá Mới Cho Cụm Sân</h3>
-                <form method="POST" action="{{ route('admin.pricing.storeRule') }}" class="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
+                <form method="POST" action="{{ route('admin.pricing.storeRule') }}" class="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end" novalidate>
                     @csrf
                     <input type="hidden" name="venue_id" value="{{ $venue->id }}">
 
                     <div class="sm:col-span-2">
                         <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Tên khung giờ *</label>
-                        <input type="text" name="name" placeholder="Ví dụ: Giờ vàng cao điểm" required class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                        <input type="text" name="name" placeholder="Ví dụ: Giờ vàng cao điểm" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                        @error('name')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </div>
 
                     <div>
@@ -128,17 +131,20 @@
 
                     <div>
                         <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Từ giờ *</label>
-                        <input type="time" name="start_time" value="17:00" required class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                        <input type="time" name="start_time" value="17:00" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                        @error('start_time')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </div>
 
                     <div>
                         <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Đến giờ *</label>
-                        <input type="time" name="end_time" value="21:00" required class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                        <input type="time" name="end_time" value="21:00" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                        @error('end_time')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </div>
 
                     <div>
                         <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Giá / giờ (VND) *</label>
-                        <input type="number" name="price_per_hour" value="200000" step="5000" min="0" required class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                        <input type="number" name="price_per_hour" value="200000" step="5000" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-600">
+                        @error('price_per_hour')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </div>
 
                     <div class="sm:col-span-6 flex items-center justify-between pt-2">
@@ -155,7 +161,7 @@
             </div>
 
             <!-- Existing Rules Table -->
-            <form method="POST" action="{{ route('admin.pricing.update') }}">
+            <form method="POST" action="{{ route('admin.pricing.update') }}" novalidate>
                 @csrf
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm text-slate-600">
@@ -190,9 +196,10 @@
                                     </td>
                                     <td class="px-4 py-3">
                                         <div class="flex items-center gap-1.5 max-w-[200px]">
-                                            <input type="number" name="rules[{{ $index }}][price_per_hour]" value="{{ (int)$r->price_per_hour }}" step="5000" min="0" required class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-600">
+                                            <input type="number" name="rules[{{ $index }}][price_per_hour]" value="{{ (int)$r->price_per_hour }}" step="5000" class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-600">
                                             <span class="text-xs text-slate-400 font-bold shrink-0">đ/h</span>
                                         </div>
+                                        @error("rules.$index.price_per_hour")<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                                     </td>
                                     <td class="px-4 py-3 text-xs">
                                         @if($r->is_peak)
