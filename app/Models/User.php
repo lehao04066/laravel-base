@@ -25,6 +25,7 @@ class User extends Authenticatable
         'is_active',
         'locked_until',
         'lock_reason',
+        'unlock_reason',
     ];
 
     protected $hidden = [
@@ -49,6 +50,7 @@ class User extends Authenticatable
                 'is_active' => true,
                 'locked_until' => null,
                 'lock_reason' => null,
+                'unlock_reason' => 'Tự động mở khóa khi hết thời hạn.',
             ])->save();
         }
     }
