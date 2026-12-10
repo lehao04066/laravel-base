@@ -37,8 +37,7 @@ class AdminManagerController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['nullable', 'string', 'max:20', 'unique:users,phone'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
-            'venue_ids' => ['nullable', 'array'],
-            'venue_ids.*' => ['integer', 'exists:venues,id'],
+            'venue_id' => ['required', 'integer', 'exists:venues,id'],
         ], $this->messages());
 
         DB::transaction(function () use ($data): void {
@@ -50,7 +49,7 @@ class AdminManagerController extends Controller
                 'role' => 'admin',
             ]);
 
-            $this->syncVenues($admin, $data['venue_ids'] ?? []);
+            $this->syncVenues($admin, [$data['venue_id']]);
         });
 
         return back()->with('success', 'Đã tạo admin khu vực và phân quyền cụm sân thành công.');
@@ -66,8 +65,7 @@ class AdminManagerController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($admin->id)],
             'phone' => ['nullable', 'string', 'max:20', Rule::unique('users', 'phone')->ignore($admin->id)],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
-            'venue_ids' => ['nullable', 'array'],
-            'venue_ids.*' => ['integer', 'exists:venues,id'],
+            'venue_id' => ['required', 'integer', 'exists:venues,id'],
         ], $this->messages());
 
         DB::transaction(function () use ($admin, $data): void {
@@ -81,7 +79,7 @@ class AdminManagerController extends Controller
                 $admin->update(['password' => Hash::make($data['password'])]);
             }
 
-            $this->syncVenues($admin, $data['venue_ids'] ?? []);
+            $this->syncVenues($admin, [$data['venue_id']]);
         });
 
         return back()->with('success', 'Đã cập nhật admin khu vực và phạm vi quản lý.');
@@ -125,7 +123,8 @@ class AdminManagerController extends Controller
             'password.required' => 'Vui lòng nhập mật khẩu.',
             'password.min' => 'Mật khẩu phải có ít nhất 8 ký tự.',
             'password.confirmed' => 'Xác nhận mật khẩu không khớp.',
-            'venue_ids.*.exists' => 'Cụm sân được chọn không tồn tại.',
+            'venue_id.required' => 'Vui lòng chọn khu vực quản lý.',
+            'venue_id.exists' => 'Khu vực được chọn không tồn tại.',
         ];
     }
 }
