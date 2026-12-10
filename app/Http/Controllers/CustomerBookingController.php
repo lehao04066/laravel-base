@@ -37,7 +37,7 @@ class CustomerBookingController extends Controller
             $query->where('status', 'cancelled');
         }
 
-        $bookings = $query->paginate(10);
+        $bookings = $query->paginate(10)->withQueryString();
 
         // Counts for tabs
         $upcomingCount = Booking::where('user_id', $user->id)->where('status', 'confirmed')->count();
