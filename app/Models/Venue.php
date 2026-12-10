@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -37,6 +38,15 @@ class Venue extends Model
         'is_active' => 'boolean',
         'rating_avg' => 'decimal:2',
     ];
+
+    public function scopeAccessibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->isSuperAdmin()) {
+            return $query;
+        }
+
+        return $query->whereIn($query->getModel()->qualifyColumn('id'), $user->managedVenueIds());
+    }
 
     public function getFeaturedImageAttribute($value): ?string
     {
