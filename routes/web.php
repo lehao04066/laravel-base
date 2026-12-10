@@ -10,6 +10,7 @@ use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\AdminRefundController;
 use App\Http\Controllers\AdminPricingController;
 use App\Http\Controllers\AdminVenueController;
+use App\Http\Controllers\AdminVoucherController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CourtBookingController;
 use App\Http\Controllers\ContentHubController;
@@ -126,6 +127,12 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/refunds/{refund}/approve', [AdminBookingController::class, 'approveRefund'])->name('refunds.approve');
     Route::post('/refunds/{refund}/reject', [AdminBookingController::class, 'rejectRefund'])->name('refunds.reject');
     Route::post('/refunds/{refund}/process', [AdminBookingController::class, 'processRefund'])->name('refunds.process');
+
+    // System Voucher Warehouse (Kho voucher hệ thống)
+    Route::get('/vouchers', [AdminVoucherController::class, 'index'])->name('vouchers.index');
+    Route::post('/vouchers', [AdminVoucherController::class, 'store'])->name('vouchers.store');
+    Route::put('/vouchers/{voucher}', [AdminVoucherController::class, 'update'])->name('vouchers.update');
+    Route::post('/vouchers/{voucher}/toggle', [AdminVoucherController::class, 'toggle'])->name('vouchers.toggle');
 
     Route::get('/crm', [AdminCrmController::class, 'index'])->name('crm.index');
     Route::post('/crm/membership', [AdminCrmController::class, 'assignMembership'])->name('crm.membership');
