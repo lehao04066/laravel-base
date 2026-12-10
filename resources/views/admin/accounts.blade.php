@@ -4,7 +4,7 @@
 @section('page_title', 'Quản lý tài khoản')
 
 @section('content')
-<div x-data="{ openUser: null, lockUser: null, lockType: 'temporary', lockUntil: @js(now()->addDay()->format('Y-m-d\\TH:i')), lockReason: '' }" @keydown.escape.window="lockUser = null" class="space-y-6">
+<div x-data="{ openUser: null, lockUser: null, unlockUser: null, lockType: 'temporary', lockUntil: @js(now()->addDay()->format('Y-m-d\\TH:i')), lockReason: '', unlockReason: '' }" @keydown.escape.window="lockUser = null; unlockUser = null" class="space-y-6">
     <div>
         <p class="text-xs font-bold uppercase tracking-wider text-blue-600">Superadmin</p>
         <h1 class="mt-1 text-2xl font-black text-slate-900">Quản lý tài khoản</h1>
@@ -99,12 +99,9 @@
                                         <span class="material-symbols-outlined text-lg">lock</span>
                                     </button>
                                 @else
-                                    <form method="POST" action="{{ route('admin.accounts.toggle', $user) }}" class="inline" onsubmit="return confirm('{{ $user->is_active ? 'Khóa' : 'Mở khóa' }} tài khoản này?')">
-                                        @csrf
-                                        <button type="submit" title="{{ $user->is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản' }}" aria-label="{{ $user->is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản' }}" class="inline-flex h-10 w-10 items-center justify-center rounded-xl transition {{ $user->is_active ? 'bg-rose-50 text-rose-700 hover:bg-rose-100' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}">
-                                            <span class="material-symbols-outlined text-lg">{{ $user->is_active ? 'lock' : 'lock_open' }}</span>
-                                        </button>
-                                    </form>
+                                    <button type="button" @click="unlockUser = { id: {{ $user->id }}, name: @js($user->name), action: @js(route('admin.accounts.toggle', $user)) }; unlockReason = ''" title="Mở khóa tài khoản" aria-label="Mở khóa tài khoản" class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100">
+                                        <span class="material-symbols-outlined text-lg">lock_open</span>
+                                    </button>
                                 @endif
                                 </div>
                             </td>
@@ -163,6 +160,28 @@
                 <div class="flex justify-end gap-2 pt-1">
                     <button type="button" @click="lockUser = null" class="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">Hủy</button>
                     <button type="submit" class="rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white transition hover:bg-rose-600">Xác nhận khóa</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div x-cloak x-show="unlockUser !== null" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" @click.self="unlockUser = null">
+        <div x-show="unlockUser !== null" x-transition class="w-full max-w-xl rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl" @click.stop>
+            <form method="POST" x-bind:action="unlockUser ? unlockUser.action : ''" class="space-y-4">
+                @csrf
+                <div>
+                    <h2 class="text-sm font-bold">Mở khóa tài khoản</h2>
+                    <p class="mt-3 text-xs font-semibold text-slate-600">Go Sport - <span x-text="unlockUser?.name"></span></p>
+                </div>
+
+                <div>
+                    <label for="unlock_reason" class="mb-1.5 block text-xs font-semibold text-slate-700">Lý do mở khóa</label>
+                    <textarea id="unlock_reason" name="unlock_reason" x-model="unlockReason" required rows="4" placeholder="Nhập lý do để lưu audit log" class="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"></textarea>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" @click="unlockUser = null" class="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">Hủy</button>
+                    <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">Xác nhận mở khóa</button>
                 </div>
             </form>
         </div>
