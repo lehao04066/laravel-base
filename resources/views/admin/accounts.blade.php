@@ -13,7 +13,7 @@
 
     <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <form method="GET" action="{{ route('admin.accounts.index') }}" class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_180px_180px_auto]" novalidate>
-            <input type="text" name="search" value="{{ $search }}" placeholder="Tìm tên, email hoặc số điện thoại" class="h-11 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
+            <input type="text" name="search" value="{{ $search }}" placeholder="Tìm theo họ tên, username, email, số điện thoại..." class="h-11 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
             <select name="role" class="h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
                 <option value="all" @selected($role === 'all')>Tất cả vai trò</option>
                 <option value="super_admin" @selected($role === 'super_admin')>Superadmin</option>
