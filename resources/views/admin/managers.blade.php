@@ -56,9 +56,11 @@
                 <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-700">Khu vực quản lý</label>
                 <select name="venue_id" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
                     <option value="">Chọn cụm sân/khu vực</option>
-                    @foreach($venues as $venue)
+                    @forelse($availableVenues as $venue)
                         <option value="{{ $venue->id }}" @selected((string) old('venue_id') === (string) $venue->id)>{{ $venue->name }} — {{ $venue->district }}</option>
-                    @endforeach
+                    @empty
+                        <option value="">Tất cả khu vực đã được gán</option>
+                    @endforelse
                 </select>
                 @error('venue_id')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
             </div>
