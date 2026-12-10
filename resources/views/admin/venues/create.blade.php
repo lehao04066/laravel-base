@@ -18,7 +18,7 @@
             <p class="text-xs text-slate-500 mt-1">Điền đầy đủ thông tin để khởi tạo cụm sân và tự động sinh các sân con ban đầu.</p>
         </div>
 
-        <form method="POST" action="{{ route('admin.venues.store') }}" class="space-y-6" novalidate>
+        <form method="POST" action="{{ route('admin.venues.store') }}" enctype="multipart/form-data" class="space-y-6" novalidate>
             @csrf
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -77,8 +77,9 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Link ảnh đại diện (URL)</label>
-                    <input type="text" name="featured_image" value="{{ old('featured_image', 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80') }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Ảnh đại diện</label>
+                    <input type="file" name="featured_image" accept="image/jpeg,image/png,image/webp" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <p class="mt-1 text-xs text-slate-500">Định dạng JPG, PNG hoặc WEBP, tối đa 5MB.</p>
                     @error('featured_image')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
