@@ -47,7 +47,7 @@
                         <th class="px-6 py-4 text-right">Thao tác</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody x-data="{ openUser: null }" class="divide-y divide-slate-100">
                     @forelse($users as $user)
                         @php
                             $roleLabels = [
@@ -76,17 +76,33 @@
                                 </span>
                             </td>
                             <td class="px-6 py-4 text-right">
+                                <div class="flex items-center justify-end gap-2">
+                                    <button type="button" @click="openUser = openUser === {{ $user->id }} ? null : {{ $user->id }}" title="Xem thông tin tài khoản" aria-label="Xem thông tin tài khoản" class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700 transition hover:bg-blue-100">
+                                        <span class="material-symbols-outlined text-lg">visibility</span>
+                                    </button>
                                 @if($user->isSuperAdmin())
-                                    <span class="text-xs font-semibold text-slate-400">Tài khoản bảo vệ</span>
+                                    <span title="Tài khoản superadmin được bảo vệ" aria-label="Tài khoản superadmin được bảo vệ" class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+                                        <span class="material-symbols-outlined text-lg">lock</span>
+                                    </span>
                                 @else
                                     <form method="POST" action="{{ route('admin.accounts.toggle', $user) }}" class="inline" onsubmit="return confirm('{{ $user->is_active ? 'Khóa' : 'Mở khóa' }} tài khoản này?')">
                                         @csrf
-                                        <button class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition {{ $user->is_active ? 'bg-rose-50 text-rose-700 hover:bg-rose-100' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}">
-                                            <span class="material-symbols-outlined text-base">{{ $user->is_active ? 'lock' : 'lock_open' }}</span>
-                                            {{ $user->is_active ? 'Khóa tài khoản' : 'Mở khóa' }}
+                                        <button type="submit" title="{{ $user->is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản' }}" aria-label="{{ $user->is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản' }}" class="inline-flex h-10 w-10 items-center justify-center rounded-xl transition {{ $user->is_active ? 'bg-rose-50 text-rose-700 hover:bg-rose-100' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}">
+                                            <span class="material-symbols-outlined text-lg">{{ $user->is_active ? 'lock' : 'lock_open' }}</span>
                                         </button>
                                     </form>
                                 @endif
+                                </div>
+                            </td>
+                        </tr>
+                        <tr x-show="openUser === {{ $user->id }}" x-cloak class="bg-blue-50/40">
+                            <td colspan="5" class="px-6 py-5">
+                                <div class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                                    <div><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Họ tên</p><p class="mt-1 font-semibold text-slate-900">{{ $user->name }}</p></div>
+                                    <div><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Email</p><p class="mt-1 font-semibold text-slate-900">{{ $user->email }}</p></div>
+                                    <div><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Số điện thoại</p><p class="mt-1 font-semibold text-slate-900">{{ $user->phone ?: 'Chưa cập nhật' }}</p></div>
+                                    <div><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Mật khẩu</p><p class="mt-1 text-xs text-slate-600">Không thể hiển thị vì đã được mã hóa.</p></div>
+                                </div>
                             </td>
                         </tr>
                     @empty
