@@ -23,6 +23,8 @@ class User extends Authenticatable
         'role',
         'avatar',
         'is_active',
+        'locked_until',
+        'lock_reason',
     ];
 
     protected $hidden = [
@@ -36,7 +38,19 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'locked_until' => 'datetime',
         ];
+    }
+
+    public function refreshLockIfExpired(): void
+    {
+        if (!$this->is_active && $this->locked_until?->lte(now())) {
+            $this->forceFill([
+                'is_active' => true,
+                'locked_until' => null,
+                'lock_reason' => null,
+            ])->save();
+        }
     }
 
     public function isAdmin(): bool
