@@ -42,7 +42,7 @@
 
     <!-- Admin Sidebar -->
     <aside :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
-           class="w-64 bg-slate-900 text-slate-300 flex-shrink-0 flex flex-col border-r border-slate-800 min-h-screen fixed lg:static inset-y-0 left-0 z-50 transition-transform duration-300 ease-in-out">
+           class="w-64 h-screen bg-slate-900 text-slate-300 flex-shrink-0 flex flex-col border-r border-slate-800 fixed lg:sticky lg:top-0 inset-y-0 left-0 z-50 transition-transform duration-300 ease-in-out">
         
         <!-- Logo -->
         <div class="h-18 flex items-center justify-between px-6 border-b border-slate-800">
@@ -64,7 +64,7 @@
 
         <!-- Navigation Menu -->
         <div class="flex-1 px-3 py-6 space-y-1 overflow-y-auto">
-            <div class="px-3 pb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Quản Trị Hệ Thống</div>
+            <div class="px-3 pb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Tổng Quan</div>
             
             <!-- Dashboard Link -->
             <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.dashboard') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
@@ -72,36 +72,28 @@
                 <span>Báo Cáo &amp; Chỉ Số</span>
             </a>
 
-            <!-- Venues & Courts Link -->
+            <div class="pt-5 px-3 pb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Vận Hành Sân</div>
+
             <a href="{{ route('admin.venues.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.venues.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                 <span class="material-symbols-outlined text-lg">stadium</span>
                 <span>Cụm Sân &amp; Sân Con</span>
             </a>
 
-            <!-- Pricing & Operating Hours Link -->
             <a href="{{ route('admin.pricing.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.pricing.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                 <span class="material-symbols-outlined text-lg">payments</span>
                 <span>Giờ Mở Cửa &amp; Bảng Giá</span>
             </a>
 
-            <!-- Bookings Management Link -->
             <a href="{{ route('admin.bookings.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.bookings.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                 <span class="material-symbols-outlined text-lg">confirmation_number</span>
                 <span>Quản Lý Đơn Đặt Sân</span>
             </a>
 
-            <a href="{{ route('admin.refunds.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.refunds.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
-                <span class="material-symbols-outlined text-lg">currency_exchange</span>
-                <span>Quản Lý Hoàn Tiền</span>
-            </a>
+            <div class="pt-5 px-3 pb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Người Dùng &amp; Quyền</div>
 
             <a href="{{ route('admin.crm.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.crm.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                 <span class="material-symbols-outlined text-lg">loyalty</span>
                 <span>CRM &amp; Hội Viên</span>
-            </a>
-            <a href="{{ route('admin.reviews.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.reviews.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
-                <span class="material-symbols-outlined text-lg">rate_review</span>
-                <span>Đánh Giá &amp; CSKH</span>
             </a>
             @if(Auth::user()?->isSuperAdmin())
                 <a href="{{ route('admin.managers.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.managers.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
@@ -114,7 +106,21 @@
                 </a>
             @endif
 
-            <div class="pt-6 px-3 pb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Khác</div>
+            <div class="pt-5 px-3 pb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Tài Chính</div>
+
+            <a href="{{ route('admin.refunds.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.refunds.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-lg">currency_exchange</span>
+                <span>Quản Lý Hoàn Tiền</span>
+            </a>
+
+            <div class="pt-5 px-3 pb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Kiểm Duyệt &amp; Hỗ Trợ</div>
+
+            <a href="{{ route('admin.reviews.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.reviews.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-lg">rate_review</span>
+                <span>Đánh Giá &amp; CSKH</span>
+            </a>
+
+            <div class="pt-5 px-3 pb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Khác</div>
 
             <a href="{{ route('home') }}" target="_blank" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition">
                 <span class="material-symbols-outlined text-lg text-emerald-400">open_in_new</span>
