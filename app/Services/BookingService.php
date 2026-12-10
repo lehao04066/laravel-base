@@ -327,6 +327,46 @@ class BookingService
         });
     }
 
+    public function cancellationPolicy(Booking $booking): array
+    {
+        $items = $booking->relationLoaded('items') ? $booking->items : $booking->items()->get();
+        $startsAt = $items
+            ->map(fn ($item) => Carbon::parse($booking->booking_date->toDateString().' '.$item->start_time))
+            ->sort()
+            ->first();
+
+        $cutoffHours = max(0, (int) config('booking.cancellation.cutoff_hours', 24));
+        $refundPercentage = min(100, max(0, (float) config('booking.cancellation.refund_percentage', 100)));
+
+        if (!$startsAt) {
+            return [
+                'can_cancel' => false,
+                'refund_eligible' => false,
+                'refund_percentage' => 0,
+                'cutoff_hours' => $cutoffHours,
+                'starts_at' => null,
+                'message' => 'Không thể xác định khung giờ để kiểm tra điều kiện hủy.',
+            ];
+        }
+
+        $now = now();
+        $canCancel = $startsAt->gt($now);
+        $refundEligible = $canCancel && $startsAt->gte($now->copy()->addHours($cutoffHours));
+
+        return [
+            'can_cancel' => $canCancel,
+            'refund_eligible' => $refundEligible,
+            'refund_percentage' => $refundEligible ? $refundPercentage : 0,
+            'cutoff_hours' => $cutoffHours,
+            'starts_at' => $startsAt,
+            'message' => !$canCancel
+                ? 'Không thể hủy sau khi khung giờ đã bắt đầu.'
+                : ($refundEligible
+                    ? "Nếu hủy ngay, khoản đã thanh toán sẽ được hoàn {$refundPercentage}%.":
+                    "Có thể hủy, nhưng do hủy trong vòng {$cutoffHours} giờ trước giờ bắt đầu nên không được hoàn tiền."),
+        ];
+    }
+
     /**
      * Cancel booking, release time slot, and record status history.
      */
@@ -346,11 +386,9 @@ class BookingService
                 return ['success' => false, 'message' => 'Không tìm thấy khung giờ của đơn để xác thực việc hủy.'];
             }
 
-            foreach ($items as $item) {
-                $slotStartsAt = Carbon::parse($booking->booking_date->toDateString().' '.$item->start_time);
-                if ($slotStartsAt->lte(now())) {
-                    return ['success' => false, 'message' => 'Không thể hủy đơn sau khi khung giờ đã bắt đầu.'];
-                }
+            $policy = $this->cancellationPolicy($booking);
+            if (!$policy['can_cancel']) {
+                return ['success' => false, 'message' => $policy['message']];
             }
 
             $oldStatus = $booking->status;
@@ -358,6 +396,7 @@ class BookingService
             $payments = PaymentTransaction::where('booking_id', $booking->id)
                 ->orderBy('id')->lockForUpdate()->get();
 
+            $refundTotal = 0.00;
             foreach ($payments as $payment) {
                 if (in_array($payment->status, ['pending', 'processing'], true)) {
                     $payment->update(['status' => 'cancelled']);
@@ -368,10 +407,20 @@ class BookingService
                     continue;
                 }
 
+                if (!$policy['refund_eligible']) {
+                    continue;
+                }
+
+                $refundAmount = round((float) $payment->amount * $policy['refund_percentage'] / 100, 2);
+                if ($refundAmount <= 0) {
+                    continue;
+                }
+
+                $refundTotal += $refundAmount;
                 $refundId = DB::table('refunds')->insertGetId([
                     'booking_id' => $booking->id,
                     'payment_transaction_id' => $payment->id,
-                    'amount' => $payment->amount,
+                    'amount' => $refundAmount,
                     'reason' => $reason,
                     'status' => 'pending',
                     'created_at' => now(),
@@ -384,7 +433,7 @@ class BookingService
                     'payload' => json_encode([
                         'refund_id' => $refundId,
                         'booking_code' => $booking->booking_code,
-                        'amount' => (float) $payment->amount,
+                        'amount' => $refundAmount,
                         'reason' => $reason,
                     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                     'created_at' => now(),
@@ -394,16 +443,29 @@ class BookingService
 
             $booking->update(['status' => 'cancelled']);
 
+            $historyReason = $reason.($refundTotal > 0
+                ? ' | Đủ điều kiện hoàn '.number_format($refundTotal, 2, '.', '').' theo chính sách.'
+                : ' | Không hoàn tiền theo chính sách.');
             $booking->statusHistories()->create([
                 'old_status' => $oldStatus,
                 'new_status' => 'cancelled',
                 'changed_by_user_id' => $user->id,
-                'reason' => $reason,
+                'reason' => $historyReason,
             ]);
+
+            $message = 'Đã hủy đơn đặt sân. Khung giờ đã được giải phóng.';
+            if ($refundTotal > 0) {
+                $message .= ' Yêu cầu hoàn '.number_format($refundTotal, 0, ',', '.').' đ đã được tạo và đang chờ admin xử lý.';
+            } elseif (!$policy['refund_eligible']) {
+                $message .= ' Theo chính sách, đơn hủy trong vòng '.$policy['cutoff_hours'].' giờ trước giờ bắt đầu không được hoàn tiền.';
+            } else {
+                $message .= ' Đơn chưa phát sinh khoản thanh toán thành công nên không có khoản hoàn tiền.';
+            }
 
             return [
                 'success' => true,
-                'message' => 'Đã hủy đơn đặt sân. Khung giờ đã được giải phóng; yêu cầu hoàn tiền (nếu có) đã được tạo để xử lý.',
+                'message' => $message,
+                'refund_amount' => $refundTotal,
                 'booking' => $booking,
             ];
         });
