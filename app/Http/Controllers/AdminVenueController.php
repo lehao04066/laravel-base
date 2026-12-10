@@ -8,6 +8,7 @@ use App\Models\OperatingHour;
 use App\Models\Venue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
 
 class AdminVenueController extends Controller
 {
@@ -51,7 +52,7 @@ class AdminVenueController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'phone' => ['required', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:100'],
-            'featured_image' => ['nullable', 'url', 'max:500'],
+            'featured_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'description' => ['nullable', 'string'],
             'opening_time' => ['required', 'date_format:H:i'],
             'closing_time' => ['required', 'date_format:H:i', 'after:opening_time'],
@@ -65,6 +66,10 @@ class AdminVenueController extends Controller
             'closing_time.required' => 'Vui lòng nhập giờ đóng cửa.',
             'closing_time.after' => 'Giờ đóng cửa phải sau giờ mở cửa.',
         ]);
+
+        $featuredImage = $request->hasFile('featured_image')
+            ? Storage::disk('public')->url($request->file('featured_image')->store('venues', 'public'))
+            : null;
 
         $slug = Str::slug($validated['name']);
         $originalSlug = $slug;
@@ -82,7 +87,7 @@ class AdminVenueController extends Controller
             'city' => $validated['city'] ?? 'Hà Nội',
             'phone' => $validated['phone'],
             'email' => $validated['email'] ?? null,
-            'featured_image' => $validated['featured_image'] ?? 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80',
+            'featured_image' => $featuredImage,
             'description' => $validated['description'] ?? null,
             'opening_time' => $validated['opening_time'] . ':00',
             'closing_time' => $validated['closing_time'] . ':00',
@@ -145,11 +150,16 @@ class AdminVenueController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'phone' => ['required', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:100'],
-            'featured_image' => ['nullable', 'url', 'max:500'],
+            'featured_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'description' => ['nullable', 'string'],
             'opening_time' => ['required'],
             'closing_time' => ['required'],
         ]);
+
+        $featuredImage = $venue->featured_image;
+        if ($request->hasFile('featured_image')) {
+            $featuredImage = Storage::disk('public')->url($request->file('featured_image')->store('venues', 'public'));
+        }
 
         $venue->update([
             'name' => $validated['name'],
@@ -158,7 +168,7 @@ class AdminVenueController extends Controller
             'city' => $validated['city'] ?? $venue->city,
             'phone' => $validated['phone'],
             'email' => $validated['email'] ?? $venue->email,
-            'featured_image' => $validated['featured_image'] ?? $venue->featured_image,
+            'featured_image' => $featuredImage,
             'description' => $validated['description'] ?? $venue->description,
             'opening_time' => strlen($validated['opening_time']) === 5 ? $validated['opening_time'] . ':00' : $validated['opening_time'],
             'closing_time' => strlen($validated['closing_time']) === 5 ? $validated['closing_time'] . ':00' : $validated['closing_time'],
