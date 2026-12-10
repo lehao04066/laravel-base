@@ -14,7 +14,7 @@ class AdminVenueController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Venue::withCount(['courts', 'bookings'])->latest();
+        $query = Venue::accessibleTo($request->user())->withCount(['courts', 'bookings'])->latest();
 
         if ($request->filled('q')) {
             $q = $request->q;
@@ -40,11 +40,15 @@ class AdminVenueController extends Controller
 
     public function create()
     {
+        $this->authorizeSuperAdmin();
+
         return view('admin.venues.create');
     }
 
     public function store(Request $request)
     {
+        $this->authorizeSuperAdmin();
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'address' => ['required', 'string', 'max:255'],
@@ -137,7 +141,9 @@ class AdminVenueController extends Controller
 
     public function edit(int $id)
     {
-        $venue = Venue::with(['courts.courtType', 'operatingHours', 'pricingRules'])->findOrFail($id);
+        $venue = Venue::accessibleTo(request()->user())
+            ->with(['courts.courtType', 'operatingHours', 'pricingRules'])
+            ->findOrFail($id);
         $courtTypes = CourtType::all();
 
         return view('admin.venues.edit', compact('venue', 'courtTypes'));
@@ -145,7 +151,7 @@ class AdminVenueController extends Controller
 
     public function update(Request $request, int $id)
     {
-        $venue = Venue::findOrFail($id);
+        $venue = Venue::accessibleTo($request->user())->findOrFail($id);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -188,7 +194,7 @@ class AdminVenueController extends Controller
 
     public function toggleActive(int $id)
     {
-        $venue = Venue::findOrFail($id);
+        $venue = Venue::accessibleTo(request()->user())->findOrFail($id);
         $venue->is_active = !$venue->is_active;
         $venue->save();
 
