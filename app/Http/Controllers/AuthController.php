@@ -39,6 +39,8 @@ class AuthController extends Controller
 
         $field = filter_var($request->email, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
         $existingUser = User::where($field, $request->email)->first();
+        $existingUser?->refreshLockIfExpired();
+
         if ($existingUser && !$existingUser->is_active) {
             return back()->withErrors([
                 'email' => 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
