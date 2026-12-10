@@ -26,6 +26,7 @@ class AdminAccountController extends Controller
         $status = (string) $request->query('status', 'all');
 
         $users = User::query()
+            ->with('wallet')
             ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search) {
                 $query->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
