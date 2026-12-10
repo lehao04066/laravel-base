@@ -121,6 +121,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/bookings/{id}', [AdminBookingController::class, 'show'])->name('bookings.show');
     Route::post('/bookings/{id}/cancel', [AdminBookingController::class, 'cancel'])->name('bookings.cancel');
     Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->name('bookings.confirm-payment');
+    Route::post('/refunds/{refund}/approve', [AdminBookingController::class, 'approveRefund'])->name('refunds.approve');
+    Route::post('/refunds/{refund}/reject', [AdminBookingController::class, 'rejectRefund'])->name('refunds.reject');
+    Route::post('/refunds/{refund}/process', [AdminBookingController::class, 'processRefund'])->name('refunds.process');
 
     Route::get('/crm', [AdminCrmController::class, 'index'])->name('crm.index');
     Route::post('/crm/membership', [AdminCrmController::class, 'assignMembership'])->name('crm.membership');
