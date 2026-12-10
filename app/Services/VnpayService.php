@@ -17,7 +17,7 @@ class VnpayService
     {
         return DB::transaction(function () use ($booking, $ipAddress, $callbackUrl) {
             $lockedBooking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
-            if (! $this->availabilityService->lockBookingCourtsAndCheckAvailability($lockedBooking)) {
+            if (! $this->availabilityService->lockBookingCourtsAndCheckConflicts($lockedBooking)) {
                 throw new RuntimeException('Khung giờ của đơn không còn khả dụng. Vui lòng liên hệ GoSport trước khi thanh toán.');
             }
 
@@ -176,7 +176,7 @@ class VnpayService
                 $alreadyFullyPaid = $booking->payment_status === 'paid';
                 $slotsAvailable = true;
                 if (! $bookingCancelled && ! $alreadyFullyPaid && ! $overpayment) {
-                    $slotsAvailable = $this->availabilityService->lockBookingCourtsAndCheckAvailability($booking);
+                    $slotsAvailable = $this->availabilityService->lockBookingCourtsAndCheckConflicts($booking);
                 }
 
                 if ($bookingCancelled || $alreadyFullyPaid || $overpayment || ! $slotsAvailable) {
