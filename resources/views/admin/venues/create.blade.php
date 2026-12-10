@@ -13,86 +13,89 @@
     </div>
 
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+        @if ($errors->any())
+            <div role="alert" class="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                <p class="font-bold">Vui lòng kiểm tra lại thông tin:</p>
+                <ul class="mt-2 list-disc space-y-1 pl-5">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
         <div class="mb-6 pb-6 border-b border-slate-100">
             <h2 class="text-xl font-bold text-slate-900 font-headline">Thông Tin Cụm Sân Mới</h2>
             <p class="text-xs text-slate-500 mt-1">Điền đầy đủ thông tin để khởi tạo cụm sân và tự động sinh các sân con ban đầu.</p>
         </div>
 
-        <form method="POST" action="{{ route('admin.venues.store') }}" enctype="multipart/form-data" class="space-y-6" novalidate>
+        <form method="POST" action="{{ route('admin.venues.store') }}" class="space-y-6" novalidate>
             @csrf
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tên cụm sân *</label>
-                    <input type="text" name="name" value="{{ old('name') }}" placeholder="Ví dụ: GoSport Arena Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
-                    @error('name')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <input type="text" name="name" value="{{ old('name') }}" required maxlength="255" aria-invalid="{{ $errors->has('name') ? 'true' : 'false' }}" placeholder="Ví dụ: GoSport Arena Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('name') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('name')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Địa chỉ chi tiết *</label>
-                    <input type="text" name="address" value="{{ old('address') }}" placeholder="Số 18 Định Công, Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
-                    @error('address')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <input type="text" name="address" value="{{ old('address') }}" required maxlength="255" aria-invalid="{{ $errors->has('address') ? 'true' : 'false' }}" placeholder="Số 18 Định Công, Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('address') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('address')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Quận / Huyện *</label>
-                    <input type="text" name="district" value="{{ old('district') }}" placeholder="Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
-                    @error('district')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <input type="text" name="district" value="{{ old('district') }}" required maxlength="100" aria-invalid="{{ $errors->has('district') ? 'true' : 'false' }}" placeholder="Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('district') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('district')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tỉnh / Thành phố</label>
-                    <input type="text" name="city" value="{{ old('city', 'Hà Nội') }}" placeholder="Hà Nội" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
-                    @error('city')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <input type="text" name="city" value="{{ old('city', 'Hà Nội') }}" maxlength="100" aria-invalid="{{ $errors->has('city') ? 'true' : 'false' }}" placeholder="Hà Nội" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('city') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('city')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Số điện thoại *</label>
-                    <input type="text" name="phone" value="{{ old('phone') }}" placeholder="024 3888 9999" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
-                    @error('phone')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <input type="tel" name="phone" value="{{ old('phone') }}" required maxlength="20" pattern="(\+?84|0)[0-9\s().-]{8,12}" title="Nhập số điện thoại Việt Nam, ví dụ 024 3888 9999 hoặc 0912345678" aria-invalid="{{ $errors->has('phone') ? 'true' : 'false' }}" placeholder="024 3888 9999" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('phone') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('phone')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Email liên hệ</label>
-                    <input type="text" name="email" value="{{ old('email') }}" placeholder="arena@gosport.vn" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
-                    @error('email')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <input type="email" name="email" value="{{ old('email') }}" maxlength="100" aria-invalid="{{ $errors->has('email') ? 'true' : 'false' }}" placeholder="arena@gosport.vn" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('email') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('email')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Giờ mở cửa *</label>
-                    <input type="time" name="opening_time" value="{{ old('opening_time', '06:00') }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
-                    @error('opening_time')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <input type="time" name="opening_time" value="{{ old('opening_time', '06:00') }}" required aria-invalid="{{ $errors->has('opening_time') ? 'true' : 'false' }}" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('opening_time') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('opening_time')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Giờ đóng cửa *</label>
-                    <input type="time" name="closing_time" value="{{ old('closing_time', '23:00') }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
-                    @error('closing_time')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <input type="time" name="closing_time" value="{{ old('closing_time', '23:00') }}" required aria-invalid="{{ $errors->has('closing_time') ? 'true' : 'false' }}" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('closing_time') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('closing_time')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Số sân con khởi tạo ban đầu</label>
-                    <input type="number" name="initial_courts_count" value="{{ old('initial_courts_count', 4) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
-                    @error('initial_courts_count')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <input type="number" name="initial_courts_count" value="{{ old('initial_courts_count', 4) }}" min="1" max="30" step="1" aria-invalid="{{ $errors->has('initial_courts_count') ? 'true' : 'false' }}" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('initial_courts_count') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('initial_courts_count')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Ảnh đại diện</label>
-                    <div x-data="{ fileName: '' }" class="flex h-12 items-center overflow-hidden rounded-xl border bg-slate-50 transition focus-within:bg-white {{ $errors->has('featured_image') ? 'border-rose-500 focus-within:border-rose-500' : 'border-slate-200 focus-within:border-blue-600' }}">
-                        <input id="featured_image" type="file" name="featured_image" class="sr-only" @change="fileName = $event.target.files[0]?.name || ''">
-                        <span class="min-w-0 flex-1 truncate px-4 text-sm {{ $errors->has('featured_image') ? 'text-rose-600' : 'text-slate-500' }}" x-text="fileName || 'Chưa chọn ảnh'"></span>
-                        <label for="featured_image" title="Chọn ảnh đại diện" class="inline-flex h-full w-12 shrink-0 cursor-pointer items-center justify-center border-l border-slate-200 text-slate-500 transition hover:bg-blue-50 hover:text-blue-600">
-                            <span class="material-symbols-outlined text-xl">add_photo_alternate</span>
-                        </label>
-                    </div>
-                    <p class="mt-1 text-xs text-slate-500">Định dạng JPG, PNG hoặc WEBP, tối đa 5MB.</p>
-                    @error('featured_image')<p class="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600"><span class="material-symbols-outlined text-sm">error</span>{{ $message }}</p>@enderror
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Link ảnh đại diện (URL)</label>
+                    <input type="text" name="featured_image" value="{{ old('featured_image', 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80') }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    @error('featured_image')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mô tả cụm sân</label>
-                    <textarea name="description" rows="3" placeholder="Giới thiệu về tiện ích, thảm sân và trang thiết bị..." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">{{ old('description') }}</textarea>
-                    @error('description')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <textarea name="description" rows="3" maxlength="2000" aria-invalid="{{ $errors->has('description') ? 'true' : 'false' }}" placeholder="Giới thiệu về tiện ích, thảm sân và trang thiết bị..." class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('description') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">{{ old('description') }}</textarea>
+                    @error('description')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
             </div>
 

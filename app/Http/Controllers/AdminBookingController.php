@@ -8,6 +8,7 @@ use App\Models\PaymentTransaction;
 use App\Models\Refund;
 use App\Models\WalletAccount;
 use App\Services\BookingService;
+use App\Services\CourtAvailabilityService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -16,10 +17,12 @@ use Illuminate\Http\Request;
 class AdminBookingController extends Controller
 {
     protected BookingService $bookingService;
+    protected CourtAvailabilityService $availabilityService;
 
-    public function __construct(BookingService $bookingService)
+    public function __construct(BookingService $bookingService, CourtAvailabilityService $availabilityService)
     {
         $this->bookingService = $bookingService;
+        $this->availabilityService = $availabilityService;
     }
 
     public function index(Request $request)
@@ -201,12 +204,16 @@ class AdminBookingController extends Controller
 
     public function confirmPayment(Request $request, string|int $id)
     {
-        DB::transaction(function () use ($id, $request) {
+        $confirmed = DB::transaction(function () use ($id, $request) {
             $booking = Booking::whereKey($id)->lockForUpdate()->firstOrFail();
             $this->authorizeVenue((int) $booking->venue_id);
-            if ($booking->payment_status === 'paid') return;
+            if ($booking->payment_status === 'paid') return true;
             if ($booking->status === 'cancelled' || ! in_array($booking->payment_method, ['vietqr', 'cash'], true)) {
                 abort(422, 'Đơn không đủ điều kiện xác nhận thanh toán.');
+            }
+
+            if (! $this->availabilityService->lockBookingCourtsAndCheckConflicts($booking)) {
+                return false;
             }
 
             $payment = PaymentTransaction::where('booking_id', $booking->id)
@@ -247,7 +254,13 @@ class AdminBookingController extends Controller
                 'status' => 'paid',
                 'created_at' => now(), 'updated_at' => now(),
             ]);
+
+            return true;
         });
+
+        if (! $confirmed) {
+            return back()->with('error', 'Khung giờ của đơn đang bị trùng với một booking khác. Chưa xác nhận thanh toán; vui lòng kiểm tra đơn và xử lý khoản tiền đã nhận.');
+        }
 
         return back()->with('success', 'Đã xác nhận khoản thanh toán.');
     }

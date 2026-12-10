@@ -7,6 +7,7 @@ use App\Models\CourtType;
 use App\Models\OperatingHour;
 use App\Models\Venue;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
 
@@ -56,28 +57,33 @@ class AdminVenueController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'phone' => ['required', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:100'],
-            'featured_image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'featured_image' => ['nullable', 'url', 'max:500'],
             'description' => ['nullable', 'string'],
             'opening_time' => ['required', 'date_format:H:i'],
             'closing_time' => ['required', 'date_format:H:i', 'after:opening_time'],
-            'initial_courts_count' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'initial_courts_count' => ['nullable', 'integer', 'min:1', 'max:30'],
         ], [
             'name.required' => 'Vui lòng nhập tên cụm sân.',
+            'name.max' => 'Tên cụm sân không được vượt quá 255 ký tự.',
             'address.required' => 'Vui lòng nhập địa chỉ cụm sân.',
+            'address.max' => 'Địa chỉ không được vượt quá 255 ký tự.',
             'district.required' => 'Vui lòng nhập quận / huyện.',
+            'district.max' => 'Quận / huyện không được vượt quá 100 ký tự.',
+            'city.max' => 'Tỉnh / thành phố không được vượt quá 100 ký tự.',
             'phone.required' => 'Vui lòng nhập số điện thoại liên hệ.',
+            'phone.max' => 'Số điện thoại không được vượt quá 20 ký tự.',
+            'phone.regex' => 'Số điện thoại chưa đúng định dạng Việt Nam (ví dụ: 024 3888 9999 hoặc 0912345678).',
+            'email.email' => 'Vui lòng nhập địa chỉ email hợp lệ.',
+            'email.max' => 'Email không được vượt quá 100 ký tự.',
+            'featured_image.url' => 'Link ảnh phải là URL bắt đầu bằng http:// hoặc https://.',
+            'featured_image.max' => 'Link ảnh không được vượt quá 500 ký tự.',
+            'description.max' => 'Mô tả không được vượt quá 2.000 ký tự.',
             'opening_time.required' => 'Vui lòng nhập giờ mở cửa.',
+            'opening_time.date_format' => 'Giờ mở cửa phải đúng định dạng giờ và phút.',
             'closing_time.required' => 'Vui lòng nhập giờ đóng cửa.',
+            'closing_time.date_format' => 'Giờ đóng cửa phải đúng định dạng giờ và phút.',
             'closing_time.after' => 'Giờ đóng cửa phải sau giờ mở cửa.',
-            'featured_image.file' => 'Vui lòng tải lên một tệp ảnh hợp lệ.',
-            'featured_image.image' => 'Tệp tải lên phải là hình ảnh.',
-            'featured_image.mimes' => 'Ảnh chỉ nhận định dạng JPG, JPEG, PNG hoặc WEBP.',
-            'featured_image.max' => 'Ảnh không được vượt quá 5MB.',
         ]);
-
-        $featuredImage = $request->hasFile('featured_image')
-            ? $this->publicStorageUrl($request, $request->file('featured_image')->store('venues', 'public'))
-            : null;
 
         $slug = Str::slug($validated['name']);
         $originalSlug = $slug;
@@ -95,46 +101,45 @@ class AdminVenueController extends Controller
             'city' => $validated['city'] ?? 'Hà Nội',
             'phone' => $validated['phone'],
             'email' => $validated['email'] ?? null,
-            'featured_image' => $featuredImage,
+            'featured_image' => $validated['featured_image'] ?? 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80',
             'description' => $validated['description'] ?? null,
             'opening_time' => $validated['opening_time'] . ':00',
             'closing_time' => $validated['closing_time'] . ':00',
             'is_active' => true,
         ]);
 
-        // Default operating hours (0 to 6)
-        for ($day = 0; $day <= 6; $day++) {
-            OperatingHour::create([
-                'venue_id' => $venue->id,
-                'day_of_week' => $day,
-                'open_time' => $venue->opening_time,
-                'close_time' => $venue->closing_time,
-                'is_closed' => false,
-            ]);
-        }
+            for ($day = 0; $day <= 6; $day++) {
+                OperatingHour::create([
+                    'venue_id' => $venue->id,
+                    'day_of_week' => $day,
+                    'open_time' => $venue->opening_time,
+                    'close_time' => $venue->closing_time,
+                    'is_closed' => false,
+                ]);
+            }
 
-        // Create default court pricing rules
-        $defaultRules = [
-            ['name' => 'Giờ thường ngày trong tuần', 'day_type' => 'weekday', 'start_time' => '06:00:00', 'end_time' => '17:00:00', 'price_per_hour' => 120000, 'is_peak' => false],
-            ['name' => 'Giờ vàng tối trong tuần', 'day_type' => 'weekday', 'start_time' => '17:00:00', 'end_time' => '21:00:00', 'price_per_hour' => 200000, 'is_peak' => true],
-            ['name' => 'Giờ đêm muộn', 'day_type' => 'weekday', 'start_time' => '21:00:00', 'end_time' => '23:00:00', 'price_per_hour' => 150000, 'is_peak' => false],
-            ['name' => 'Khung giờ cuối tuần', 'day_type' => 'weekend', 'start_time' => '06:00:00', 'end_time' => '23:00:00', 'price_per_hour' => 190000, 'is_peak' => true],
-        ];
-        foreach ($defaultRules as $r) {
-            $venue->pricingRules()->create($r);
-        }
+            $defaultRules = [
+                ['name' => 'Giờ thường ngày trong tuần', 'day_type' => 'weekday', 'start_time' => '06:00:00', 'end_time' => '17:00:00', 'price_per_hour' => 120000, 'is_peak' => false],
+                ['name' => 'Giờ vàng tối trong tuần', 'day_type' => 'weekday', 'start_time' => '17:00:00', 'end_time' => '21:00:00', 'price_per_hour' => 200000, 'is_peak' => true],
+                ['name' => 'Giờ đêm muộn', 'day_type' => 'weekday', 'start_time' => '21:00:00', 'end_time' => '23:00:00', 'price_per_hour' => 150000, 'is_peak' => false],
+                ['name' => 'Khung giờ cuối tuần', 'day_type' => 'weekend', 'start_time' => '06:00:00', 'end_time' => '23:00:00', 'price_per_hour' => 190000, 'is_peak' => true],
+            ];
+            foreach ($defaultRules as $rule) {
+                $venue->pricingRules()->create($rule);
+            }
 
-        // Optionally create initial courts
-        $initialCourts = (int)($request->initial_courts_count ?? 4);
-        for ($i = 1; $i <= $initialCourts; $i++) {
-            Court::create([
-                'venue_id' => $venue->id,
-                'court_number' => $i,
-                'name' => "Sân {$i} - Standard Pro",
-                'surface_type' => 'Yonex BWF Standard',
-                'is_active' => true,
-            ]);
-        }
+            for ($i = 1; $i <= $initialCourts; $i++) {
+                Court::create([
+                    'venue_id' => $venue->id,
+                    'court_number' => $i,
+                    'name' => "Sân {$i} - Standard Pro",
+                    'surface_type' => 'Yonex BWF Standard',
+                    'is_active' => true,
+                ]);
+            }
+
+            return $venue;
+        });
 
         return redirect()->route('admin.venues.edit', $venue->id)->with('success', "Đã tạo cụm sân {$venue->name} và {$initialCourts} sân con thành công!");
     }

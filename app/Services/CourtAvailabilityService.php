@@ -102,6 +102,51 @@ class CourtAvailabilityService
     }
 
     /**
+     * Lock every court in a booking and reject it if another active booking
+     * overlaps any of its slots. Unlike the booking-time availability check,
+     * this deliberately does not reject a slot just because it has started;
+     * customers may pay at check-in or during play.
+     * Call from inside a database transaction.
+     */
+    public function lockBookingCourtsAndCheckConflicts(\App\Models\Booking $booking): bool
+    {
+        $items = $booking->items()->orderBy('court_id')->orderBy('start_time')->get();
+        if ($items->isEmpty()) {
+            return false;
+        }
+
+        $courtIds = $items->pluck('court_id')->unique()->sort()->values();
+        foreach ($courtIds as $courtId) {
+            if (! Court::whereKey($courtId)->lockForUpdate()->exists()) {
+                return false;
+            }
+        }
+
+        foreach ($items as $item) {
+            // Use a locking read so the check sees reservations committed while
+            // this transaction was waiting for the court lock.
+            $hasConflict = BookingItem::query()
+                ->where('court_id', $item->court_id)
+                ->whereHas('booking', function ($query) use ($booking): void {
+                    $query->whereKeyNot($booking->id)
+                        ->whereDate('booking_date', $booking->booking_date->toDateString())
+                        ->whereIn('status', ['pending_payment', 'confirmed', 'checked_in']);
+                })
+                ->where('start_time', '<', $item->end_time)
+                ->where('end_time', '>', $item->start_time)
+                ->lockForUpdate()
+                ->get(['id'])
+                ->isNotEmpty();
+
+            if ($hasConflict) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Get 1-hour slots for a court on a date with availability status and pricing.
      */
     public function getCourtSlots(Court $court, string $date, ?PricingService $pricingService = null): Collection
