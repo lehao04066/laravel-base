@@ -4,7 +4,7 @@
 @section('page_title', 'Quản lý tài khoản')
 
 @section('content')
-<div class="space-y-6">
+<div x-data="{ openUser: null, lockUser: null, lockType: 'temporary', lockUntil: @js(now()->addDay()->format('Y-m-d\\TH:i')), lockReason: '' }" @keydown.escape.window="lockUser = null" class="space-y-6">
     <div>
         <p class="text-xs font-bold uppercase tracking-wider text-blue-600">Superadmin</p>
         <h1 class="mt-1 text-2xl font-black text-slate-900">Quản lý tài khoản</h1>
@@ -47,7 +47,7 @@
                         <th class="px-6 py-4 text-right">Thao tác</th>
                     </tr>
                 </thead>
-                <tbody x-data="{ openUser: null }" class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-slate-100">
                     @forelse($users as $user)
                         @php
                             $roleLabels = [
@@ -70,10 +70,20 @@
                                 <span class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">{{ $roleLabels[$user->role] ?? $user->role }}</span>
                             </td>
                             <td class="px-6 py-4">
-                                <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold {{ $user->is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700' }}">
-                                    <span class="h-1.5 w-1.5 rounded-full {{ $user->is_active ? 'bg-emerald-500' : 'bg-rose-500' }}"></span>
-                                    {{ $user->is_active ? 'Đang hoạt động' : 'Đã khóa' }}
-                                </span>
+                                @if($user->is_active)
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                        Đang hoạt động
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span>
+                                        Đã khóa
+                                    </span>
+                                    <span class="mt-1 block text-[11px] text-slate-500">
+                                        {{ $user->locked_until ? 'Đến ' . $user->locked_until->format('d/m/Y H:i') : 'Vĩnh viễn' }}
+                                    </span>
+                                @endif
                             </td>
                             <td class="px-6 py-4 text-right">
                                 <div class="flex items-center justify-end gap-2">
@@ -84,6 +94,10 @@
                                     <span title="Tài khoản superadmin được bảo vệ" aria-label="Tài khoản superadmin được bảo vệ" class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
                                         <span class="material-symbols-outlined text-lg">lock</span>
                                     </span>
+                                @elseif($user->is_active)
+                                    <button type="button" @click="lockUser = { id: {{ $user->id }}, name: @js($user->name), action: @js(route('admin.accounts.toggle', $user)) }; lockType = 'temporary'; lockUntil = @js(now()->addDay()->format('Y-m-d\\TH:i')); lockReason = ''" title="Khóa tài khoản" aria-label="Khóa tài khoản" class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-700 transition hover:bg-rose-100">
+                                        <span class="material-symbols-outlined text-lg">lock</span>
+                                    </button>
                                 @else
                                     <form method="POST" action="{{ route('admin.accounts.toggle', $user) }}" class="inline" onsubmit="return confirm('{{ $user->is_active ? 'Khóa' : 'Mở khóa' }} tài khoản này?')">
                                         @csrf
@@ -112,6 +126,46 @@
             </table>
         </div>
         <div class="border-t border-slate-100 p-4">{{ $users->links() }}</div>
+    </div>
+    <div x-cloak x-show="lockUser !== null" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" @click.self="lockUser = null">
+        <div x-show="lockUser !== null" x-transition class="w-full max-w-xl rounded-xl border border-slate-700 bg-[#17171b] p-4 text-white shadow-2xl" @click.stop>
+            <form method="POST" x-bind:action="lockUser ? lockUser.action : ''" class="space-y-4">
+                @csrf
+                <div>
+                    <h2 class="text-sm font-bold">Khóa tài khoản</h2>
+                    <p class="mt-3 text-xs font-semibold text-slate-200">Go Sport - <span x-text="lockUser?.name"></span></p>
+                </div>
+
+                <div>
+                    <p class="mb-2 text-xs font-semibold text-slate-300">Thời gian khóa</p>
+                    <div class="flex gap-2">
+                        <label class="cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold transition" :class="lockType === 'temporary' ? 'border-emerald-400 bg-emerald-400/20 text-emerald-200' : 'border-slate-700 text-slate-300 hover:border-slate-500'">
+                            <input type="radio" name="lock_type" value="temporary" x-model="lockType" class="sr-only">
+                            Tạm thời
+                        </label>
+                        <label class="cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold transition" :class="lockType === 'permanent' ? 'border-rose-400 bg-rose-500/20 text-rose-200' : 'border-slate-700 text-slate-300 hover:border-slate-500'">
+                            <input type="radio" name="lock_type" value="permanent" x-model="lockType" class="sr-only">
+                            Vĩnh viễn
+                        </label>
+                    </div>
+                </div>
+
+                <div x-show="lockType === 'temporary'" x-transition>
+                    <label for="locked_until" class="mb-1.5 block text-xs font-semibold text-slate-300">Khóa đến</label>
+                    <input id="locked_until" type="datetime-local" name="locked_until" x-model="lockUntil" :required="lockType === 'temporary'" min="{{ now()->format('Y-m-d\\TH:i') }}" class="w-full rounded-lg border border-slate-700 bg-[#17171b] px-3 py-2.5 text-xs text-white focus:border-emerald-400 focus:outline-none">
+                </div>
+
+                <div>
+                    <label for="lock_reason" class="mb-1.5 block text-xs font-semibold text-slate-300">Lý do khóa</label>
+                    <textarea id="lock_reason" name="lock_reason" x-model="lockReason" required rows="4" placeholder="Nhập lý do để lưu audit log" class="w-full resize-y rounded-lg border border-slate-700 bg-[#17171b] px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"></textarea>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" @click="lockUser = null" class="rounded-lg border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800">Hủy</button>
+                    <button type="submit" class="rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white transition hover:bg-rose-600">Xác nhận khóa</button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 @endsection
