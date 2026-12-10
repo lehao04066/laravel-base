@@ -98,6 +98,12 @@
                 <span class="material-symbols-outlined text-lg">rate_review</span>
                 <span>Đánh Giá &amp; CSKH</span>
             </a>
+            @if(Auth::user()?->isSuperAdmin())
+                <a href="{{ route('admin.managers.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.managers.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                    <span class="material-symbols-outlined text-lg">manage_accounts</span>
+                    <span>Admin &amp; Khu Vực</span>
+                </a>
+            @endif
 
             <div class="pt-6 px-3 pb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Khác</div>
 
@@ -172,7 +178,7 @@
                 </div>
             @endif
 
-            @if($errors->any())
+            @if($errors->any() && !request()->routeIs('admin.venues.*'))
                 <div class="p-4 mb-6 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm shadow-sm space-y-1">
                     <div class="font-bold flex items-center gap-1">
                         <span class="material-symbols-outlined text-base">warning</span> Có lỗi xảy ra:

@@ -10,7 +10,7 @@ class AdminCourtController extends Controller
 {
     public function store(Request $request, int $venueId)
     {
-        $venue = Venue::findOrFail($venueId);
+        $venue = Venue::accessibleTo($request->user())->findOrFail($venueId);
 
         $validated = $request->validate([
             'court_number' => ['required', 'integer', 'min:1'],
@@ -42,6 +42,7 @@ class AdminCourtController extends Controller
     public function update(Request $request, int $id)
     {
         $court = Court::findOrFail($id);
+        $this->authorizeVenue((int) $court->venue_id);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -67,6 +68,7 @@ class AdminCourtController extends Controller
     public function toggleActive(int $id)
     {
         $court = Court::findOrFail($id);
+        $this->authorizeVenue((int) $court->venue_id);
         $court->is_active = !$court->is_active;
         $court->save();
 
@@ -77,6 +79,7 @@ class AdminCourtController extends Controller
     public function destroy(int $id)
     {
         $court = Court::findOrFail($id);
+        $this->authorizeVenue((int) $court->venue_id);
         $name = $court->name;
         $court->delete();
 

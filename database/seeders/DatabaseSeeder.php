@@ -8,10 +8,12 @@ use App\Models\Court;
 use App\Models\CourtPricingRule;
 use App\Models\CourtType;
 use App\Models\OperatingHour;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\Venue;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -28,9 +30,17 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Quản Trị Viên GoSport',
                 'phone' => '0901000001',
                 'password' => $password,
-                'role' => 'admin',
+                'role' => 'super_admin',
             ]
         );
+        $admin->update(['role' => 'super_admin']);
+
+        foreach ([
+            ['name' => 'super_admin', 'display_name' => 'Quản trị viên tối cao', 'description' => 'Toàn quyền hệ thống'],
+            ['name' => 'admin', 'display_name' => 'Quản lý cơ sở', 'description' => 'Quản trị cụm sân và vận hành'],
+        ] as $roleData) {
+            Role::firstOrCreate(['name' => $roleData['name']], $roleData);
+        }
 
         // 2. Client User
         $client = User::firstOrCreate(
@@ -126,6 +136,23 @@ class DatabaseSeeder extends Seeder
                 'reviews_count' => 74,
             ]
         );
+
+        $areaAdmin = User::firstOrCreate(
+            ['email' => 'manager@gosport.vn'],
+            [
+                'name' => 'Lê Hoàng Nam (Quản lý Cầu Giấy)',
+                'phone' => '0903000003',
+                'password' => $password,
+                'role' => 'admin',
+            ]
+        );
+        $adminRole = Role::where('name', 'admin')->first();
+        if ($adminRole) {
+            DB::table('role_user')->updateOrInsert(
+                ['user_id' => $areaAdmin->id, 'role_id' => $adminRole->id, 'venue_id' => $venue1->id],
+                ['created_at' => now(), 'updated_at' => now()]
+            );
+        }
 
         // 5. Operating Hours
         $venues = [$venue1, $venue2, $venue3];

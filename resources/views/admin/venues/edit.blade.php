@@ -48,7 +48,7 @@
             </div>
         </div>
 
-        <form method="POST" action="{{ route('admin.venues.update', $venue->id) }}" class="space-y-6" novalidate>
+        <form method="POST" action="{{ route('admin.venues.update', $venue->id) }}" enctype="multipart/form-data" class="space-y-6" novalidate>
             @csrf
             @method('PUT')
 
@@ -102,9 +102,19 @@
                 </div>
 
                 <div class="sm:col-span-2">
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Link ảnh đại diện (URL)</label>
-                    <input type="text" name="featured_image" value="{{ old('featured_image', $venue->featured_image) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
-                    @error('featured_image')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Ảnh đại diện</label>
+                    <div x-data="{ fileName: '' }" class="flex h-12 items-center overflow-hidden rounded-xl border bg-slate-50 transition focus-within:bg-white {{ $errors->has('featured_image') ? 'border-rose-500 focus-within:border-rose-500' : 'border-slate-200 focus-within:border-blue-600' }}">
+                        <input id="featured_image" type="file" name="featured_image" class="sr-only" @change="fileName = $event.target.files[0]?.name || ''">
+                        <span class="min-w-0 flex-1 truncate px-4 text-sm {{ $errors->has('featured_image') ? 'text-rose-600' : 'text-slate-500' }}" x-text="fileName || 'Chưa chọn ảnh mới'"></span>
+                        <label for="featured_image" title="Chọn ảnh đại diện mới" class="inline-flex h-full w-12 shrink-0 cursor-pointer items-center justify-center border-l border-slate-200 text-slate-500 transition hover:bg-blue-50 hover:text-blue-600">
+                            <span class="material-symbols-outlined text-xl">add_photo_alternate</span>
+                        </label>
+                    </div>
+                    <p class="mt-1 text-xs text-slate-500">Định dạng JPG, PNG hoặc WEBP, tối đa 5MB. Để trống nếu muốn giữ ảnh hiện tại.</p>
+                    @if($venue->featured_image)
+                        <img src="{{ $venue->featured_image }}" alt="{{ $venue->name }}" class="mt-3 h-28 w-48 rounded-xl object-cover border border-slate-200">
+                    @endif
+                    @error('featured_image')<p class="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600"><span class="material-symbols-outlined text-sm">error</span>{{ $message }}</p>@enderror
                 </div>
 
                 <div class="sm:col-span-2">
