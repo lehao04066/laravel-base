@@ -22,7 +22,8 @@ class AdminBookingController extends Controller
 
     public function index(Request $request)
     {
-        $query = Booking::with(['user', 'venue', 'items.court'])->latest();
+        $venueIds = $this->accessibleVenueIds();
+        $query = Booking::whereIn('venue_id', $venueIds)->with(['user', 'venue', 'items.court'])->latest();
 
         // Filter by date
         if ($request->filled('date')) {
@@ -53,13 +54,13 @@ class AdminBookingController extends Controller
         }
 
         $bookings = $query->paginate(15)->withQueryString();
-        $venues = Venue::all();
+        $venues = Venue::whereIn('id', $venueIds)->get();
 
         // Summary counts
-        $totalCount = Booking::count();
-        $confirmedCount = Booking::where('status', 'confirmed')->count();
-        $cancelledCount = Booking::where('status', 'cancelled')->count();
-        $todayBookingsCount = Booking::whereDate('booking_date', Carbon::today())->count();
+        $totalCount = Booking::whereIn('venue_id', $venueIds)->count();
+        $confirmedCount = Booking::whereIn('venue_id', $venueIds)->where('status', 'confirmed')->count();
+        $cancelledCount = Booking::whereIn('venue_id', $venueIds)->where('status', 'cancelled')->count();
+        $todayBookingsCount = Booking::whereIn('venue_id', $venueIds)->whereDate('booking_date', Carbon::today())->count();
 
         return view('admin.bookings.index', compact(
             'bookings',
@@ -76,6 +77,7 @@ class AdminBookingController extends Controller
         $booking = is_numeric($id)
             ? Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds'])->findOrFail((int) $id)
             : Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds'])->where('booking_code', $id)->firstOrFail();
+        $this->authorizeVenue((int) $booking->venue_id);
 
         return view('admin.bookings.show', compact('booking'));
     }
@@ -85,6 +87,7 @@ class AdminBookingController extends Controller
         $booking = is_numeric($id) 
             ? Booking::findOrFail((int) $id) 
             : Booking::where('booking_code', $id)->firstOrFail();
+        $this->authorizeVenue((int) $booking->venue_id);
 
         $request->validate([
             'reason' => ['nullable', 'string', 'max:255'],
@@ -109,6 +112,7 @@ class AdminBookingController extends Controller
     {
         DB::transaction(function () use ($id, $request) {
             $booking = Booking::whereKey($id)->lockForUpdate()->firstOrFail();
+            $this->authorizeVenue((int) $booking->venue_id);
             if ($booking->payment_status === 'paid') return;
             if ($booking->status === 'cancelled' || ! in_array($booking->payment_method, ['vietqr', 'cash'], true)) {
                 abort(422, 'Đơn không đủ điều kiện xác nhận thanh toán.');
