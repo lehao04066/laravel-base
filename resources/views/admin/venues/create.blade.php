@@ -78,15 +78,15 @@
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Ảnh đại diện</label>
-                    <div x-data="{ fileName: '' }" class="flex h-12 items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 transition focus-within:border-blue-600 focus-within:bg-white">
-                        <input id="featured_image" type="file" name="featured_image" accept="image/jpeg,image/png,image/webp" class="sr-only" @change="fileName = $event.target.files[0]?.name || ''">
-                        <span class="min-w-0 flex-1 truncate px-4 text-sm text-slate-500" x-text="fileName || 'Chưa chọn ảnh'"></span>
+                    <div x-data="{ fileName: '' }" class="flex h-12 items-center overflow-hidden rounded-xl border bg-slate-50 transition focus-within:bg-white {{ $errors->has('featured_image') ? 'border-rose-500 focus-within:border-rose-500' : 'border-slate-200 focus-within:border-blue-600' }}">
+                        <input id="featured_image" type="file" name="featured_image" class="sr-only" @change="fileName = $event.target.files[0]?.name || ''">
+                        <span class="min-w-0 flex-1 truncate px-4 text-sm {{ $errors->has('featured_image') ? 'text-rose-600' : 'text-slate-500' }}" x-text="fileName || 'Chưa chọn ảnh'"></span>
                         <label for="featured_image" title="Chọn ảnh đại diện" class="inline-flex h-full w-12 shrink-0 cursor-pointer items-center justify-center border-l border-slate-200 text-slate-500 transition hover:bg-blue-50 hover:text-blue-600">
                             <span class="material-symbols-outlined text-xl">add_photo_alternate</span>
                         </label>
                     </div>
                     <p class="mt-1 text-xs text-slate-500">Định dạng JPG, PNG hoặc WEBP, tối đa 5MB.</p>
-                    @error('featured_image')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    @error('featured_image')<p class="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600"><span class="material-symbols-outlined text-sm">error</span>{{ $message }}</p>@enderror
                 </div>
 
                 <div class="sm:col-span-2">
