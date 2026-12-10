@@ -48,7 +48,7 @@
             </div>
         </div>
 
-        <form method="POST" action="{{ route('admin.venues.update', $venue->id) }}" class="space-y-6" novalidate>
+        <form method="POST" action="{{ route('admin.venues.update', $venue->id) }}" enctype="multipart/form-data" class="space-y-6" novalidate>
             @csrf
             @method('PUT')
 
@@ -102,8 +102,12 @@
                 </div>
 
                 <div class="sm:col-span-2">
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Link ảnh đại diện (URL)</label>
-                    <input type="text" name="featured_image" value="{{ old('featured_image', $venue->featured_image) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Ảnh đại diện</label>
+                    <input type="file" name="featured_image" accept="image/jpeg,image/png,image/webp" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <p class="mt-1 text-xs text-slate-500">Định dạng JPG, PNG hoặc WEBP, tối đa 5MB. Để trống nếu muốn giữ ảnh hiện tại.</p>
+                    @if($venue->featured_image)
+                        <img src="{{ $venue->featured_image }}" alt="{{ $venue->name }}" class="mt-3 h-28 w-48 rounded-xl object-cover border border-slate-200">
+                    @endif
                     @error('featured_image')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
