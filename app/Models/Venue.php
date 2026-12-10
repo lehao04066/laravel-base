@@ -38,6 +38,24 @@ class Venue extends Model
         'rating_avg' => 'decimal:2',
     ];
 
+    public function getFeaturedImageAttribute($value): ?string
+    {
+        if (!$value) {
+            return null;
+        }
+
+        $path = parse_url($value, PHP_URL_PATH);
+        $host = parse_url($value, PHP_URL_HOST);
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+        $isLocalStorageUrl = is_string($path)
+            && str_starts_with($path, '/storage/')
+            && ($host === null || $host === $appHost || in_array($host, ['localhost', '127.0.0.1'], true));
+
+        return $isLocalStorageUrl
+            ? rtrim(request()->getBaseUrl(), '/') . $path
+            : $value;
+    }
+
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
