@@ -38,9 +38,9 @@ class AdminRefundController extends Controller
             ->when($date === 'today', fn ($query) => $query->whereDate('created_at', today()))
             ->when($date === '7d', fn ($query) => $query->where('created_at', '>=', now()->subDays(7)))
             ->when($date === '30d', fn ($query) => $query->where('created_at', '>=', now()->subDays(30)))
-            ->latest()
-            ->paginate(15)
-            ->withQueryString();
+            ->latest();
+
+        $refunds = $query->paginate(15)->withQueryString();
 
         return view('admin.refunds.index', compact('refunds', 'search', 'status', 'approval', 'date'));
     }
