@@ -90,6 +90,11 @@
                 <span>Quản Lý Đơn Đặt Sân</span>
             </a>
 
+            <a href="{{ route('admin.refunds.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.refunds.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-lg">currency_exchange</span>
+                <span>Quản Lý Hoàn Tiền</span>
+            </a>
+
             <a href="{{ route('admin.crm.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('admin.crm.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                 <span class="material-symbols-outlined text-lg">loyalty</span>
                 <span>CRM &amp; Hội Viên</span>
