@@ -113,6 +113,11 @@
                 <span>Quản Lý Hoàn Tiền</span>
             </a>
 
+            <a href="{{ route('admin.vouchers.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.vouchers.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-base">confirmation_number</span>
+                <span>Kho Voucher</span>
+            </a>
+
             <div class="pt-4 px-3 pb-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Kiểm Duyệt &amp; Hỗ Trợ</div>
 
             <a href="{{ route('admin.reviews.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.reviews.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
