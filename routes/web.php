@@ -5,6 +5,7 @@ use App\Http\Controllers\AdminCourtController;
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminCrmController;
 use App\Http\Controllers\AdminReviewController;
+use App\Http\Controllers\AdminManagerController;
 use App\Http\Controllers\AdminPricingController;
 use App\Http\Controllers\AdminVenueController;
 use App\Http\Controllers\AuthController;
@@ -128,4 +129,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/reviews', [AdminReviewController::class, 'index'])->name('reviews.index');
     Route::post('/reviews/{review}/approve', [AdminReviewController::class, 'approve'])->name('reviews.approve');
     Route::post('/reviews/{review}/reply', [AdminReviewController::class, 'reply'])->name('reviews.reply');
+
+    Route::get('/managers', [AdminManagerController::class, 'index'])->name('managers.index');
+    Route::post('/managers', [AdminManagerController::class, 'store'])->name('managers.store');
+    Route::put('/managers/{admin}', [AdminManagerController::class, 'update'])->name('managers.update');
 });
