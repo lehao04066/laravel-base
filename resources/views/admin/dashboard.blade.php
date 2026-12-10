@@ -114,10 +114,12 @@
                 <h2 class="font-headline font-bold text-lg text-slate-900">Tình Trạng Vận Hành Các Cụm Sân</h2>
                 <p class="text-xs text-slate-500">Giám sát tổng số sân con, giờ mở cửa và trạng thái sẵn sàng đón khách.</p>
             </div>
-            <a href="{{ route('admin.venues.create') }}" class="px-3.5 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-xs rounded-xl transition inline-flex items-center gap-1.5 self-start sm:self-auto">
-                <span class="material-symbols-outlined text-sm">add</span>
-                <span>Thêm Cụm Sân Mới</span>
-            </a>
+            @if(Auth::user()?->isSuperAdmin())
+                <a href="{{ route('admin.venues.create') }}" class="px-3.5 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-xs rounded-xl transition inline-flex items-center gap-1.5 self-start sm:self-auto">
+                    <span class="material-symbols-outlined text-sm">add</span>
+                    <span>Thêm Cụm Sân Mới</span>
+                </a>
+            @endif
         </div>
 
         <div class="overflow-x-auto">
