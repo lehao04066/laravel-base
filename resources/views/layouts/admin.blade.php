@@ -172,7 +172,7 @@
                 </div>
             @endif
 
-            @if($errors->any())
+            @if($errors->any() && !request()->routeIs('admin.venues.*'))
                 <div class="p-4 mb-6 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm shadow-sm space-y-1">
                     <div class="font-bold flex items-center gap-1">
                         <span class="material-symbols-outlined text-base">warning</span> Có lỗi xảy ra:
