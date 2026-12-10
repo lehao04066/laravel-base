@@ -11,18 +11,20 @@ class AdminDashboardController extends Controller
 {
     public function index()
     {
-        $totalBookingsCount = Booking::count();
-        $confirmedBookingsCount = Booking::where('status', 'confirmed')->count();
-        $totalRevenue = Booking::where('status', 'confirmed')->sum('final_amount');
-        $venuesCount = Venue::count();
-        $activeCourtsCount = Court::where('is_active', true)->count();
+        $venueIds = $this->accessibleVenueIds();
+        $totalBookingsCount = Booking::whereIn('venue_id', $venueIds)->count();
+        $confirmedBookingsCount = Booking::whereIn('venue_id', $venueIds)->where('status', 'confirmed')->count();
+        $totalRevenue = Booking::whereIn('venue_id', $venueIds)->where('status', 'confirmed')->sum('final_amount');
+        $venuesCount = Venue::whereIn('id', $venueIds)->count();
+        $activeCourtsCount = Court::whereIn('venue_id', $venueIds)->where('is_active', true)->count();
 
-        $recentBookings = Booking::with(['user', 'venue', 'items.court'])
+        $recentBookings = Booking::whereIn('venue_id', $venueIds)
+            ->with(['user', 'venue', 'items.court'])
             ->latest()
             ->take(8)
             ->get();
 
-        $venues = Venue::withCount('courts')->get();
+        $venues = Venue::whereIn('id', $venueIds)->withCount('courts')->get();
 
         return view('admin.dashboard', compact(
             'totalBookingsCount',
