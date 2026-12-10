@@ -7,6 +7,7 @@ use App\Http\Controllers\AdminCrmController;
 use App\Http\Controllers\AdminReviewController;
 use App\Http\Controllers\AdminManagerController;
 use App\Http\Controllers\AdminAccountController;
+use App\Http\Controllers\AdminRefundController;
 use App\Http\Controllers\AdminPricingController;
 use App\Http\Controllers\AdminVenueController;
 use App\Http\Controllers\AuthController;
@@ -121,6 +122,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/bookings/{id}', [AdminBookingController::class, 'show'])->name('bookings.show');
     Route::post('/bookings/{id}/cancel', [AdminBookingController::class, 'cancel'])->name('bookings.cancel');
     Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->name('bookings.confirm-payment');
+    Route::get('/refunds', [AdminRefundController::class, 'index'])->name('refunds.index');
     Route::post('/refunds/{refund}/approve', [AdminBookingController::class, 'approveRefund'])->name('refunds.approve');
     Route::post('/refunds/{refund}/reject', [AdminBookingController::class, 'rejectRefund'])->name('refunds.reject');
     Route::post('/refunds/{refund}/process', [AdminBookingController::class, 'processRefund'])->name('refunds.process');
