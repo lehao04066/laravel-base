@@ -52,7 +52,7 @@ class AdminVenueController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'phone' => ['required', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:100'],
-            'featured_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'featured_image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'description' => ['nullable', 'string'],
             'opening_time' => ['required', 'date_format:H:i'],
             'closing_time' => ['required', 'date_format:H:i', 'after:opening_time'],
@@ -65,10 +65,14 @@ class AdminVenueController extends Controller
             'opening_time.required' => 'Vui lòng nhập giờ mở cửa.',
             'closing_time.required' => 'Vui lòng nhập giờ đóng cửa.',
             'closing_time.after' => 'Giờ đóng cửa phải sau giờ mở cửa.',
+            'featured_image.file' => 'Vui lòng tải lên một tệp ảnh hợp lệ.',
+            'featured_image.image' => 'Tệp tải lên phải là hình ảnh.',
+            'featured_image.mimes' => 'Ảnh chỉ nhận định dạng JPG, JPEG, PNG hoặc WEBP.',
+            'featured_image.max' => 'Ảnh không được vượt quá 5MB.',
         ]);
 
         $featuredImage = $request->hasFile('featured_image')
-            ? Storage::disk('public')->url($request->file('featured_image')->store('venues', 'public'))
+            ? $this->publicStorageUrl($request, $request->file('featured_image')->store('venues', 'public'))
             : null;
 
         $slug = Str::slug($validated['name']);
@@ -150,15 +154,20 @@ class AdminVenueController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'phone' => ['required', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:100'],
-            'featured_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'featured_image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'description' => ['nullable', 'string'],
             'opening_time' => ['required'],
             'closing_time' => ['required'],
+        ], [
+            'featured_image.file' => 'Vui lòng tải lên một tệp ảnh hợp lệ.',
+            'featured_image.image' => 'Tệp tải lên phải là hình ảnh.',
+            'featured_image.mimes' => 'Ảnh chỉ nhận định dạng JPG, JPEG, PNG hoặc WEBP.',
+            'featured_image.max' => 'Ảnh không được vượt quá 5MB.',
         ]);
 
-        $featuredImage = $venue->featured_image;
+        $featuredImage = $venue->getRawOriginal('featured_image');
         if ($request->hasFile('featured_image')) {
-            $featuredImage = Storage::disk('public')->url($request->file('featured_image')->store('venues', 'public'));
+            $featuredImage = $this->publicStorageUrl($request, $request->file('featured_image')->store('venues', 'public'));
         }
 
         $venue->update([
@@ -185,5 +194,10 @@ class AdminVenueController extends Controller
 
         $statusStr = $venue->is_active ? 'hoạt động' : 'ngừng hoạt động';
         return back()->with('success', "Đã chuyển trạng thái cụm sân {$venue->name} sang: {$statusStr}.");
+    }
+
+    private function publicStorageUrl(Request $request, string $path): string
+    {
+        return rtrim($request->getBaseUrl(), '/') . '/storage/' . ltrim($path, '/');
     }
 }
