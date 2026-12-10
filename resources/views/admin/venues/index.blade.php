@@ -12,10 +12,12 @@
             <p class="text-sm text-slate-500">Quản lý các cụm sân thể thao, hệ thống sân con, giờ hoạt động và trạng thái sẵn sàng.</p>
         </div>
 
-        <a href="{{ route('admin.venues.create') }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-md shadow-blue-500/20 transition">
-            <span class="material-symbols-outlined text-lg">add_circle</span>
-            <span>Thêm Cụm Sân Mới</span>
-        </a>
+        @if(Auth::user()?->isSuperAdmin())
+            <a href="{{ route('admin.venues.create') }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-md shadow-blue-500/20 transition">
+                <span class="material-symbols-outlined text-lg">add_circle</span>
+                <span>Thêm Cụm Sân Mới</span>
+            </a>
+        @endif
     </div>
 
     <!-- Filter Bar -->
