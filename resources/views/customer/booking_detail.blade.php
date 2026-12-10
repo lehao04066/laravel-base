@@ -222,6 +222,13 @@
 
             <div class="flex items-center gap-2">
                 @if(in_array($booking->status, ['pending_payment', 'confirmed'], true))
+                    <div class="mr-2 rounded-xl border px-4 py-2 text-xs {{ $cancellationPolicy['refund_eligible'] ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : ($cancellationPolicy['can_cancel'] ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-rose-200 bg-rose-50 text-rose-800') }}">
+                        <strong class="block">Điều kiện hủy &amp; hoàn tiền</strong>
+                        <span>{{ $cancellationPolicy['message'] }}</span>
+                    </div>
+                @endif
+
+                @if($cancellationPolicy['can_cancel'] && in_array($booking->status, ['pending_payment', 'confirmed'], true))
                     <form method="POST" action="{{ route('my-bookings.cancel', $booking->booking_code) }}" onsubmit="return confirm('Bạn có chắc chắn muốn hủy đơn đặt sân này? Khung giờ sẽ được giải phóng.')">
                         @csrf
                         <input type="hidden" name="reason" value="Khách hàng chủ động yêu cầu hủy trên website">
