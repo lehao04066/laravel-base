@@ -189,10 +189,17 @@
             <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                 <h3 class="font-bold">Yêu cầu hoàn tiền</h3>
                 @foreach($booking->refunds as $refund)
-                    <p class="mt-1 text-xs">
-                        {{ number_format($refund->amount, 0, ',', '.') }} đ —
-                        {{ ['pending' => 'Chờ xử lý', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối', 'processed' => 'Đã hoàn'][strtolower($refund->status)] ?? $refund->status }}
-                    </p>
+                    <div class="mt-2 text-xs">
+                        <p>
+                            {{ number_format($refund->amount, 0, ',', '.') }} đ —
+                            {{ ['pending' => 'Chờ xử lý', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối', 'processed' => 'Đã hoàn'][strtolower($refund->status)] ?? $refund->status }}
+                        </p>
+                        @if($refund->status === 'rejected' && $refund->rejection_reason)
+                            <p class="mt-1 text-rose-700">Lý do từ chối: {{ $refund->rejection_reason }}</p>
+                        @elseif($refund->status === 'processed' && $refund->processed_at)
+                            <p class="mt-1 text-emerald-700">Đã hoàn lúc {{ $refund->processed_at->format('H:i d/m/Y') }}.</p>
+                        @endif
+                    </div>
                 @endforeach
             </div>
         @endif
