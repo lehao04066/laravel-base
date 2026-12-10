@@ -78,7 +78,13 @@
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Ảnh đại diện</label>
-                    <input type="file" name="featured_image" accept="image/jpeg,image/png,image/webp" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <div class="flex items-center gap-3">
+                        <input id="featured_image" type="file" name="featured_image" accept="image/jpeg,image/png,image/webp" class="sr-only">
+                        <label for="featured_image" title="Chọn ảnh đại diện" class="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600">
+                            <span class="material-symbols-outlined text-xl">add_photo_alternate</span>
+                        </label>
+                        <span class="text-xs text-slate-500">Nhấn biểu tượng để tải ảnh lên.</span>
+                    </div>
                     <p class="mt-1 text-xs text-slate-500">Định dạng JPG, PNG hoặc WEBP, tối đa 5MB.</p>
                     @error('featured_image')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
