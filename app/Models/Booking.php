@@ -57,6 +57,11 @@ class Booking extends Model
         return $this->hasMany(BookingItem::class);
     }
 
+    public function paymentTransactions(): HasMany
+    {
+        return $this->hasMany(PaymentTransaction::class);
+    }
+
     public function parentBooking(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_booking_id');

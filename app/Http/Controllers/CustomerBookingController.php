@@ -25,7 +25,13 @@ class CustomerBookingController extends Controller
         $user = Auth::user();
         $tab = $request->query('tab', 'upcoming');
 
-        $query = Booking::with(['items.court', 'venue'])
+        $query = Booking::with([
+            'items.court',
+            'venue',
+            'paymentTransactions' => fn ($payments) => $payments
+                ->where('status', 'succeeded')
+                ->orderBy('paid_at'),
+        ])
             ->where('user_id', $user->id)
             ->latest();
 
@@ -51,7 +57,7 @@ class CustomerBookingController extends Controller
     public function show(string|int $id)
     {
         // Enforce that client can ONLY see their own booking
-        $booking = Booking::with(['items.court', 'venue', 'statusHistories.user', 'review.reply', 'invoice', 'refunds'])
+        $booking = Booking::with(['items.court', 'venue', 'statusHistories.user', 'review.reply', 'invoice', 'refunds', 'paymentTransactions'])
             ->where(is_numeric($id) ? 'id' : 'booking_code', $id)
             ->where('user_id', Auth::id())
             ->firstOrFail();

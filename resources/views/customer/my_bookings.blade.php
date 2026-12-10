@@ -107,6 +107,28 @@
                         @endforeach
                     </div>
 
+                    <div class="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <h3 class="text-xs font-bold text-slate-700">Thời gian thanh toán</h3>
+                        @if($booking->paymentTransactions->isNotEmpty())
+                            <div class="mt-2 space-y-2">
+                                @foreach($booking->paymentTransactions as $payment)
+                                    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+                                        <span class="text-slate-600">
+                                            {{ ['deposit' => 'Thanh toán cọc', 'balance' => 'Thanh toán phần còn lại', 'full' => 'Thanh toán toàn bộ'][$payment->payment_phase] ?? 'Thanh toán' }}
+                                            · {{ ['vnpay' => 'VNPay', 'vietqr' => 'VietQR', 'wallet' => 'Ví GoSport', 'cash' => 'Tiền mặt'][$payment->gateway] ?? strtoupper($payment->gateway) }}
+                                            · {{ number_format((float) $payment->amount, 0, ',', '.') }} đ
+                                        </span>
+                                        <time class="font-semibold text-slate-800">
+                                            {{ $payment->paid_at?->format('H:i d/m/Y') ?? 'Chưa lưu thời gian' }}
+                                        </time>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @else
+                            <p class="mt-1 text-xs text-slate-500">Chưa ghi nhận khoản thanh toán thành công.</p>
+                        @endif
+                    </div>
+
                     <!-- Actions -->
                     <div class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
                         <div class="text-xs text-slate-500">
