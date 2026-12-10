@@ -37,7 +37,7 @@ class CustomerBookingController extends Controller
             $query->where('status', 'cancelled');
         }
 
-        $bookings = $query->paginate(10);
+        $bookings = $query->paginate(10)->withQueryString();
 
         // Counts for tabs
         $upcomingCount = Booking::where('user_id', $user->id)->where('status', 'confirmed')->count();
@@ -61,8 +61,9 @@ class CustomerBookingController extends Controller
         $paidAmount = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
         $remainingAmount = max(0, (float) $booking->final_amount - $paidAmount);
         $pendingGateway = PaymentTransaction::where('booking_id', $booking->id)->whereIn('status', ['pending', 'processing'])->latest('id')->value('gateway');
+        $cancellationPolicy = $this->bookingService->cancellationPolicy($booking);
 
-        return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway'));
+        return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway', 'cancellationPolicy'));
     }
 
     public function submitReview(Request $request, string|int $id)

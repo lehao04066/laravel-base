@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -37,6 +38,33 @@ class Venue extends Model
         'is_active' => 'boolean',
         'rating_avg' => 'decimal:2',
     ];
+
+    public function scopeAccessibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->isSuperAdmin()) {
+            return $query;
+        }
+
+        return $query->whereIn($query->getModel()->qualifyColumn('id'), $user->managedVenueIds());
+    }
+
+    public function getFeaturedImageAttribute($value): ?string
+    {
+        if (!$value) {
+            return null;
+        }
+
+        $path = parse_url($value, PHP_URL_PATH);
+        $host = parse_url($value, PHP_URL_HOST);
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+        $isLocalStorageUrl = is_string($path)
+            && str_starts_with($path, '/storage/')
+            && ($host === null || $host === $appHost || in_array($host, ['localhost', '127.0.0.1'], true));
+
+        return $isLocalStorageUrl
+            ? rtrim(request()->getBaseUrl(), '/') . $path
+            : $value;
+    }
 
     public function owner(): BelongsTo
     {

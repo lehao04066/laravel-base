@@ -12,9 +12,9 @@ class AdminPricingController extends Controller
 {
     public function index(Request $request)
     {
-        $venues = Venue::all();
+        $venues = $this->accessibleVenues()->get();
         $venueId = $request->query('venue_id', $venues->first()?->id);
-        $venue = Venue::with(['pricingRules', 'operatingHours'])->find($venueId) ?? $venues->first();
+        $venue = $this->accessibleVenues()->with(['pricingRules', 'operatingHours'])->find($venueId) ?? $venues->first();
         $rules = $venue ? $venue->pricingRules : collect();
         $operatingHours = $venue ? $venue->operatingHours->sortBy('day_of_week') : collect();
         $courtTypes = CourtType::all();
@@ -31,9 +31,11 @@ class AdminPricingController extends Controller
         ]);
 
         foreach ($request->rules as $ruleData) {
-            CourtPricingRule::where('id', $ruleData['id'])->update([
+            CourtPricingRule::whereIn('venue_id', $this->accessibleVenueIds())
+                ->where('id', $ruleData['id'])
+                ->update([
                 'price_per_hour' => $ruleData['price_per_hour'],
-            ]);
+                ]);
         }
 
         return back()->with('success', 'Cập nhật bảng giá theo giờ thành công!');
@@ -57,6 +59,8 @@ class AdminPricingController extends Controller
             'price_per_hour.required' => 'Vui lòng nhập giá theo giờ.',
         ]);
 
+        $this->authorizeVenue((int) $validated['venue_id']);
+
         CourtPricingRule::create([
             'venue_id' => $validated['venue_id'],
             'name' => $validated['name'],
@@ -72,7 +76,7 @@ class AdminPricingController extends Controller
 
     public function destroyRule(int $id)
     {
-        $rule = CourtPricingRule::findOrFail($id);
+        $rule = CourtPricingRule::whereIn('venue_id', $this->accessibleVenueIds())->findOrFail($id);
         $rule->delete();
 
         return back()->with('success', 'Đã xóa khung giá!');
@@ -88,7 +92,7 @@ class AdminPricingController extends Controller
             'hours.*.close_time' => ['required'],
         ]);
 
-        $venue = Venue::findOrFail($request->venue_id);
+        $venue = $this->accessibleVenues()->findOrFail($request->venue_id);
 
         foreach ($request->hours as $item) {
             $isClosed = isset($item['is_closed']) && $item['is_closed'] == '1';

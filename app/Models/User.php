@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 
 class User extends Authenticatable
 {
@@ -21,6 +22,10 @@ class User extends Authenticatable
         'password',
         'role',
         'avatar',
+        'is_active',
+        'locked_until',
+        'lock_reason',
+        'unlock_reason',
     ];
 
     protected $hidden = [
@@ -33,12 +38,69 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
+            'locked_until' => 'datetime',
         ];
+    }
+
+    public function refreshLockIfExpired(): void
+    {
+        if (!$this->is_active && $this->locked_until?->lte(now())) {
+            $this->forceFill([
+                'is_active' => true,
+                'locked_until' => null,
+                'lock_reason' => null,
+                'unlock_reason' => 'Tự động mở khóa khi hết thời hạn.',
+            ])->save();
+        }
     }
 
     public function isAdmin(): bool
     {
         return in_array($this->role, ['admin', 'super_admin']);
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === 'super_admin';
+    }
+
+    public function isAreaAdmin(): bool
+    {
+        return $this->role === 'admin';
+    }
+
+    public function hasAnyRole(array $roles): bool
+    {
+        return in_array($this->role, $roles, true);
+    }
+
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class, 'role_user')
+            ->withPivot('venue_id')
+            ->withTimestamps();
+    }
+
+    public function managedVenueIds(): array
+    {
+        if (!$this->isAreaAdmin()) {
+            return [];
+        }
+
+        return DB::table('role_user')
+            ->join('roles', 'roles.id', '=', 'role_user.role_id')
+            ->where('role_user.user_id', $this->id)
+            ->where('roles.name', 'admin')
+            ->whereNotNull('role_user.venue_id')
+            ->pluck('role_user.venue_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    public function canManageVenue(int $venueId): bool
+    {
+        return $this->isSuperAdmin() || in_array($venueId, $this->managedVenueIds(), true);
     }
 
     public function isClient(): bool

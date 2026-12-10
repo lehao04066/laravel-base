@@ -9,12 +9,13 @@ use App\Models\Venue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
 
 class AdminVenueController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Venue::withCount(['courts', 'bookings'])->latest();
+        $query = Venue::accessibleTo($request->user())->withCount(['courts', 'bookings'])->latest();
 
         if ($request->filled('q')) {
             $q = $request->q;
@@ -40,20 +41,24 @@ class AdminVenueController extends Controller
 
     public function create()
     {
+        $this->authorizeSuperAdmin();
+
         return view('admin.venues.create');
     }
 
     public function store(Request $request)
     {
+        $this->authorizeSuperAdmin();
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'address' => ['required', 'string', 'max:255'],
             'district' => ['required', 'string', 'max:100'],
             'city' => ['nullable', 'string', 'max:100'],
-            'phone' => ['required', 'string', 'max:20', 'regex:/^(?:\\+?84|0)[0-9\\s().-]{8,12}$/'],
-            'email' => ['nullable', 'email:rfc', 'max:100'],
-            'featured_image' => ['nullable', 'url:http,https', 'max:500'],
-            'description' => ['nullable', 'string', 'max:2000'],
+            'phone' => ['required', 'string', 'max:20'],
+            'email' => ['nullable', 'email', 'max:100'],
+            'featured_image' => ['nullable', 'url', 'max:500'],
+            'description' => ['nullable', 'string'],
             'opening_time' => ['required', 'date_format:H:i'],
             'closing_time' => ['required', 'date_format:H:i', 'after:opening_time'],
             'initial_courts_count' => ['nullable', 'integer', 'min:1', 'max:30'],
@@ -78,35 +83,30 @@ class AdminVenueController extends Controller
             'closing_time.required' => 'Vui lòng nhập giờ đóng cửa.',
             'closing_time.date_format' => 'Giờ đóng cửa phải đúng định dạng giờ và phút.',
             'closing_time.after' => 'Giờ đóng cửa phải sau giờ mở cửa.',
-            'initial_courts_count.integer' => 'Số sân ban đầu phải là số nguyên.',
-            'initial_courts_count.min' => 'Cần khởi tạo ít nhất 1 sân.',
-            'initial_courts_count.max' => 'Chỉ có thể khởi tạo tối đa 30 sân cùng lúc.',
         ]);
 
-        $initialCourts = (int) ($validated['initial_courts_count'] ?? 4);
-        $venue = DB::transaction(function () use ($validated, $initialCourts) {
-            $slug = Str::slug($validated['name']);
-            $originalSlug = $slug;
-            $counter = 1;
-            while (Venue::where('slug', $slug)->exists()) {
-                $slug = $originalSlug.'-'.$counter++;
-            }
+        $slug = Str::slug($validated['name']);
+        $originalSlug = $slug;
+        $counter = 1;
+        while (Venue::where('slug', $slug)->exists()) {
+            $slug = $originalSlug . '-' . $counter++;
+        }
 
-            $venue = Venue::create([
-                'owner_id' => auth()->id(),
-                'name' => $validated['name'],
-                'slug' => $slug,
-                'address' => $validated['address'],
-                'district' => $validated['district'],
-                'city' => $validated['city'] ?? 'Hà Nội',
-                'phone' => $validated['phone'],
-                'email' => $validated['email'] ?? null,
-                'featured_image' => $validated['featured_image'] ?? 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80',
-                'description' => $validated['description'] ?? null,
-                'opening_time' => $validated['opening_time'].':00',
-                'closing_time' => $validated['closing_time'].':00',
-                'is_active' => true,
-            ]);
+        $venue = Venue::create([
+            'owner_id' => auth()->id(),
+            'name' => $validated['name'],
+            'slug' => $slug,
+            'address' => $validated['address'],
+            'district' => $validated['district'],
+            'city' => $validated['city'] ?? 'Hà Nội',
+            'phone' => $validated['phone'],
+            'email' => $validated['email'] ?? null,
+            'featured_image' => $validated['featured_image'] ?? 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80',
+            'description' => $validated['description'] ?? null,
+            'opening_time' => $validated['opening_time'] . ':00',
+            'closing_time' => $validated['closing_time'] . ':00',
+            'is_active' => true,
+        ]);
 
             for ($day = 0; $day <= 6; $day++) {
                 OperatingHour::create([
@@ -146,7 +146,9 @@ class AdminVenueController extends Controller
 
     public function edit(int $id)
     {
-        $venue = Venue::with(['courts.courtType', 'operatingHours', 'pricingRules'])->findOrFail($id);
+        $venue = Venue::accessibleTo(request()->user())
+            ->with(['courts.courtType', 'operatingHours', 'pricingRules'])
+            ->findOrFail($id);
         $courtTypes = CourtType::all();
 
         return view('admin.venues.edit', compact('venue', 'courtTypes'));
@@ -154,7 +156,7 @@ class AdminVenueController extends Controller
 
     public function update(Request $request, int $id)
     {
-        $venue = Venue::findOrFail($id);
+        $venue = Venue::accessibleTo($request->user())->findOrFail($id);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -163,11 +165,21 @@ class AdminVenueController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'phone' => ['required', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:100'],
-            'featured_image' => ['nullable', 'url', 'max:500'],
+            'featured_image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'description' => ['nullable', 'string'],
             'opening_time' => ['required'],
             'closing_time' => ['required'],
+        ], [
+            'featured_image.file' => 'Vui lòng tải lên một tệp ảnh hợp lệ.',
+            'featured_image.image' => 'Tệp tải lên phải là hình ảnh.',
+            'featured_image.mimes' => 'Ảnh chỉ nhận định dạng JPG, JPEG, PNG hoặc WEBP.',
+            'featured_image.max' => 'Ảnh không được vượt quá 5MB.',
         ]);
+
+        $featuredImage = $venue->getRawOriginal('featured_image');
+        if ($request->hasFile('featured_image')) {
+            $featuredImage = $this->publicStorageUrl($request, $request->file('featured_image')->store('venues', 'public'));
+        }
 
         $venue->update([
             'name' => $validated['name'],
@@ -176,7 +188,7 @@ class AdminVenueController extends Controller
             'city' => $validated['city'] ?? $venue->city,
             'phone' => $validated['phone'],
             'email' => $validated['email'] ?? $venue->email,
-            'featured_image' => $validated['featured_image'] ?? $venue->featured_image,
+            'featured_image' => $featuredImage,
             'description' => $validated['description'] ?? $venue->description,
             'opening_time' => strlen($validated['opening_time']) === 5 ? $validated['opening_time'] . ':00' : $validated['opening_time'],
             'closing_time' => strlen($validated['closing_time']) === 5 ? $validated['closing_time'] . ':00' : $validated['closing_time'],
@@ -187,11 +199,16 @@ class AdminVenueController extends Controller
 
     public function toggleActive(int $id)
     {
-        $venue = Venue::findOrFail($id);
+        $venue = Venue::accessibleTo(request()->user())->findOrFail($id);
         $venue->is_active = !$venue->is_active;
         $venue->save();
 
         $statusStr = $venue->is_active ? 'hoạt động' : 'ngừng hoạt động';
         return back()->with('success', "Đã chuyển trạng thái cụm sân {$venue->name} sang: {$statusStr}.");
+    }
+
+    private function publicStorageUrl(Request $request, string $path): string
+    {
+        return rtrim($request->getBaseUrl(), '/') . '/storage/' . ltrim($path, '/');
     }
 }

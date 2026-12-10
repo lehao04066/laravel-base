@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Booking;
 use App\Models\Venue;
 use App\Models\PaymentTransaction;
+use App\Models\Refund;
+use App\Models\WalletAccount;
 use App\Services\BookingService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +24,8 @@ class AdminBookingController extends Controller
 
     public function index(Request $request)
     {
-        $query = Booking::with(['user', 'venue', 'items.court'])->latest();
+        $venueIds = $this->accessibleVenueIds();
+        $query = Booking::whereIn('venue_id', $venueIds)->with(['user', 'venue', 'items.court'])->latest();
 
         // Filter by date
         if ($request->filled('date')) {
@@ -53,13 +56,13 @@ class AdminBookingController extends Controller
         }
 
         $bookings = $query->paginate(15)->withQueryString();
-        $venues = Venue::all();
+        $venues = Venue::whereIn('id', $venueIds)->get();
 
         // Summary counts
-        $totalCount = Booking::count();
-        $confirmedCount = Booking::where('status', 'confirmed')->count();
-        $cancelledCount = Booking::where('status', 'cancelled')->count();
-        $todayBookingsCount = Booking::whereDate('booking_date', Carbon::today())->count();
+        $totalCount = Booking::whereIn('venue_id', $venueIds)->count();
+        $confirmedCount = Booking::whereIn('venue_id', $venueIds)->where('status', 'confirmed')->count();
+        $cancelledCount = Booking::whereIn('venue_id', $venueIds)->where('status', 'cancelled')->count();
+        $todayBookingsCount = Booking::whereIn('venue_id', $venueIds)->whereDate('booking_date', Carbon::today())->count();
 
         return view('admin.bookings.index', compact(
             'bookings',
@@ -74,8 +77,9 @@ class AdminBookingController extends Controller
     public function show(string|int $id)
     {
         $booking = is_numeric($id)
-            ? Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds'])->findOrFail((int) $id)
-            : Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds'])->where('booking_code', $id)->firstOrFail();
+            ? Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds.paymentTransaction'])->findOrFail((int) $id)
+            : Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds.paymentTransaction'])->where('booking_code', $id)->firstOrFail();
+        $this->authorizeVenue((int) $booking->venue_id);
 
         return view('admin.bookings.show', compact('booking'));
     }
@@ -85,6 +89,7 @@ class AdminBookingController extends Controller
         $booking = is_numeric($id) 
             ? Booking::findOrFail((int) $id) 
             : Booking::where('booking_code', $id)->firstOrFail();
+        $this->authorizeVenue((int) $booking->venue_id);
 
         $request->validate([
             'reason' => ['nullable', 'string', 'max:255'],
@@ -105,10 +110,100 @@ class AdminBookingController extends Controller
         return back()->with('error', $result['message']);
     }
 
+    public function approveRefund(Refund $refund)
+    {
+        $refund->load('booking');
+        $this->authorizeVenue((int) $refund->booking->venue_id);
+
+        if ($refund->status !== 'pending') {
+            return back()->with('error', 'Chỉ có thể duyệt yêu cầu hoàn tiền đang chờ xử lý.');
+        }
+
+        $refund->update([
+            'status' => 'approved',
+            'approved_by_user_id' => auth()->id(),
+            'approved_at' => now(),
+            'rejected_by_user_id' => null,
+            'rejected_at' => null,
+            'rejection_reason' => null,
+        ]);
+
+        return back()->with('success', 'Đã duyệt yêu cầu hoàn tiền.');
+    }
+
+    public function rejectRefund(Request $request, Refund $refund)
+    {
+        $refund->load('booking');
+        $this->authorizeVenue((int) $refund->booking->venue_id);
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:255'],
+        ], [
+            'reason.required' => 'Vui lòng nhập lý do từ chối hoàn tiền.',
+        ]);
+
+        if ($refund->status !== 'pending') {
+            return back()->with('error', 'Chỉ có thể từ chối yêu cầu hoàn tiền đang chờ xử lý.');
+        }
+
+        $refund->update([
+            'status' => 'rejected',
+            'rejected_by_user_id' => auth()->id(),
+            'rejected_at' => now(),
+            'rejection_reason' => $data['reason'],
+        ]);
+
+        return back()->with('success', 'Đã từ chối yêu cầu hoàn tiền.');
+    }
+
+    public function processRefund(Refund $refund)
+    {
+        $refund->load(['booking', 'paymentTransaction']);
+        $this->authorizeVenue((int) $refund->booking->venue_id);
+
+        if ($refund->status !== 'approved') {
+            return back()->with('error', 'Chỉ có thể xử lý yêu cầu hoàn tiền đã được duyệt.');
+        }
+
+        DB::transaction(function () use ($refund): void {
+            $lockedRefund = Refund::with('paymentTransaction')->whereKey($refund->id)->lockForUpdate()->firstOrFail();
+            if ($lockedRefund->status !== 'approved') {
+                abort(422, 'Yêu cầu hoàn tiền đã được xử lý hoặc không còn ở trạng thái đã duyệt.');
+            }
+
+            $payment = $lockedRefund->paymentTransaction;
+            if ($payment?->gateway === 'wallet') {
+                $wallet = WalletAccount::where('user_id', $payment->user_id)->lockForUpdate()->first();
+                if (!$wallet) {
+                    abort(422, 'Không tìm thấy ví GoSport để hoàn tiền.');
+                }
+
+                $balanceAfter = (float) $wallet->balance + (float) $lockedRefund->amount;
+                $wallet->update(['balance' => $balanceAfter]);
+                $wallet->ledgerEntries()->create([
+                    'type' => 'refund',
+                    'amount' => $lockedRefund->amount,
+                    'balance_after' => $balanceAfter,
+                    'description' => 'Hoàn tiền đơn đặt sân '.$lockedRefund->booking_id,
+                    'reference_id' => 'REFUND-'.$lockedRefund->id,
+                ]);
+            }
+
+            $lockedRefund->update([
+                'status' => 'processed',
+                'processed_by_user_id' => auth()->id(),
+                'processed_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Đã đánh dấu hoàn tiền thành công.');
+    }
+
     public function confirmPayment(Request $request, string|int $id)
     {
         DB::transaction(function () use ($id, $request) {
             $booking = Booking::whereKey($id)->lockForUpdate()->firstOrFail();
+            $this->authorizeVenue((int) $booking->venue_id);
             if ($booking->payment_status === 'paid') return;
             if ($booking->status === 'cancelled' || ! in_array($booking->payment_method, ['vietqr', 'cash'], true)) {
                 abort(422, 'Đơn không đủ điều kiện xác nhận thanh toán.');

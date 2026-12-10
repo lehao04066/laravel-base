@@ -145,13 +145,40 @@
         @if($booking->refunds->isNotEmpty())
             <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
                 <h3 class="text-sm font-bold">Yêu cầu hoàn tiền</h3>
-                <div class="mt-2 space-y-1">
+                <p class="mt-1 text-xs text-amber-800">Ví GoSport sẽ được cộng tự động khi đánh dấu đã hoàn; các phương thức khác cần hoàn thủ công trước khi xác nhận.</p>
+                <div class="mt-3 space-y-3">
                     @foreach($booking->refunds as $refund)
-                        <p class="text-xs">
-                            {{ number_format($refund->amount, 0, ',', '.') }} đ —
-                            {{ ['pending' => 'Chờ xử lý', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối', 'processed' => 'Đã hoàn'][strtolower($refund->status)] ?? $refund->status }}
-                            <span class="text-amber-700">({{ $refund->reason }})</span>
-                        </p>
+                        <div class="rounded-lg border border-amber-200/80 bg-white/70 p-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-xs">
+                                    <strong>{{ number_format($refund->amount, 0, ',', '.') }} đ</strong> —
+                                    {{ ['pending' => 'Chờ xử lý', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối', 'processed' => 'Đã hoàn'][strtolower($refund->status)] ?? $refund->status }}
+                                    <span class="text-amber-700">({{ $refund->reason }})</span>
+                                </p>
+
+                                @if($refund->status === 'pending')
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <form method="POST" action="{{ route('admin.refunds.approve', $refund) }}" onsubmit="return confirm('Duyệt yêu cầu hoàn tiền này?')">
+                                            @csrf
+                                            <button type="submit" class="rounded-lg bg-emerald-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-emerald-700">Duyệt hoàn</button>
+                                        </form>
+                                        <form method="POST" action="{{ route('admin.refunds.reject', $refund) }}" class="flex items-center gap-2" onsubmit="return this.reason.value.trim() !== '' || (alert('Vui lòng nhập lý do từ chối.'), false)">
+                                            @csrf
+                                            <input type="text" name="reason" required maxlength="255" placeholder="Lý do từ chối" class="w-44 rounded-lg border border-amber-200 bg-white px-2.5 py-2 text-[11px] text-slate-700 focus:border-rose-500 focus:outline-none">
+                                            <button type="submit" class="rounded-lg bg-rose-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-rose-700">Từ chối</button>
+                                        </form>
+                                    </div>
+                                @elseif($refund->status === 'approved')
+                                    <form method="POST" action="{{ route('admin.refunds.process', $refund) }}" onsubmit="return confirm('Xác nhận đã hoàn tiền cho khách?')">
+                                        @csrf
+                                        <button type="submit" class="rounded-lg bg-blue-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-blue-700">Đánh dấu đã hoàn</button>
+                                    </form>
+                                @endif
+                            </div>
+                            @if($refund->status === 'rejected' && $refund->rejection_reason)
+                                <p class="mt-2 text-[11px] text-rose-700">Lý do từ chối: {{ $refund->rejection_reason }}</p>
+                            @endif
+                        </div>
                     @endforeach
                 </div>
             </div>
