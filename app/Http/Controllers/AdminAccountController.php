@@ -18,6 +18,7 @@ class AdminAccountController extends Controller
                 'is_active' => true,
                 'locked_until' => null,
                 'lock_reason' => null,
+                'unlock_reason' => 'Tự động mở khóa khi hết thời hạn.',
             ]);
 
         $search = trim((string) $request->query('search'));
@@ -47,10 +48,18 @@ class AdminAccountController extends Controller
         abort_if($user->isSuperAdmin(), 403, 'Không thể khóa tài khoản superadmin.');
 
         if (!$user->is_active) {
+            $data = $request->validate([
+                'unlock_reason' => ['required', 'string', 'max:1000'],
+            ], [
+                'unlock_reason.required' => 'Vui lòng nhập lý do mở khóa tài khoản.',
+                'unlock_reason.max' => 'Lý do mở khóa không được vượt quá 1.000 ký tự.',
+            ]);
+
             $user->update([
                 'is_active' => true,
                 'locked_until' => null,
                 'lock_reason' => null,
+                'unlock_reason' => $data['unlock_reason'],
             ]);
 
             return back()->with('success', 'Đã mở khóa tài khoản thành công.');
@@ -74,6 +83,7 @@ class AdminAccountController extends Controller
             'is_active' => false,
             'locked_until' => $data['lock_type'] === 'temporary' ? $data['locked_until'] : null,
             'lock_reason' => $data['lock_reason'],
+            'unlock_reason' => null,
         ]);
 
         return back()->with('success', 'Đã khóa tài khoản thành công.');
