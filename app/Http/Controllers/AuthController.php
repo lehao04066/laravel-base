@@ -38,7 +38,14 @@ class AuthController extends Controller
         ]);
 
         $field = filter_var($request->email, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
-        $userCreds = [$field => $request->email, 'password' => $request->password];
+        $existingUser = User::where($field, $request->email)->first();
+        if ($existingUser && !$existingUser->is_active) {
+            return back()->withErrors([
+                'email' => 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
+            ])->onlyInput('email');
+        }
+
+        $userCreds = [$field => $request->email, 'password' => $request->password, 'is_active' => true];
 
         if (Auth::attempt($userCreds, $request->boolean('remember'))) {
             $request->session()->regenerate();
