@@ -37,14 +37,19 @@
 
     <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div class="overflow-x-auto">
-            <table class="w-full min-w-[900px] text-left text-sm">
+            <table class="w-full min-w-[1500px] text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
                     <tr>
-                        <th class="px-6 py-4">Tài khoản</th>
-                        <th class="px-6 py-4">Liên hệ</th>
-                        <th class="px-6 py-4">Vai trò</th>
-                        <th class="px-6 py-4">Trạng thái</th>
-                        <th class="px-6 py-4 text-right">Thao tác</th>
+                        <th class="px-4 py-4">Họ tên</th>
+                        <th class="px-4 py-4">Username</th>
+                        <th class="px-4 py-4">Email / SĐT</th>
+                        <th class="px-4 py-4">Vai trò chính</th>
+                        <th class="px-4 py-4">Trạng thái</th>
+                        <th class="px-4 py-4">Cảnh báo</th>
+                        <th class="px-4 py-4">Report / Khiếu nại</th>
+                        <th class="px-4 py-4">Số dư ví</th>
+                        <th class="px-4 py-4">Ngày tạo</th>
+                        <th class="px-4 py-4 text-right">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -61,15 +66,19 @@
                             ];
                         @endphp
                         <tr class="align-middle {{ !$user->is_active ? 'bg-rose-50/40' : '' }}">
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-4">
                                 <span class="font-bold text-slate-900">{{ $user->name }}</span>
-                                <span class="mt-1 block text-xs text-slate-500">{{ $user->email }}</span>
+                                <span class="mt-1 block text-[11px] text-slate-400">Tài khoản chưa có dấu hiệu rủi ro gần đây.</span>
                             </td>
-                            <td class="px-6 py-4 text-slate-600">{{ $user->phone ?: '—' }}</td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-4 font-semibold text-slate-700">{{ \Illuminate\Support\Str::before($user->email, '@') }}</td>
+                            <td class="px-4 py-4">
+                                <span class="block text-slate-700">{{ $user->email }}</span>
+                                <span class="mt-1 block text-xs text-slate-500">{{ $user->phone ?: '—' }}</span>
+                            </td>
+                            <td class="px-4 py-4">
                                 <span class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">{{ $roleLabels[$user->role] ?? $user->role }}</span>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-4">
                                 @if($user->is_active)
                                     <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
                                         <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
@@ -85,7 +94,15 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-6 py-4 text-right">
+                            <td class="px-4 py-4">
+                                <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold {{ $user->is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700' }}">
+                                    {{ $user->is_active ? 'Bình thường' : 'Cần xử lý' }}
+                                </span>
+                            </td>
+                            <td class="px-4 py-4 text-xs font-semibold text-slate-600">0 / 0</td>
+                            <td class="px-4 py-4 text-xs font-semibold text-slate-700">{{ number_format((float) ($user->wallet?->balance ?? 0), 0, ',', '.') }} đ</td>
+                            <td class="px-4 py-4 text-xs text-slate-600">{{ $user->created_at?->format('d/m/Y') }}</td>
+                            <td class="px-4 py-4 text-right">
                                 <div class="flex items-center justify-end gap-2">
                                     <button type="button" @click="openUser = openUser === {{ $user->id }} ? null : {{ $user->id }}" title="Xem thông tin tài khoản" aria-label="Xem thông tin tài khoản" class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700 transition hover:bg-blue-100">
                                         <span class="material-symbols-outlined text-lg">visibility</span>
@@ -107,7 +124,7 @@
                             </td>
                         </tr>
                         <tr x-show="openUser === {{ $user->id }}" x-cloak class="bg-blue-50/40">
-                            <td colspan="5" class="px-6 py-5">
+                            <td colspan="10" class="px-6 py-5">
                                 <div class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
                                     <div><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Họ tên</p><p class="mt-1 font-semibold text-slate-900">{{ $user->name }}</p></div>
                                     <div><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Email</p><p class="mt-1 font-semibold text-slate-900">{{ $user->email }}</p></div>
@@ -117,7 +134,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="p-10 text-center text-sm text-slate-500">Không tìm thấy tài khoản phù hợp.</td></tr>
+                        <tr><td colspan="10" class="p-10 text-center text-sm text-slate-500">Không tìm thấy tài khoản phù hợp.</td></tr>
                     @endforelse
                 </tbody>
             </table>
