@@ -128,22 +128,22 @@
         <div class="border-t border-slate-100 p-4">{{ $users->links() }}</div>
     </div>
     <div x-cloak x-show="lockUser !== null" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" @click.self="lockUser = null">
-        <div x-show="lockUser !== null" x-transition class="w-full max-w-xl rounded-xl border border-slate-700 bg-[#17171b] p-4 text-white shadow-2xl" @click.stop>
+        <div x-show="lockUser !== null" x-transition class="w-full max-w-xl rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl" @click.stop>
             <form method="POST" x-bind:action="lockUser ? lockUser.action : ''" class="space-y-4">
                 @csrf
                 <div>
                     <h2 class="text-sm font-bold">Khóa tài khoản</h2>
-                    <p class="mt-3 text-xs font-semibold text-slate-200">Go Sport - <span x-text="lockUser?.name"></span></p>
+                    <p class="mt-3 text-xs font-semibold text-slate-600">Go Sport - <span x-text="lockUser?.name"></span></p>
                 </div>
 
                 <div>
-                    <p class="mb-2 text-xs font-semibold text-slate-300">Thời gian khóa</p>
+                    <p class="mb-2 text-xs font-semibold text-slate-700">Thời gian khóa</p>
                     <div class="flex gap-2">
-                        <label class="cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold transition" :class="lockType === 'temporary' ? 'border-emerald-400 bg-emerald-400/20 text-emerald-200' : 'border-slate-700 text-slate-300 hover:border-slate-500'">
+                        <label class="cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold transition" :class="lockType === 'temporary' ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200 text-slate-600 hover:border-slate-400'">
                             <input type="radio" name="lock_type" value="temporary" x-model="lockType" class="sr-only">
                             Tạm thời
                         </label>
-                        <label class="cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold transition" :class="lockType === 'permanent' ? 'border-rose-400 bg-rose-500/20 text-rose-200' : 'border-slate-700 text-slate-300 hover:border-slate-500'">
+                        <label class="cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold transition" :class="lockType === 'permanent' ? 'border-rose-600 bg-rose-50 text-rose-700' : 'border-slate-200 text-slate-600 hover:border-slate-400'">
                             <input type="radio" name="lock_type" value="permanent" x-model="lockType" class="sr-only">
                             Vĩnh viễn
                         </label>
@@ -151,17 +151,17 @@
                 </div>
 
                 <div x-show="lockType === 'temporary'" x-transition>
-                    <label for="locked_until" class="mb-1.5 block text-xs font-semibold text-slate-300">Khóa đến</label>
-                    <input id="locked_until" type="datetime-local" name="locked_until" x-model="lockUntil" :required="lockType === 'temporary'" min="{{ now()->format('Y-m-d\\TH:i') }}" class="w-full rounded-lg border border-slate-700 bg-[#17171b] px-3 py-2.5 text-xs text-white focus:border-emerald-400 focus:outline-none">
+                    <label for="locked_until" class="mb-1.5 block text-xs font-semibold text-slate-700">Khóa đến</label>
+                    <input id="locked_until" type="datetime-local" name="locked_until" x-model="lockUntil" :required="lockType === 'temporary'" min="{{ now()->format('Y-m-d\\TH:i') }}" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none">
                 </div>
 
                 <div>
-                    <label for="lock_reason" class="mb-1.5 block text-xs font-semibold text-slate-300">Lý do khóa</label>
-                    <textarea id="lock_reason" name="lock_reason" x-model="lockReason" required rows="4" placeholder="Nhập lý do để lưu audit log" class="w-full resize-y rounded-lg border border-slate-700 bg-[#17171b] px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"></textarea>
+                    <label for="lock_reason" class="mb-1.5 block text-xs font-semibold text-slate-700">Lý do khóa</label>
+                    <textarea id="lock_reason" name="lock_reason" x-model="lockReason" required rows="4" placeholder="Nhập lý do để lưu audit log" class="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"></textarea>
                 </div>
 
                 <div class="flex justify-end gap-2 pt-1">
-                    <button type="button" @click="lockUser = null" class="rounded-lg border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800">Hủy</button>
+                    <button type="button" @click="lockUser = null" class="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">Hủy</button>
                     <button type="submit" class="rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white transition hover:bg-rose-600">Xác nhận khóa</button>
                 </div>
             </form>
