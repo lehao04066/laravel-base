@@ -87,6 +87,8 @@ class AdminVenueController extends Controller
             'closing_time.after' => 'Giờ đóng cửa phải sau giờ mở cửa.',
         ]);
 
+        $initialCourts = (int) ($validated['initial_courts_count'] ?? 4);
+        $venue = DB::transaction(function () use ($validated, $initialCourts) {
         $slug = Str::slug($validated['name']);
         $originalSlug = $slug;
         $counter = 1;
