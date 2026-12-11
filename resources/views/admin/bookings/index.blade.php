@@ -182,7 +182,7 @@
                                         <form method="POST" action="{{ route('admin.bookings.check-in', $b->id) }}" onsubmit="return confirm('Xác nhận khách đã vào sân cho đơn {{ $b->booking_code }}?')">
                                             @csrf
                                             <button type="submit" class="p-2 rounded-xl text-emerald-600 hover:bg-emerald-50 transition" title="Duyệt check-in">
-                                                <span class="material-symbols-outlined text-lg">login</span>
+                                                <span class="material-symbols-outlined text-lg">how_to_reg</span>
                                             </button>
                                         </form>
                                     @elseif($b->status === 'checked_in')
