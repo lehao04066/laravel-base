@@ -161,14 +161,14 @@
             </div>
 
             <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                Từ thời điểm này, cụm sân sẽ không nhận booking mới. Các booking bắt đầu từ thời điểm kế hoạch sẽ được huỷ và tạo yêu cầu hoàn tiền.
+                Cụm sân sẽ ngừng hoạt động ngay. Để trống ngày khóa nếu muốn ngừng vĩnh viễn; các booking tương lai sẽ được huỷ và tạo yêu cầu hoàn tiền.
             </div>
 
             <form method="POST" :action="operation.actionUrl" class="mt-4 space-y-4" novalidate>
                 @csrf
-                <label class="block text-xs font-bold text-slate-700">Thời điểm thực hiện
-                    <input type="datetime-local" name="effective_at" x-model="operation.effectiveAt" class="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
-                    @error('effective_at')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
+                <label class="block text-xs font-bold text-slate-700">Khóa đến (để trống = khóa vĩnh viễn)
+                    <input type="datetime-local" name="locked_until" x-model="operation.lockedUntil" class="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                    @error('locked_until')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
                 </label>
                 <label class="block text-xs font-bold text-slate-700">Lý do và kế hoạch xử lý
                     <textarea name="reason" x-model="operation.reason" rows="3" placeholder="Ví dụ: Bảo trì mặt sân, dự kiến hoàn tất sau 2 ngày..." class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"></textarea>
@@ -176,7 +176,7 @@
                 </label>
                 <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
                     <button type="button" @click="showOperation = false" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Hủy</button>
-                    <button type="submit" class="rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">Lập kế hoạch ngưng</button>
+                    <button type="submit" class="rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">Xác nhận ngừng</button>
                 </div>
             </form>
         </div>
@@ -188,15 +188,13 @@
         function venueOperationManager() {
             return {
                 showOperation: false,
-                operation: { id: null, name: '', actionUrl: '', effectiveAt: '', reason: '' },
+                operation: { id: null, name: '', actionUrl: '', lockedUntil: '', reason: '' },
                 openOperation(venue) {
-                    const date = new Date(Date.now() + 60000);
-                    const effectiveAt = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
                     this.operation = {
                         id: venue.id,
                         name: venue.name,
                         actionUrl: @js(url('/admin/venues')) + '/' + venue.id + '/toggle',
-                        effectiveAt,
+                        lockedUntil: '',
                         reason: '',
                     };
                     this.showOperation = true;
