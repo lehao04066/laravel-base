@@ -55,7 +55,7 @@
                     {{ ['wallet' => 'Ví GoSport', 'vietqr' => 'VietQR', 'cash' => 'Tiền mặt', 'vnpay' => 'VNPay', 'pay_at_venue' => 'Thanh toán tại sân'][$booking->payment_method] ?? $booking->payment_method }}
                 </span>
                 <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
-                    {{ $booking->payment_status === 'paid' ? 'Đã thanh toán đủ' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa thanh toán') }}
+                    {{ $booking->payment_status === 'paid' ? 'Đã thanh toán đủ' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa xác nhận') }}
                 </span>
             </div>
         </div>
