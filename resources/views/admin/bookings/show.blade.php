@@ -43,7 +43,7 @@
                     </span>
                 @elseif($booking->status === 'confirmed')
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200">
-                        <span class="w-2 h-2 rounded-full bg-amber-500"></span> Chưa xác nhận do chưa thanh toán
+                        <span class="w-2 h-2 rounded-full bg-amber-500"></span> Chưa xác nhận
                     </span>
                 @elseif($booking->status === 'cancelled')
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 text-xs font-bold border border-rose-200">
@@ -59,7 +59,7 @@
                     {{ ['wallet' => 'Ví GoSport', 'vietqr' => 'VietQR', 'cash' => 'Tiền mặt', 'vnpay' => 'VNPay', 'pay_at_venue' => 'Thanh toán tại sân'][$booking->payment_method] ?? $booking->payment_method }}
                 </span>
                 <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
-                    {{ $booking->payment_status === 'paid' ? 'Đã thanh toán đủ' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa xác nhận') }}
+                    {{ $booking->payment_status === 'paid' ? 'Đã thanh toán đủ' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa thanh toán') }}
                 </span>
             </div>
         </div>
