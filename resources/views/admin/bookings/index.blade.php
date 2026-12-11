@@ -155,6 +155,10 @@
                                     <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 font-bold text-[11px]">
                                         <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Chưa xác nhận
                                     </span>
+                                @elseif($b->status === 'checked_in')
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 font-bold text-[11px]">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-violet-500"></span> Đã vào sân
+                                    </span>
                                 @elseif($b->status === 'cancelled')
                                     <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-[11px]">
                                         <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Đã hủy
@@ -173,6 +177,19 @@
                                     <a href="{{ route('admin.bookings.show', $b->id) }}" class="p-2 rounded-xl text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition" title="Xem chi tiết đơn">
                                         <span class="material-symbols-outlined text-lg">visibility</span>
                                     </a>
+
+                                    @if($b->status === 'confirmed' && $b->payment_status === 'paid')
+                                        <form method="POST" action="{{ route('admin.bookings.check-in', $b->id) }}" onsubmit="return confirm('Xác nhận khách đã vào sân cho đơn {{ $b->booking_code }}?')">
+                                            @csrf
+                                            <button type="submit" class="p-2 rounded-xl text-emerald-600 hover:bg-emerald-50 transition" title="Duyệt check-in">
+                                                <span class="material-symbols-outlined text-lg">login</span>
+                                            </button>
+                                        </form>
+                                    @elseif($b->status === 'checked_in')
+                                        <span class="p-2 rounded-xl text-violet-600" title="Đã check-in">
+                                            <span class="material-symbols-outlined text-lg">check_circle</span>
+                                        </span>
+                                    @endif
 
                                     @if($b->status === 'confirmed')
                                         <button type="button" onclick="cancelBookingPrompt({{ $b->id }}, '{{ $b->booking_code }}')" class="p-2 rounded-xl text-rose-600 hover:bg-rose-50 transition" title="Hủy đơn đặt sân">
