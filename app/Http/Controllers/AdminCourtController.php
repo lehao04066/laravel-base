@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Court;
 use App\Models\Venue;
+use App\Services\VenueOperationService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 class AdminCourtController extends Controller
@@ -65,24 +67,81 @@ class AdminCourtController extends Controller
         return back()->with('success', "Đã cập nhật sân \"{$court->name}\" thành công!");
     }
 
-    public function toggleActive(int $id)
+    public function toggleActive(Request $request, VenueOperationService $operationService, int $id)
     {
         $court = Court::findOrFail($id);
         $this->authorizeVenue((int) $court->venue_id);
-        $court->is_active = !$court->is_active;
-        $court->save();
 
-        $statusStr = $court->is_active ? 'hoạt động' : 'ngừng hoạt động';
-        return back()->with('success', "Đã chuyển sân \"{$court->name}\" sang trạng thái: {$statusStr}.");
+        if (! $court->is_active) {
+            $operationService->reactivateCourt($court);
+
+            return back()->with('success', "Đã kích hoạt lại sân \"{$court->name}\" và huỷ các kế hoạch đang chờ.");
+        }
+
+        $validated = $request->validate([
+            'locked_until' => ['nullable', 'date_format:Y-m-d\\TH:i'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ], [
+            'locked_until.date_format' => 'Thời điểm mở lại không đúng định dạng.',
+            'reason.required' => 'Vui lòng nhập lý do ngưng hoạt động để lập kế hoạch huỷ booking.',
+        ]);
+
+        $effectiveAt = now();
+        $restoreAt = filled($validated['locked_until'] ?? null)
+            ? Carbon::createFromFormat('Y-m-d\\TH:i', $validated['locked_until'])
+            : null;
+        if ($restoreAt && $restoreAt->lte($effectiveAt)) {
+            return back()->withErrors(['locked_until' => 'Thời điểm mở lại phải sau thời điểm hiện tại.'])->withInput();
+        }
+
+        $plan = $operationService->scheduleCourtAction(
+            $court,
+            'deactivate',
+            $effectiveAt,
+            $validated['reason'],
+            $request->user(),
+            $restoreAt
+        );
+        $operationService->executeDuePlans();
+        $plan->refresh();
+
+        return back()->with('success', $restoreAt
+            ? "Đã ngưng sân \"{$court->name}\" đến {$restoreAt->format('d/m/Y H:i')} và xử lý booking theo kế hoạch."
+            : "Đã ngưng vĩnh viễn sân \"{$court->name}\" và xử lý booking theo kế hoạch.");
     }
 
-    public function destroy(int $id)
+    public function destroy(Request $request, VenueOperationService $operationService, int $id)
     {
         $court = Court::findOrFail($id);
         $this->authorizeVenue((int) $court->venue_id);
-        $name = $court->name;
-        $court->delete();
 
-        return back()->with('success', "Đã xóa sân con \"{$name}\"!");
+        $validated = $request->validate([
+            'effective_at' => ['required', 'date_format:Y-m-d\\TH:i'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ], [
+            'effective_at.required' => 'Vui lòng chọn thời điểm xoá sân.',
+            'effective_at.date_format' => 'Thời điểm xoá sân không đúng định dạng.',
+            'reason.required' => 'Vui lòng nhập lý do xoá để lập kế hoạch huỷ booking.',
+        ]);
+
+        $effectiveAt = Carbon::createFromFormat('Y-m-d\\TH:i', $validated['effective_at']);
+        if ($effectiveAt->lt(now()->startOfMinute())) {
+            return back()->withErrors(['effective_at' => 'Thời điểm thực hiện phải từ hiện tại trở đi.'])->withInput();
+        }
+
+        $name = $court->name;
+        $plan = $operationService->scheduleCourtAction(
+            $court,
+            'delete',
+            $effectiveAt,
+            $validated['reason'],
+            $request->user()
+        );
+        $operationService->executeDuePlans();
+        $plan->refresh();
+
+        return back()->with('success', $plan->status === 'executed'
+            ? "Đã xoá sân con \"{$name}\" và xử lý booking theo kế hoạch."
+            : "Đã lập kế hoạch xoá sân con \"{$name}\" vào {$effectiveAt->format('d/m/Y H:i')}.");
     }
 }

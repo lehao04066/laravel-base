@@ -4,7 +4,11 @@
 @section('page_title', 'Chỉnh Sửa: ' . $venue->name)
 
 @section('content')
-<div class="space-y-8 max-w-6xl mx-auto">
+@push('styles')
+    <style>[x-cloak] { display: none !important; }</style>
+@endpush
+
+<div class="space-y-8 max-w-6xl mx-auto" x-data="venueOperationManager()" @if(($errors->has('reason') || $errors->has('locked_until') || $errors->has('effective_at')) && old('operation_id')) x-init="restoreOperation({ target: @js(old('operation_target', 'court')), id: @js(old('operation_id')), name: @js(old('operation_name')), action: @js(old('operation_action', 'deactivate')), effectiveAt: @js(old('effective_at', '')), lockedUntil: @js(old('locked_until', '')), reason: @js(old('reason', '')) })" @endif>
     <!-- Top Action Ribbon -->
     <div class="flex items-center justify-between">
         <a href="{{ route('admin.venues.index') }}" class="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-800 transition">
@@ -18,13 +22,20 @@
                 <span>Xem Trang Khách</span>
             </a>
 
-            <form method="POST" action="{{ route('admin.venues.toggle', $venue->id) }}">
-                @csrf
-                <button type="submit" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition shadow-xs {{ $venue->is_active ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100' : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100' }}">
-                    <span class="material-symbols-outlined text-base">{{ $venue->is_active ? 'pause_circle' : 'play_circle' }}</span>
-                    <span>{{ $venue->is_active ? 'Ngừng hoạt động' : 'Kích hoạt lại' }}</span>
+            @if($venue->is_active)
+                <button type="button" @click="openOperation({ target: 'venue', id: {{ $venue->id }}, name: @js($venue->name), action: 'deactivate' })" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 text-xs font-bold transition shadow-xs">
+                    <span class="material-symbols-outlined text-base">pause_circle</span>
+                    <span>Ngừng hoạt động</span>
                 </button>
-            </form>
+            @else
+                <form method="POST" action="{{ route('admin.venues.toggle', $venue->id) }}">
+                    @csrf
+                    <button type="submit" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 text-xs font-bold transition shadow-xs">
+                        <span class="material-symbols-outlined text-base">play_circle</span>
+                        <span>Kích hoạt lại</span>
+                    </button>
+                </form>
+            @endif
         </div>
     </div>
 
@@ -231,20 +242,22 @@
                                         <span class="material-symbols-outlined text-base">edit</span>
                                     </button>
 
-                                    <form method="POST" action="{{ route('admin.courts.toggle', $c->id) }}">
-                                        @csrf
-                                        <button type="submit" class="p-1.5 rounded-lg transition {{ $c->is_active ? 'text-amber-600 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50' }}" title="{{ $c->is_active ? 'Ngừng hoạt động sân' : 'Kích hoạt lại sân' }}">
-                                            <span class="material-symbols-outlined text-base">{{ $c->is_active ? 'pause_circle' : 'play_circle' }}</span>
+                                    @if($c->is_active)
+                                        <button type="button" @click="openOperation({ target: 'court', id: {{ $c->id }}, name: @js($c->name), action: 'deactivate' })" class="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 transition" title="Ngừng hoạt động sân">
+                                            <span class="material-symbols-outlined text-base">pause_circle</span>
                                         </button>
-                                    </form>
+                                    @else
+                                        <form method="POST" action="{{ route('admin.courts.toggle', $c->id) }}">
+                                            @csrf
+                                            <button type="submit" class="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition" title="Kích hoạt lại sân">
+                                                <span class="material-symbols-outlined text-base">play_circle</span>
+                                            </button>
+                                        </form>
+                                    @endif
 
-                                    <form method="POST" action="{{ route('admin.courts.destroy', $c->id) }}" onsubmit="return confirm('Bạn có chắc muốn xóa sân con này?')">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="p-1.5 text-rose-500 hover:text-rose-700 rounded-lg hover:bg-rose-50 transition" title="Xóa sân">
-                                            <span class="material-symbols-outlined text-base">delete</span>
-                                        </button>
-                                    </form>
+                                    <button type="button" @click="openOperation({ target: 'court', id: {{ $c->id }}, name: @js($c->name), action: 'delete' })" class="p-1.5 text-rose-500 hover:text-rose-700 rounded-lg hover:bg-rose-50 transition" title="Lập kế hoạch xoá sân">
+                                        <span class="material-symbols-outlined text-base">delete</span>
+                                    </button>
                                 </div>
                             </td>
                         </tr>
@@ -259,5 +272,83 @@
             </table>
         </div>
     </div>
+<div x-cloak x-show="showOperation" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4" @keydown.escape.window="showOperation = false">
+    <div class="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl" @click.outside="showOperation = false">
+        <div class="flex items-start justify-between gap-4">
+            <div>
+                <h2 class="text-lg font-black text-slate-900" x-text="operation.action === 'delete' ? 'Lập kế hoạch xoá sân' : 'Lập kế hoạch ngưng hoạt động'"></h2>
+                <p class="mt-1 text-xs text-slate-500"><span x-text="operation.target === 'venue' ? 'Cụm sân' : 'Sân con'"></span>: <span class="font-bold text-slate-800" x-text="operation.name"></span></p>
+            </div>
+            <button type="button" @click="showOperation = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><span class="material-symbols-outlined">close</span></button>
+        </div>
+
+        <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+            <span x-text="operation.action === 'delete' ? 'Sân sẽ bị xoá mềm sau thời điểm này.' : 'Sân sẽ ngừng hoạt động ngay; để trống ngày khóa nếu muốn ngừng vĩnh viễn.'"></span>
+            Các booking tương lai bị ảnh hưởng sẽ được huỷ và tạo yêu cầu hoàn tiền.
+        </div>
+
+        <form method="POST" :action="operation.actionUrl" class="mt-4 space-y-4" novalidate>
+            @csrf
+            <input type="hidden" name="operation_target" x-model="operation.target">
+            <input type="hidden" name="operation_id" x-model="operation.id">
+            <input type="hidden" name="operation_name" x-model="operation.name">
+            <input type="hidden" name="operation_action" x-model="operation.action">
+            <template x-if="operation.action === 'delete'"><input type="hidden" name="_method" value="DELETE"></template>
+            <template x-if="operation.action === 'delete'">
+                <label class="block text-xs font-bold text-slate-700">Thời điểm xoá
+                    <input type="datetime-local" name="effective_at" x-model="operation.effectiveAt" class="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                    @error('effective_at')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
+                </label>
+            </template>
+            <template x-if="operation.action !== 'delete'">
+                <label class="block text-xs font-bold text-slate-700">Khóa đến (để trống = khóa vĩnh viễn)
+                    <input type="datetime-local" name="locked_until" x-model="operation.lockedUntil" class="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                    @error('locked_until')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
+                </label>
+            </template>
+            <label class="block text-xs font-bold text-slate-700">Lý do và kế hoạch xử lý
+                <textarea name="reason" x-model="operation.reason" rows="3" placeholder="Ví dụ: Bảo trì mặt sân, dự kiến hoàn tất sau 2 ngày..." class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"></textarea>
+                @error('reason')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
+            </label>
+            <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                <button type="button" @click="showOperation = false" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Hủy</button>
+                <button type="submit" class="rounded-xl px-4 py-2 text-sm font-bold text-white" :class="operation.action === 'delete' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-600 hover:bg-amber-700'" x-text="operation.action === 'delete' ? 'Lập kế hoạch xoá' : 'Lập kế hoạch ngưng'"></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@push('scripts')
+    <script>
+        function venueOperationManager() {
+            return {
+                showOperation: false,
+                operation: { target: '', id: null, name: '', action: '', actionUrl: '', effectiveAt: '', lockedUntil: '', reason: '' },
+                openOperation(operation) {
+                    const baseUrl = operation.target === 'venue' ? @js(url('/admin/venues')) : @js(url('/admin/courts'));
+                    const date = new Date(Date.now() + 60000);
+                    const effectiveAt = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+                    this.operation = {
+                        target: operation.target,
+                        id: operation.id,
+                        name: operation.name,
+                        action: operation.action,
+                        actionUrl: baseUrl + '/' + operation.id + (operation.action === 'deactivate' ? '/toggle' : ''),
+                        effectiveAt: operation.action === 'delete' ? effectiveAt : '',
+                        lockedUntil: '',
+                        reason: '',
+                    };
+                    this.showOperation = true;
+                },
+                restoreOperation(operation) {
+                    this.openOperation(operation);
+                    this.operation.effectiveAt = operation.effectiveAt;
+                    this.operation.lockedUntil = operation.lockedUntil;
+                    this.operation.reason = operation.reason;
+                },
+            };
+        }
+    </script>
+@endpush
 </div>
 @endsection

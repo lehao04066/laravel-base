@@ -296,16 +296,19 @@
             </div>
 
             <div class="mt-4">
-                <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Mã khuyến mãi</label>
-                <div class="flex flex-col sm:flex-row gap-2">
-                    <input type="text" name="voucher_code" value="{{ old('voucher_code') }}" placeholder="Nhập mã voucher, ví dụ GOSPORT20" class="flex-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm uppercase font-bold tracking-wider focus:outline-none focus:border-blue-600 focus:bg-white transition">
-                    <a href="{{ route('promotions.index') }}" target="_blank" class="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold hover:bg-amber-100 transition">
-                        <span class="material-symbols-outlined text-base">local_offer</span>
-                        Xem mã đang có
-                    </a>
-                </div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Chọn voucher của bạn</label>
+                <select name="voucher_code" class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 focus:outline-none focus:border-blue-600 transition">
+                    <option value="">Không sử dụng voucher</option>
+                    @forelse($savedVouchers as $voucher)
+                        <option value="{{ $voucher->code }}" @selected(old('voucher_code') === $voucher->code)>
+                            {{ $voucher->code }} - {{ $voucher->title }} - Giảm {{ number_format((float) $voucher->discount_value, 0, ',', '.') }}{{ $voucher->discount_type === 'percent' ? '%' : 'đ' }}
+                        </option>
+                    @empty
+                        <option value="" disabled>Bạn chưa có voucher đã lưu</option>
+                    @endforelse
+                </select>
                 @error('voucher_code')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
-                <p class="mt-2 text-[11px] text-slate-500">Mã sẽ được kiểm tra lại trên hệ thống và tự động trừ vào tổng tiền nếu đủ điều kiện.</p>
+                <p class="mt-2 text-[11px] text-slate-500">Chỉ hiển thị voucher bạn đã lưu, còn hạn và chưa sử dụng. Hệ thống vẫn kiểm tra lại điều kiện khi đặt sân.</p>
             </div>
 
         </div>

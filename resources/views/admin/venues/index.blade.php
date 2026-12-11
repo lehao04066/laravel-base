@@ -4,7 +4,11 @@
 @section('page_title', 'Quản Lý Cụm Sân & Sân Con')
 
 @section('content')
-<div class="space-y-6">
+@push('styles')
+    <style>[x-cloak] { display: none !important; }</style>
+@endpush
+
+<div class="space-y-6" x-data="venueOperationManager()" @if(($errors->has('reason') || $errors->has('locked_until')) && old('operation_id')) x-init="restoreOperation({ id: @js(old('operation_id')), name: @js(old('operation_name')), lockedUntil: @js(old('locked_until', '')), reason: @js(old('reason', '')) })" @endif>
     <!-- Top Action Ribbon -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div>
@@ -109,12 +113,18 @@
                                         <span class="material-symbols-outlined text-lg">edit</span>
                                     </a>
 
-                                    <form method="POST" action="{{ route('admin.venues.toggle', $v->id) }}" onsubmit="return confirm('Bạn có chắc chắn muốn thay đổi trạng thái cụm sân này?')">
-                                        @csrf
-                                        <button type="submit" class="p-2 rounded-xl {{ $v->is_active ? 'text-amber-600 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50' }} transition" title="{{ $v->is_active ? 'Ngừng hoạt động' : 'Kích hoạt lại' }}">
-                                            <span class="material-symbols-outlined text-lg">{{ $v->is_active ? 'pause_circle' : 'play_circle' }}</span>
+                                    @if($v->is_active)
+                                        <button type="button" @click="openOperation({ id: {{ $v->id }}, name: @js($v->name), action: 'deactivate' })" class="p-2 rounded-xl text-amber-600 hover:bg-amber-50 transition" title="Ngừng hoạt động">
+                                            <span class="material-symbols-outlined text-lg">pause_circle</span>
                                         </button>
-                                    </form>
+                                    @else
+                                        <form method="POST" action="{{ route('admin.venues.toggle', $v->id) }}">
+                                            @csrf
+                                            <button type="submit" class="p-2 rounded-xl text-emerald-600 hover:bg-emerald-50 transition" title="Kích hoạt lại">
+                                                <span class="material-symbols-outlined text-lg">play_circle</span>
+                                            </button>
+                                        </form>
+                                    @endif
 
                                     <a href="{{ route('venues.show', $v->slug) }}" target="_blank" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" title="Xem trên trang khách">
                                         <span class="material-symbols-outlined text-lg">visibility</span>
@@ -139,5 +149,65 @@
             </div>
         @endif
     </div>
+
+    <div x-cloak x-show="showOperation" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4" @keydown.escape.window="showOperation = false">
+        <div class="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl" @click.outside="showOperation = false">
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <h2 class="text-lg font-black text-slate-900">Lập kế hoạch ngưng hoạt động</h2>
+                    <p class="mt-1 text-xs text-slate-500">Cụm sân: <span class="font-bold text-slate-800" x-text="operation.name"></span></p>
+                </div>
+                <button type="button" @click="showOperation = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><span class="material-symbols-outlined">close</span></button>
+            </div>
+
+            <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                Cụm sân sẽ ngừng hoạt động ngay. Để trống ngày khóa nếu muốn ngừng vĩnh viễn; các booking tương lai sẽ được huỷ và tạo yêu cầu hoàn tiền.
+            </div>
+
+            <form method="POST" :action="operation.actionUrl" class="mt-4 space-y-4" novalidate>
+                @csrf
+                <input type="hidden" name="operation_id" x-model="operation.id">
+                <input type="hidden" name="operation_name" x-model="operation.name">
+                <label class="block text-xs font-bold text-slate-700">Khóa đến (để trống = khóa vĩnh viễn)
+                    <input type="datetime-local" name="locked_until" x-model="operation.lockedUntil" class="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                    @error('locked_until')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
+                </label>
+                <label class="block text-xs font-bold text-slate-700">Lý do và kế hoạch xử lý
+                    <textarea name="reason" x-model="operation.reason" rows="3" placeholder="Ví dụ: Bảo trì mặt sân, dự kiến hoàn tất sau 2 ngày..." class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"></textarea>
+                    @error('reason')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
+                </label>
+                <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                    <button type="button" @click="showOperation = false" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Hủy</button>
+                    <button type="submit" class="rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">Xác nhận ngừng</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
+
+@push('scripts')
+    <script>
+        function venueOperationManager() {
+            return {
+                showOperation: false,
+                operation: { id: null, name: '', actionUrl: '', lockedUntil: '', reason: '' },
+                openOperation(venue) {
+                    this.operation = {
+                        id: venue.id,
+                        name: venue.name,
+                        actionUrl: @js(url('/admin/venues')) + '/' + venue.id + '/toggle',
+                        lockedUntil: '',
+                        reason: '',
+                    };
+                    this.showOperation = true;
+                },
+                restoreOperation(venue) {
+                    this.openOperation(venue);
+                    this.operation.lockedUntil = venue.lockedUntil;
+                    this.operation.reason = venue.reason;
+                },
+            };
+        }
+    </script>
+@endpush
 @endsection

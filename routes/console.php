@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('bookings:complete-expired')->everyMinute();
+Schedule::command('venues:execute-operation-plans')->everyMinute();

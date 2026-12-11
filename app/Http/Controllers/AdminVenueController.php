@@ -6,6 +6,8 @@ use App\Models\Court;
 use App\Models\CourtType;
 use App\Models\OperatingHour;
 use App\Models\Venue;
+use App\Services\VenueOperationService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -85,6 +87,8 @@ class AdminVenueController extends Controller
             'closing_time.after' => 'Giờ đóng cửa phải sau giờ mở cửa.',
         ]);
 
+        $initialCourts = (int) ($validated['initial_courts_count'] ?? 4);
+        $venue = DB::transaction(function () use ($validated, $initialCourts) {
         $slug = Str::slug($validated['name']);
         $originalSlug = $slug;
         $counter = 1;
@@ -197,14 +201,46 @@ class AdminVenueController extends Controller
         return back()->with('success', "Đã cập nhật thông tin cụm sân {$venue->name} thành công!");
     }
 
-    public function toggleActive(int $id)
+    public function toggleActive(Request $request, VenueOperationService $operationService, int $id)
     {
         $venue = Venue::accessibleTo(request()->user())->findOrFail($id);
-        $venue->is_active = !$venue->is_active;
-        $venue->save();
 
-        $statusStr = $venue->is_active ? 'hoạt động' : 'ngừng hoạt động';
-        return back()->with('success', "Đã chuyển trạng thái cụm sân {$venue->name} sang: {$statusStr}.");
+        if (! $venue->is_active) {
+            $operationService->reactivateVenue($venue);
+
+            return back()->with('success', "Đã kích hoạt lại cụm sân {$venue->name} và huỷ các kế hoạch đang chờ.");
+        }
+
+        $validated = $request->validate([
+            'locked_until' => ['nullable', 'date_format:Y-m-d\\TH:i'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ], [
+            'locked_until.date_format' => 'Thời điểm mở lại không đúng định dạng.',
+            'reason.required' => 'Vui lòng nhập lý do ngưng hoạt động để lập kế hoạch huỷ booking.',
+        ]);
+
+        $effectiveAt = now();
+        $restoreAt = filled($validated['locked_until'] ?? null)
+            ? Carbon::createFromFormat('Y-m-d\\TH:i', $validated['locked_until'])
+            : null;
+        if ($restoreAt && $restoreAt->lte($effectiveAt)) {
+            return back()->withErrors(['locked_until' => 'Thời điểm mở lại phải sau thời điểm hiện tại.'])->withInput();
+        }
+
+        $plan = $operationService->scheduleVenueAction(
+            $venue,
+            'deactivate',
+            $effectiveAt,
+            $validated['reason'],
+            $request->user(),
+            $restoreAt
+        );
+        $operationService->executeDuePlans();
+        $plan->refresh();
+
+        return back()->with('success', $restoreAt
+            ? "Đã ngưng cụm sân {$venue->name} đến {$restoreAt->format('d/m/Y H:i')} và xử lý booking theo kế hoạch."
+            : "Đã ngưng vĩnh viễn cụm sân {$venue->name} và xử lý booking theo kế hoạch.");
     }
 
     private function publicStorageUrl(Request $request, string $path): string
