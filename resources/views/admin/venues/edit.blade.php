@@ -8,7 +8,7 @@
     <style>[x-cloak] { display: none !important; }</style>
 @endpush
 
-<div class="space-y-8 max-w-6xl mx-auto" x-data="venueOperationManager()">
+<div class="space-y-8 max-w-6xl mx-auto" x-data="venueOperationManager()" @if(($errors->has('reason') || $errors->has('locked_until') || $errors->has('effective_at')) && old('operation_id')) x-init="restoreOperation({ target: @js(old('operation_target', 'court')), id: @js(old('operation_id')), name: @js(old('operation_name')), action: @js(old('operation_action', 'deactivate')), effectiveAt: @js(old('effective_at', '')), lockedUntil: @js(old('locked_until', '')), reason: @js(old('reason', '')) })" @endif>
     <!-- Top Action Ribbon -->
     <div class="flex items-center justify-between">
         <a href="{{ route('admin.venues.index') }}" class="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-800 transition">
@@ -289,6 +289,10 @@
 
         <form method="POST" :action="operation.actionUrl" class="mt-4 space-y-4" novalidate>
             @csrf
+            <input type="hidden" name="operation_target" x-model="operation.target">
+            <input type="hidden" name="operation_id" x-model="operation.id">
+            <input type="hidden" name="operation_name" x-model="operation.name">
+            <input type="hidden" name="operation_action" x-model="operation.action">
             <template x-if="operation.action === 'delete'"><input type="hidden" name="_method" value="DELETE"></template>
             <template x-if="operation.action === 'delete'">
                 <label class="block text-xs font-bold text-slate-700">Thời điểm xoá
@@ -335,6 +339,12 @@
                         reason: '',
                     };
                     this.showOperation = true;
+                },
+                restoreOperation(operation) {
+                    this.openOperation(operation);
+                    this.operation.effectiveAt = operation.effectiveAt;
+                    this.operation.lockedUntil = operation.lockedUntil;
+                    this.operation.reason = operation.reason;
                 },
             };
         }
