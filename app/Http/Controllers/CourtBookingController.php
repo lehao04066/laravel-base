@@ -59,9 +59,20 @@ class CourtBookingController extends Controller
             ])->values())
             ->all();
 
+        $savedVouchers = Auth::check()
+            ? Auth::user()->savedVouchers()
+                ->where('vouchers.is_active', true)
+                ->whereDate('vouchers.start_date', '<=', now())
+                ->whereDate('vouchers.end_date', '>=', now())
+                ->whereColumn('vouchers.used_count', '<', 'vouchers.usage_limit')
+                ->whereDoesntHave('redemptions', fn ($query) => $query->where('user_id', Auth::id()))
+                ->orderBy('vouchers.end_date')
+                ->get()
+            : collect();
+
         return view('customer.venue_detail', compact(
             'venue', 'courts', 'selectedDate', 'courtSlotsData', 'timeFilters',
-            'selectedTimeSlot', 'slotAvailabilityByCourt'
+            'selectedTimeSlot', 'slotAvailabilityByCourt', 'savedVouchers'
         ));
     }
 
