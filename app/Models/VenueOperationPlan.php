@@ -12,6 +12,7 @@ class VenueOperationPlan extends Model
         'court_id',
         'action',
         'effective_at',
+        'restore_at',
         'reason',
         'cancel_bookings',
         'status',
@@ -22,6 +23,7 @@ class VenueOperationPlan extends Model
 
     protected $casts = [
         'effective_at' => 'datetime',
+        'restore_at' => 'datetime',
         'executed_at' => 'datetime',
         'cancel_bookings' => 'boolean',
     ];
