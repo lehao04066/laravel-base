@@ -6,6 +6,8 @@ use App\Models\Court;
 use App\Models\CourtType;
 use App\Models\OperatingHour;
 use App\Models\Venue;
+use App\Services\VenueOperationService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -197,14 +199,43 @@ class AdminVenueController extends Controller
         return back()->with('success', "Đã cập nhật thông tin cụm sân {$venue->name} thành công!");
     }
 
-    public function toggleActive(int $id)
+    public function toggleActive(Request $request, VenueOperationService $operationService, int $id)
     {
         $venue = Venue::accessibleTo(request()->user())->findOrFail($id);
-        $venue->is_active = !$venue->is_active;
-        $venue->save();
 
-        $statusStr = $venue->is_active ? 'hoạt động' : 'ngừng hoạt động';
-        return back()->with('success', "Đã chuyển trạng thái cụm sân {$venue->name} sang: {$statusStr}.");
+        if (! $venue->is_active) {
+            $operationService->reactivateVenue($venue);
+
+            return back()->with('success', "Đã kích hoạt lại cụm sân {$venue->name} và huỷ các kế hoạch đang chờ.");
+        }
+
+        $validated = $request->validate([
+            'effective_at' => ['required', 'date_format:Y-m-d\\TH:i'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ], [
+            'effective_at.required' => 'Vui lòng chọn thời điểm bắt đầu ngưng hoạt động.',
+            'effective_at.date_format' => 'Thời điểm ngưng hoạt động không đúng định dạng.',
+            'reason.required' => 'Vui lòng nhập lý do ngưng hoạt động để lập kế hoạch huỷ booking.',
+        ]);
+
+        $effectiveAt = Carbon::createFromFormat('Y-m-d\\TH:i', $validated['effective_at']);
+        if ($effectiveAt->lt(now()->startOfMinute())) {
+            return back()->withErrors(['effective_at' => 'Thời điểm thực hiện phải từ hiện tại trở đi.'])->withInput();
+        }
+
+        $plan = $operationService->scheduleVenueAction(
+            $venue,
+            'deactivate',
+            $effectiveAt,
+            $validated['reason'],
+            $request->user()
+        );
+        $operationService->executeDuePlans();
+        $plan->refresh();
+
+        return back()->with('success', $plan->status === 'executed'
+            ? "Đã ngưng hoạt động cụm sân {$venue->name} và xử lý booking theo kế hoạch."
+            : "Đã lập kế hoạch ngưng hoạt động cụm sân {$venue->name} vào {$effectiveAt->format('d/m/Y H:i')}.");
     }
 
     private function publicStorageUrl(Request $request, string $path): string
