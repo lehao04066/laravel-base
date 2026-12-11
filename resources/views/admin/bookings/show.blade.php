@@ -37,9 +37,13 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                @if($booking->status === 'confirmed')
+                @if($booking->status === 'confirmed' && $booking->payment_status === 'paid')
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
                         <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đã xác nhận
+                    </span>
+                @elseif($booking->status === 'confirmed')
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200">
+                        <span class="w-2 h-2 rounded-full bg-amber-500"></span> Chưa xác nhận do chưa thanh toán
                     </span>
                 @elseif($booking->status === 'cancelled')
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 text-xs font-bold border border-rose-200">
