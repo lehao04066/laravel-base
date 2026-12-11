@@ -23,7 +23,8 @@ class VenueOperationService
         string $action,
         Carbon $effectiveAt,
         string $reason,
-        User $user
+        User $user,
+        ?Carbon $restoreAt = null
     ): VenueOperationPlan {
         $this->assertAction($action);
         $this->assertNoPendingPlan((int) $venue->id, null);
@@ -32,6 +33,7 @@ class VenueOperationService
             'venue_id' => $venue->id,
             'action' => $action,
             'effective_at' => $effectiveAt,
+            'restore_at' => $restoreAt,
             'reason' => $reason,
             'cancel_bookings' => true,
             'status' => 'pending',
@@ -49,7 +51,8 @@ class VenueOperationService
         string $action,
         Carbon $effectiveAt,
         string $reason,
-        User $user
+        User $user,
+        ?Carbon $restoreAt = null
     ): VenueOperationPlan {
         $this->assertAction($action);
         $this->assertNoPendingPlan((int) $court->venue_id, (int) $court->id);
@@ -59,6 +62,7 @@ class VenueOperationService
             'court_id' => $court->id,
             'action' => $action,
             'effective_at' => $effectiveAt,
+            'restore_at' => $restoreAt,
             'reason' => $reason,
             'cancel_bookings' => true,
             'status' => 'pending',
@@ -74,12 +78,14 @@ class VenueOperationService
     public function reactivateVenue(Venue $venue): void
     {
         $this->cancelPendingPlans((int) $venue->id, null);
+        $this->cancelScheduledRestorations((int) $venue->id, null);
         $venue->update(['is_active' => true]);
     }
 
     public function reactivateCourt(Court $court): void
     {
         $this->cancelPendingPlans((int) $court->venue_id, (int) $court->id);
+        $this->cancelScheduledRestorations((int) $court->venue_id, (int) $court->id);
         $court->update(['is_active' => true]);
     }
 
@@ -99,7 +105,55 @@ class VenueOperationService
             }
         }
 
+        $executed += $this->restoreDueTargets($limit);
+
         return $executed;
+    }
+
+    private function restoreDueTargets(int $limit): int
+    {
+        $plans = VenueOperationPlan::query()
+            ->where('status', 'executed')
+            ->where('action', 'deactivate')
+            ->whereNotNull('restore_at')
+            ->where('restore_at', '<=', now())
+            ->orderBy('restore_at')
+            ->limit($limit)
+            ->get();
+        $restored = 0;
+
+        foreach ($plans as $plan) {
+            $restored += (int) DB::transaction(function () use ($plan): bool {
+                $lockedPlan = VenueOperationPlan::whereKey($plan->id)->lockForUpdate()->first();
+                if (! $lockedPlan || $lockedPlan->status !== 'executed' || ! $lockedPlan->restore_at?->lte(now())) {
+                    return false;
+                }
+
+                if ($lockedPlan->court_id) {
+                    $court = Court::withTrashed()->lockForUpdate()->find($lockedPlan->court_id);
+                    if (! $court || $court->trashed()) {
+                        $lockedPlan->update(['status' => 'cancelled']);
+
+                        return false;
+                    }
+                    $court->update(['is_active' => true]);
+                } else {
+                    $venue = Venue::withTrashed()->lockForUpdate()->find($lockedPlan->venue_id);
+                    if (! $venue || $venue->trashed()) {
+                        $lockedPlan->update(['status' => 'cancelled']);
+
+                        return false;
+                    }
+                    $venue->update(['is_active' => true]);
+                }
+
+                $lockedPlan->update(['status' => 'restored']);
+
+                return true;
+            });
+        }
+
+        return $restored;
     }
 
     public function executePlan(VenueOperationPlan $plan): bool
@@ -210,6 +264,18 @@ class VenueOperationService
     {
         VenueOperationPlan::query()
             ->where('status', 'pending')
+            ->where('venue_id', $venueId)
+            ->when($courtId, fn ($query) => $query->where('court_id', $courtId))
+            ->when(! $courtId, fn ($query) => $query->whereNull('court_id'))
+            ->update(['status' => 'cancelled']);
+    }
+
+    private function cancelScheduledRestorations(int $venueId, ?int $courtId): void
+    {
+        VenueOperationPlan::query()
+            ->where('status', 'executed')
+            ->where('action', 'deactivate')
+            ->whereNotNull('restore_at')
             ->where('venue_id', $venueId)
             ->when($courtId, fn ($query) => $query->where('court_id', $courtId))
             ->when(! $courtId, fn ($query) => $query->whereNull('court_id'))
