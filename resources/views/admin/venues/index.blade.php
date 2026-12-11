@@ -8,7 +8,7 @@
     <style>[x-cloak] { display: none !important; }</style>
 @endpush
 
-<div class="space-y-6" x-data="venueOperationManager()">
+<div class="space-y-6" x-data="venueOperationManager()" @if(($errors->has('reason') || $errors->has('locked_until')) && old('operation_id')) x-init="restoreOperation({ id: @js(old('operation_id')), name: @js(old('operation_name')), lockedUntil: @js(old('locked_until', '')), reason: @js(old('reason', '')) })" @endif>
     <!-- Top Action Ribbon -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div>
@@ -166,6 +166,8 @@
 
             <form method="POST" :action="operation.actionUrl" class="mt-4 space-y-4" novalidate>
                 @csrf
+                <input type="hidden" name="operation_id" x-model="operation.id">
+                <input type="hidden" name="operation_name" x-model="operation.name">
                 <label class="block text-xs font-bold text-slate-700">Khóa đến (để trống = khóa vĩnh viễn)
                     <input type="datetime-local" name="locked_until" x-model="operation.lockedUntil" class="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
                     @error('locked_until')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
@@ -198,6 +200,11 @@
                         reason: '',
                     };
                     this.showOperation = true;
+                },
+                restoreOperation(venue) {
+                    this.openOperation(venue);
+                    this.operation.lockedUntil = venue.lockedUntil;
+                    this.operation.reason = venue.reason;
                 },
             };
         }
