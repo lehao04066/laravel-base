@@ -8,6 +8,7 @@ use App\Models\PaymentTransaction;
 use App\Models\Refund;
 use App\Models\WalletAccount;
 use App\Services\BookingService;
+use App\Services\CheckInService;
 use App\Services\CourtAvailabilityService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -18,11 +19,17 @@ class AdminBookingController extends Controller
 {
     protected BookingService $bookingService;
     protected CourtAvailabilityService $availabilityService;
+    protected CheckInService $checkInService;
 
-    public function __construct(BookingService $bookingService, CourtAvailabilityService $availabilityService)
+    public function __construct(
+        BookingService $bookingService,
+        CourtAvailabilityService $availabilityService,
+        CheckInService $checkInService
+    )
     {
         $this->bookingService = $bookingService;
         $this->availabilityService = $availabilityService;
+        $this->checkInService = $checkInService;
     }
 
     public function index(Request $request)
@@ -85,6 +92,20 @@ class AdminBookingController extends Controller
         $this->authorizeVenue((int) $booking->venue_id);
 
         return view('admin.bookings.show', compact('booking'));
+    }
+
+    public function checkIn(Request $request, string|int $id)
+    {
+        $booking = Booking::with(['items', 'user', 'venue'])->findOrFail((int) $id);
+        $this->authorizeVenue((int) $booking->venue_id);
+
+        $result = $this->checkInService->verifyAndCheckIn(
+            $booking->booking_code,
+            $request->user()->id,
+            'admin_manual'
+        );
+
+        return back()->with($result['success'] ? 'success' : 'error', $result['message']);
     }
 
     public function cancel(Request $request, string|int $id)

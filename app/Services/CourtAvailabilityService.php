@@ -147,7 +147,7 @@ class CourtAvailabilityService
     }
 
     /**
-     * Get 1-hour slots for a court on a date with availability status and pricing.
+     * Get configured booking slots for a court on a date with availability status and pricing.
      */
     public function getCourtSlots(Court $court, string $date, ?PricingService $pricingService = null): Collection
     {
@@ -183,11 +183,14 @@ class CourtAvailabilityService
 
         $now = Carbon::now();
         $current = $openTime->copy();
+        $slotDurationMinutes = in_array((int) ($venue->slot_duration_minutes ?? 60), [30, 60], true)
+            ? (int) $venue->slot_duration_minutes
+            : 60;
 
-        while ($current->copy()->addHour()->lte($closeTime)) {
+        while ($current->copy()->addMinutes($slotDurationMinutes)->lte($closeTime)) {
             $slotStart = $current->format('H:i:s');
-            $slotEnd = $current->copy()->addHour()->format('H:i:s');
-            $displayTime = $current->format('H:i') . ' - ' . $current->copy()->addHour()->format('H:i');
+            $slotEnd = $current->copy()->addMinutes($slotDurationMinutes)->format('H:i:s');
+            $displayTime = $current->format('H:i') . ' - ' . $current->copy()->addMinutes($slotDurationMinutes)->format('H:i');
 
             $slotStartDatetime = Carbon::parse("$date $slotStart");
             $isPast = $slotStartDatetime->lte($now);
@@ -220,7 +223,7 @@ class CourtAvailabilityService
                 'is_available' => ($status === 'available'),
             ]);
 
-            $current->addHour();
+            $current->addMinutes($slotDurationMinutes);
         }
 
         return $slots;

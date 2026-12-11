@@ -7,6 +7,7 @@ use App\Models\CourtType;
 use App\Models\OperatingHour;
 use App\Models\Venue;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class AdminPricingController extends Controller
 {
@@ -90,9 +91,11 @@ class AdminPricingController extends Controller
             'hours.*.id' => ['required', 'exists:operating_hours,id'],
             'hours.*.open_time' => ['required'],
             'hours.*.close_time' => ['required'],
+            'slot_duration_minutes' => ['required', 'integer', Rule::in([30, 60])],
         ]);
 
         $venue = $this->accessibleVenues()->findOrFail($request->venue_id);
+        $venue->update(['slot_duration_minutes' => (int) $request->slot_duration_minutes]);
 
         foreach ($request->hours as $item) {
             $isClosed = isset($item['is_closed']) && $item['is_closed'] == '1';

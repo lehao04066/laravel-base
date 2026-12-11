@@ -123,6 +123,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/bookings/{id}', [AdminBookingController::class, 'show'])->name('bookings.show');
     Route::post('/bookings/{id}/cancel', [AdminBookingController::class, 'cancel'])->name('bookings.cancel');
     Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->name('bookings.confirm-payment');
+    Route::post('/bookings/{id}/check-in', [AdminBookingController::class, 'checkIn'])->name('bookings.check-in');
     Route::get('/refunds', [AdminRefundController::class, 'index'])->name('refunds.index');
     Route::post('/refunds/{refund}/approve', [AdminBookingController::class, 'approveRefund'])->name('refunds.approve');
     Route::post('/refunds/{refund}/reject', [AdminBookingController::class, 'rejectRefund'])->name('refunds.reject');

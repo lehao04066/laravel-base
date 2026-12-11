@@ -28,6 +28,7 @@ class Venue extends Model
         'description',
         'opening_time',
         'closing_time',
+        'slot_duration_minutes',
         'is_active',
         'rating_avg',
         'reviews_count',
@@ -35,6 +36,7 @@ class Venue extends Model
 
     protected $casts = [
         'gallery' => 'array',
+        'slot_duration_minutes' => 'integer',
         'is_active' => 'boolean',
         'rating_avg' => 'decimal:2',
     ];

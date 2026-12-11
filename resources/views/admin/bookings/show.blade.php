@@ -24,6 +24,15 @@
                 <button class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">Xác nhận khoản đã nhận</button>
             </form>
         @endif
+        @if($booking->status === 'confirmed' && $booking->payment_status === 'paid')
+            <form method="POST" action="{{ route('admin.bookings.check-in', $booking->id) }}" onsubmit="return confirm('Xác nhận khách đã vào sân cho đơn {{ $booking->booking_code }}?')">
+                @csrf
+                <button class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">
+                    <span class="material-symbols-outlined text-base">how_to_reg</span>
+                    Duyệt check-in
+                </button>
+            </form>
+        @endif
     </div>
 
     <!-- Main Card -->
@@ -37,9 +46,17 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                @if($booking->status === 'confirmed')
+                @if($booking->status === 'confirmed' && $booking->payment_status === 'paid')
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
                         <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đã xác nhận
+                    </span>
+                @elseif($booking->status === 'confirmed')
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200">
+                        <span class="w-2 h-2 rounded-full bg-amber-500"></span> Chưa xác nhận
+                    </span>
+                @elseif($booking->status === 'checked_in')
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-violet-50 text-violet-700 text-xs font-bold border border-violet-200">
+                        <span class="w-2 h-2 rounded-full bg-violet-500"></span> Đã vào sân
                     </span>
                 @elseif($booking->status === 'cancelled')
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 text-xs font-bold border border-rose-200">
@@ -55,7 +72,7 @@
                     {{ ['wallet' => 'Ví GoSport', 'vietqr' => 'VietQR', 'cash' => 'Tiền mặt', 'vnpay' => 'VNPay', 'pay_at_venue' => 'Thanh toán tại sân'][$booking->payment_method] ?? $booking->payment_method }}
                 </span>
                 <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
-                    {{ $booking->payment_status === 'paid' ? 'Đã thanh toán đủ' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa thanh toán') }}
+                    {{ $booking->status === 'cancelled' ? 'Đã hủy' : ($booking->payment_status === 'paid' ? 'Đã thanh toán đủ' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa thanh toán')) }}
                 </span>
             </div>
         </div>
