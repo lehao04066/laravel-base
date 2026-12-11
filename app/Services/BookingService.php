@@ -470,4 +470,95 @@ class BookingService
             ];
         });
     }
+
+    /**
+     * Cancel a booking because the venue or court is being taken offline.
+     * Facility-initiated cancellations bypass the customer cancellation cutoff.
+     */
+    public function cancelBookingForVenueOperation(Booking $booking, User $user, string $reason): array
+    {
+        return DB::transaction(function () use ($booking, $user, $reason) {
+            $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+
+            if ($booking->status === 'cancelled') {
+                return ['success' => false, 'message' => 'Đơn đã được hủy trước đó.'];
+            }
+
+            if (! in_array($booking->status, ['pending_payment', 'confirmed'], true)) {
+                return ['success' => false, 'message' => 'Đơn không còn ở trạng thái có thể hủy theo kế hoạch.'];
+            }
+
+            $items = $booking->items()->orderBy('start_time')->lockForUpdate()->get();
+            if ($items->isEmpty()) {
+                return ['success' => false, 'message' => 'Đơn không có khung giờ để hủy.'];
+            }
+
+            $refundPercentage = min(100, max(0, (float) config('booking.cancellation.refund_percentage', 100)));
+            $payments = PaymentTransaction::where('booking_id', $booking->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            $refundTotal = 0.00;
+
+            foreach ($payments as $payment) {
+                if (in_array($payment->status, ['pending', 'processing'], true)) {
+                    $payment->update(['status' => 'cancelled']);
+                    continue;
+                }
+
+                if ($payment->status !== 'succeeded' || (float) $payment->amount <= 0) {
+                    continue;
+                }
+
+                $refundAmount = round((float) $payment->amount * $refundPercentage / 100, 2);
+                if ($refundAmount <= 0 || DB::table('refunds')
+                    ->where('payment_transaction_id', $payment->id)
+                    ->whereIn('status', ['pending', 'approved', 'processed'])
+                    ->exists()) {
+                    continue;
+                }
+
+                $refundTotal += $refundAmount;
+                $refundId = DB::table('refunds')->insertGetId([
+                    'booking_id' => $booking->id,
+                    'payment_transaction_id' => $payment->id,
+                    'amount' => $refundAmount,
+                    'reason' => $reason,
+                    'status' => 'pending',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                DB::table('payment_events')->insert([
+                    'payment_transaction_id' => $payment->id,
+                    'event_type' => 'refund_requested',
+                    'payload' => json_encode([
+                        'refund_id' => $refundId,
+                        'booking_code' => $booking->booking_code,
+                        'amount' => $refundAmount,
+                        'reason' => $reason,
+                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            $oldStatus = $booking->status;
+            $booking->update(['status' => 'cancelled']);
+            $booking->statusHistories()->create([
+                'old_status' => $oldStatus,
+                'new_status' => 'cancelled',
+                'changed_by_user_id' => $user->id,
+                'reason' => $reason.' | Hủy do sân ngưng hoạt động theo kế hoạch. '.($refundTotal > 0
+                    ? 'Đã tạo yêu cầu hoàn tiền.'
+                    : 'Không phát sinh khoản thanh toán thành công.'),
+            ]);
+
+            return [
+                'success' => true,
+                'refund_amount' => $refundTotal,
+                'booking' => $booking,
+            ];
+        });
+    }
 }
