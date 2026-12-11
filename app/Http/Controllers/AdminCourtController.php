@@ -79,17 +79,19 @@ class AdminCourtController extends Controller
         }
 
         $validated = $request->validate([
-            'effective_at' => ['required', 'date_format:Y-m-d\\TH:i'],
+            'locked_until' => ['nullable', 'date_format:Y-m-d\\TH:i'],
             'reason' => ['required', 'string', 'max:1000'],
         ], [
-            'effective_at.required' => 'Vui lòng chọn thời điểm bắt đầu ngưng hoạt động.',
-            'effective_at.date_format' => 'Thời điểm ngưng hoạt động không đúng định dạng.',
+            'locked_until.date_format' => 'Thời điểm mở lại không đúng định dạng.',
             'reason.required' => 'Vui lòng nhập lý do ngưng hoạt động để lập kế hoạch huỷ booking.',
         ]);
 
-        $effectiveAt = Carbon::createFromFormat('Y-m-d\\TH:i', $validated['effective_at']);
-        if ($effectiveAt->lt(now()->startOfMinute())) {
-            return back()->withErrors(['effective_at' => 'Thời điểm thực hiện phải từ hiện tại trở đi.'])->withInput();
+        $effectiveAt = now();
+        $restoreAt = filled($validated['locked_until'] ?? null)
+            ? Carbon::createFromFormat('Y-m-d\\TH:i', $validated['locked_until'])
+            : null;
+        if ($restoreAt && $restoreAt->lte($effectiveAt)) {
+            return back()->withErrors(['locked_until' => 'Thời điểm mở lại phải sau thời điểm hiện tại.'])->withInput();
         }
 
         $plan = $operationService->scheduleCourtAction(
@@ -97,14 +99,15 @@ class AdminCourtController extends Controller
             'deactivate',
             $effectiveAt,
             $validated['reason'],
-            $request->user()
+            $request->user(),
+            $restoreAt
         );
         $operationService->executeDuePlans();
         $plan->refresh();
 
-        return back()->with('success', $plan->status === 'executed'
-            ? "Đã ngưng hoạt động sân \"{$court->name}\" và xử lý booking theo kế hoạch."
-            : "Đã lập kế hoạch ngưng hoạt động sân \"{$court->name}\" vào {$effectiveAt->format('d/m/Y H:i')}.");
+        return back()->with('success', $restoreAt
+            ? "Đã ngưng sân \"{$court->name}\" đến {$restoreAt->format('d/m/Y H:i')} và xử lý booking theo kế hoạch."
+            : "Đã ngưng vĩnh viễn sân \"{$court->name}\" và xử lý booking theo kế hoạch.");
     }
 
     public function destroy(Request $request, VenueOperationService $operationService, int $id)
