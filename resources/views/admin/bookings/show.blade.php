@@ -28,7 +28,7 @@
             <form method="POST" action="{{ route('admin.bookings.check-in', $booking->id) }}" onsubmit="return confirm('Xác nhận khách đã vào sân cho đơn {{ $booking->booking_code }}?')">
                 @csrf
                 <button class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">
-                    <span class="material-symbols-outlined text-base">login</span>
+                    <span class="material-symbols-outlined text-base">how_to_reg</span>
                     Duyệt check-in
                 </button>
             </form>
