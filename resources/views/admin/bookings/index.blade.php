@@ -165,7 +165,7 @@
                                     </span>
                                 @endif
                                 <div class="text-[10px] text-slate-400 mt-0.5">
-                                    {{ $b->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán' }}
+                                    {{ $b->status === 'cancelled' ? 'Đã hủy' : ($b->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán') }}
                                 </div>
                             </td>
                             <td class="px-5 py-4 text-right">
