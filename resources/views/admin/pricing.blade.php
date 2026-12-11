@@ -42,6 +42,16 @@
                 @csrf
                 <input type="hidden" name="venue_id" value="{{ $venue->id }}">
 
+                <div class="max-w-sm rounded-xl border border-blue-200 bg-blue-50/60 p-4">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-700">Bước đặt sân</label>
+                    <select name="slot_duration_minutes" class="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 focus:border-blue-600 focus:outline-none">
+                        <option value="60" @selected((int) old('slot_duration_minutes', $venue->slot_duration_minutes ?? 60) === 60)>60 phút / khung giờ</option>
+                        <option value="30" @selected((int) old('slot_duration_minutes', $venue->slot_duration_minutes ?? 60) === 30)>30 phút / khung giờ (giờ lẻ)</option>
+                    </select>
+                    @error('slot_duration_minutes')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    <p class="mt-2 text-[11px] text-slate-500">Khi chọn 30 phút, khách có thể ghép nhiều khung liên tiếp. Giá tự tính theo số phút.</p>
+                </div>
+
                 @php
                     $dayNames = [
                         0 => 'Chủ Nhật',
