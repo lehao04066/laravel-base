@@ -185,18 +185,45 @@ class AdminVenueController extends Controller
             $featuredImage = $this->publicStorageUrl($request, $request->file('featured_image')->store('venues', 'public'));
         }
 
-        $venue->update([
-            'name' => $validated['name'],
-            'address' => $validated['address'],
-            'district' => $validated['district'],
-            'city' => $validated['city'] ?? $venue->city,
-            'phone' => $validated['phone'],
-            'email' => $validated['email'] ?? $venue->email,
-            'featured_image' => $featuredImage,
-            'description' => $validated['description'] ?? $venue->description,
-            'opening_time' => strlen($validated['opening_time']) === 5 ? $validated['opening_time'] . ':00' : $validated['opening_time'],
-            'closing_time' => strlen($validated['closing_time']) === 5 ? $validated['closing_time'] . ':00' : $validated['closing_time'],
-        ]);
+        $previousOpeningTime = $venue->opening_time;
+        $previousClosingTime = $venue->closing_time;
+        $openingTime = strlen($validated['opening_time']) === 5 ? $validated['opening_time'] . ':00' : $validated['opening_time'];
+        $closingTime = strlen($validated['closing_time']) === 5 ? $validated['closing_time'] . ':00' : $validated['closing_time'];
+
+        DB::transaction(function () use (
+            $venue,
+            $validated,
+            $featuredImage,
+            $previousOpeningTime,
+            $previousClosingTime,
+            $openingTime,
+            $closingTime
+        ): void {
+            $venue->update([
+                'name' => $validated['name'],
+                'address' => $validated['address'],
+                'district' => $validated['district'],
+                'city' => $validated['city'] ?? $venue->city,
+                'phone' => $validated['phone'],
+                'email' => $validated['email'] ?? $venue->email,
+                'featured_image' => $featuredImage,
+                'description' => $validated['description'] ?? $venue->description,
+                'opening_time' => $openingTime,
+                'closing_time' => $closingTime,
+            ]);
+
+            if ($openingTime !== $previousOpeningTime) {
+                OperatingHour::where('venue_id', $venue->id)
+                    ->where('open_time', $previousOpeningTime)
+                    ->update(['open_time' => $openingTime]);
+            }
+
+            if ($closingTime !== $previousClosingTime) {
+                OperatingHour::where('venue_id', $venue->id)
+                    ->where('close_time', $previousClosingTime)
+                    ->update(['close_time' => $closingTime]);
+            }
+        });
 
         return back()->with('success', "Đã cập nhật thông tin cụm sân {$venue->name} thành công!");
     }

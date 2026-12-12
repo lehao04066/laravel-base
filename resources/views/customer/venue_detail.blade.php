@@ -11,10 +11,17 @@
             <!-- Left Info (Takes all available width) -->
             <div class="flex-1 min-w-0 pr-0 lg:pr-6">
                 <div class="flex flex-wrap items-center gap-2 mb-3">
-                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span>Đang Mở Cửa ({{ substr($venue->opening_time, 0, 5) }} - {{ substr($venue->closing_time, 0, 5) }})</span>
-                    </span>
+                    @if($isClosedOnSelectedDate)
+                        <span class="px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                            <span>Đóng cửa ngày {{ \Carbon\Carbon::parse($selectedDate)->format('d/m') }}</span>
+                        </span>
+                    @else
+                        <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span>Giờ hoạt động ({{ substr($selectedOpeningTime, 0, 5) }} - {{ substr($selectedClosingTime, 0, 5) }})</span>
+                        </span>
+                    @endif
                     <span class="px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 flex items-center gap-1">
                         <span class="material-symbols-outlined text-sm">sports_tennis</span>
                         <span>{{ $courts->count() }} Sân Tiêu Chuẩn BWF</span>

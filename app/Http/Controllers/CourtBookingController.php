@@ -37,6 +37,14 @@ class CourtBookingController extends Controller
             $selectedDate = Carbon::today()->toDateString();
         }
 
+        $selectedOperatingHour = $venue->operatingHours->firstWhere(
+            'day_of_week',
+            Carbon::parse($selectedDate)->dayOfWeek
+        );
+        $selectedOpeningTime = $selectedOperatingHour?->open_time ?? $venue->opening_time;
+        $selectedClosingTime = $selectedOperatingHour?->close_time ?? $venue->closing_time;
+        $isClosedOnSelectedDate = (bool) ($selectedOperatingHour?->is_closed ?? false);
+
         $courts = $venue->courts->where('is_active', true)->values();
 
         // Load booking items for every court in one query. Slot generation then
@@ -90,7 +98,8 @@ class CourtBookingController extends Controller
 
         return view('customer.venue_detail', compact(
             'venue', 'courts', 'selectedDate', 'courtSlotsData', 'timeFilters',
-            'selectedTimeSlot', 'slotAvailabilityByCourt', 'savedVouchers'
+            'selectedTimeSlot', 'slotAvailabilityByCourt', 'savedVouchers',
+            'selectedOpeningTime', 'selectedClosingTime', 'isClosedOnSelectedDate'
         ));
     }
 
