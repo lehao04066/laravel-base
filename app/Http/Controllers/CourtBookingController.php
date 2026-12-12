@@ -133,7 +133,7 @@ class CourtBookingController extends Controller
             'slots.*.end_time' => ['required', 'string'],
             'notes' => ['nullable', 'string', 'max:500'],
             'voucher_code' => ['nullable', 'string', 'max:50'],
-            'payment_method' => ['required', 'in:wallet,vietqr,cash'],
+            'payment_method' => ['required', 'in:wallet,vnpay,cash'],
             'payment_mode' => ['required', 'in:deposit,full'],
         ], [
             'slots.required' => 'Vui lòng chọn ít nhất một khung giờ sân để đặt.',

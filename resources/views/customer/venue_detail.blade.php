@@ -338,12 +338,12 @@
             <h3 class="mb-3 text-sm font-bold text-slate-800">Phương thức thanh toán khoản đến hạn</h3>
             <div class="grid gap-3 sm:grid-cols-3">
                 <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
-                    <input type="radio" name="payment_method" value="wallet" @checked(old('payment_method', 'vietqr') === 'wallet') class="mt-1 accent-blue-600">
+                    <input type="radio" name="payment_method" value="wallet" @checked(old('payment_method', 'vnpay') === 'wallet') class="mt-1 accent-blue-600">
                     <span><strong class="block text-sm text-slate-800">Ví GoSport</strong><span class="text-xs text-slate-500">Trừ đúng khoản đến hạn</span></span>
                 </label>
                 <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
-                    <input type="radio" name="payment_method" value="vietqr" @checked(old('payment_method') === 'vietqr') class="mt-1 accent-blue-600">
-                    <span><strong class="block text-sm text-slate-800">VietQR</strong><span class="text-xs text-slate-500">Quét mã và chuyển khoản</span></span>
+                    <input type="radio" name="payment_method" value="vnpay" @checked(old('payment_method', 'vnpay') === 'vnpay') class="mt-1 accent-blue-600">
+                    <span><strong class="block text-sm text-slate-800">VNPay</strong><span class="text-xs text-slate-500">Thanh toán trực tuyến khoản đến hạn</span></span>
                 </label>
                 <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
                     <input type="radio" name="payment_method" value="cash" :disabled="paymentMode === 'deposit'" @checked(old('payment_method') === 'cash') class="mt-1 accent-blue-600 disabled:opacity-40">
@@ -407,7 +407,7 @@
                 <h3 class="font-bold text-slate-900 text-base">Chính Sách Đặt Sân GoSport</h3>
                 <ul class="mt-2 space-y-1.5 text-xs text-slate-600 leading-relaxed list-disc list-inside">
                     <li><strong>Đặt cọc:</strong> Mặc định thanh toán trước {{ rtrim(rtrim(number_format((float) config('booking.deposit_percentage', 30), 2, '.', ''), '0'), '.') }}% để giữ sân; phần còn lại thanh toán qua VNPay hoặc tại quầy.</li>
-                    <li><strong>Xác nhận đơn:</strong> Thanh toán cọc bằng Ví GoSport được xác nhận ngay; chuyển khoản VietQR được xác nhận sau khi GoSport đối soát.</li>
+                    <li><strong>Xác nhận đơn:</strong> Thanh toán bằng Ví GoSport được xác nhận ngay; thanh toán VNPay được xác nhận sau khi cổng thanh toán phản hồi thành công.</li>
                     <li><strong>Khóa slot chống trùng:</strong> Hệ thống tự động khóa khung giờ trong giao dịch đảm bảo không ai có thể đặt trùng sân của bạn.</li>
                     <li><strong>Hủy đơn linh hoạt:</strong> Quý khách có thể hủy đơn từ trang "Đơn đặt của tôi" nếu có thay đổi kế hoạch.</li>
                 </ul>

@@ -143,7 +143,15 @@
                 @endif
                 <form method="POST" action="{{ route('my-bookings.vnpay', $booking->booking_code) }}" class="pt-3">
                     @csrf
-                    <button class="w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">{{ $pendingGateway === 'vietqr' ? 'Chuyển sang thanh toán VNPay' : ($paidAmount > 0 ? 'Thanh toán số dư qua VNPay' : 'Thanh toán qua VNPay') }} · {{ number_format($remainingAmount, 0, ',', '.') }} đ</button>
+                    @php
+                        $vnpayAmount = $pendingGateway === 'vnpay' && $pendingPaymentAmount ? $pendingPaymentAmount : $remainingAmount;
+                        $vnpayLabel = $pendingGateway === 'vietqr'
+                            ? 'Chuyển sang thanh toán VNPay'
+                            : ($pendingPaymentPhase === 'deposit'
+                                ? 'Thanh toán khoản cọc qua VNPay'
+                                : ($paidAmount > 0 ? 'Thanh toán số dư qua VNPay' : 'Thanh toán qua VNPay'));
+                    @endphp
+                    <button class="w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">{{ $vnpayLabel }} · {{ number_format($vnpayAmount, 0, ',', '.') }} đ</button>
                 </form>
             @endif
             <div class="pt-2 border-t border-slate-200 flex justify-between text-sm">

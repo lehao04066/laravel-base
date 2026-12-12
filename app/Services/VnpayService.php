@@ -38,6 +38,18 @@ class VnpayService
         }
         $paidAmount = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
         $amountDue = max(0, (float) $booking->final_amount - $paidAmount);
+        $transaction = PaymentTransaction::query()
+            ->where('booking_id', $booking->id)->where('gateway', 'vnpay')
+            ->where('status', 'pending')->latest('id')->first();
+        // A newly created booking can have a pending VNPay transaction for only
+        // its deposit. Reuse that amount so the gateway charges the selected due
+        // amount instead of silently turning a deposit into full payment.
+        if ($transaction && (float) $transaction->amount <= $amountDue) {
+            $amountDue = (float) $transaction->amount;
+        } elseif ($transaction) {
+            $transaction->update(['status' => 'cancelled']);
+            $transaction = null;
+        }
         $pendingUnsupportedGateway = PaymentTransaction::where('booking_id', $booking->id)
             ->where('status', 'pending')->whereNotIn('gateway', ['vnpay', 'vietqr'])->exists();
         $processingOtherGateway = PaymentTransaction::where('booking_id', $booking->id)
@@ -71,13 +83,6 @@ class VnpayService
             ]);
         }
 
-        $transaction = PaymentTransaction::query()
-            ->where('booking_id', $booking->id)->where('gateway', 'vnpay')
-            ->where('status', 'pending')->latest('id')->first();
-        if ($transaction && abs((float) $transaction->amount - $amountDue) > 0.001) {
-            $transaction->update(['status' => 'cancelled']);
-            $transaction = null;
-        }
         if (! $transaction) {
             $transaction = PaymentTransaction::create([
                 'transaction_code' => 'GS'.$booking->id.'-'.Str::upper(Str::random(12)),

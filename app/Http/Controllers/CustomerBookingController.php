@@ -66,10 +66,14 @@ class CustomerBookingController extends Controller
             ->where('status', 'pending')->where('gateway', 'vietqr')->latest('id')->first();
         $paidAmount = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
         $remainingAmount = max(0, (float) $booking->final_amount - $paidAmount);
-        $pendingGateway = PaymentTransaction::where('booking_id', $booking->id)->whereIn('status', ['pending', 'processing'])->latest('id')->value('gateway');
+        $pendingPayment = PaymentTransaction::where('booking_id', $booking->id)
+            ->whereIn('status', ['pending', 'processing'])->latest('id')->first();
+        $pendingGateway = $pendingPayment?->gateway;
+        $pendingPaymentAmount = $pendingPayment ? (float) $pendingPayment->amount : null;
+        $pendingPaymentPhase = $pendingPayment?->payment_phase;
         $cancellationPolicy = $this->bookingService->cancellationPolicy($booking);
 
-        return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway', 'cancellationPolicy'));
+        return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway', 'pendingPaymentAmount', 'pendingPaymentPhase', 'cancellationPolicy'));
     }
 
     public function submitReview(Request $request, string|int $id)

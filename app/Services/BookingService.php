@@ -59,14 +59,14 @@ class BookingService
             return $a['court_id'] <=> $b['court_id'];
         });
 
-        if (! in_array($paymentMethod, ['wallet', 'vietqr', 'cash'], true)) {
+        if (! in_array($paymentMethod, ['wallet', 'vnpay', 'cash'], true)) {
             throw new Exception('Phương thức thanh toán không hợp lệ.');
         }
         if (! in_array($paymentMode, ['deposit', 'full'], true)) {
             throw new Exception('Hình thức thanh toán không hợp lệ.');
         }
         if ($paymentMode === 'deposit' && $paymentMethod === 'cash') {
-            throw new Exception('Đặt cọc cần thanh toán bằng Ví GoSport hoặc VietQR.');
+            throw new Exception('Đặt cọc cần thanh toán bằng Ví GoSport hoặc VNPay.');
         }
         if ($walkInCustomer !== null && ($paymentMethod !== 'cash' || $paymentMode !== 'full')) {
             throw new Exception('Đơn đặt tại quầy cần được ghi nhận thanh toán tiền mặt toàn bộ.');
@@ -156,7 +156,7 @@ class BookingService
                 'final_amount' => $finalAmount,
                 'deposit_percentage' => $depositPercentage,
                 'deposit_amount' => $depositAmount,
-                'status' => $paymentMethod === 'vietqr' && $amountDueNow > 0 ? 'pending_payment' : 'confirmed',
+                'status' => $paymentMethod === 'vnpay' && $amountDueNow > 0 ? 'pending_payment' : 'confirmed',
                 'payment_status' => $isPaidImmediately ? 'paid' : ($isPartiallyPaidImmediately ? 'partially_paid' : 'unpaid'),
                 'payment_method' => $paymentMethod,
                 'check_in_token' => $checkInToken,
@@ -187,22 +187,6 @@ class BookingService
                 ]);
             }
 
-            if ($paymentMethod === 'vietqr' && $amountDueNow > 0) {
-                $bankId = config('services.vietqr.bank_id');
-                $accountNo = config('services.vietqr.account_no');
-                $accountName = config('services.vietqr.account_name');
-                $payment->update(['gateway_response' => [
-                    'transfer_content' => $booking->booking_code,
-                    'qr_url' => $bankId && $accountNo
-                        ? 'https://img.vietqr.io/image/'.rawurlencode($bankId).'-'.rawurlencode($accountNo).'-compact2.png?'.http_build_query([
-                            'amount' => (int) round($amountDueNow),
-                            'addInfo' => $booking->booking_code,
-                            'accountName' => $accountName,
-                        ])
-                        : null,
-                ]]);
-            }
-
             // 6. Record voucher use only after the booking is created successfully
             if ($voucher && $discountAmount > 0) {
                 VoucherRedemption::create([
@@ -227,9 +211,9 @@ class BookingService
                 'new_status' => $booking->status,
                 'changed_by_user_id' => $user->id,
                 'reason' => $paymentMode === 'deposit'
-                    ? ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán cọc bằng Ví GoSport' : 'Đặt sân, chờ thanh toán cọc VietQR')
+                    ? ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán cọc bằng Ví GoSport' : 'Đặt sân, chờ thanh toán cọc VNPay')
                     : ($walkInCustomer !== null ? 'Nhân viên tạo đơn trực tiếp tại quầy'
-                        : ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán đủ bằng Ví GoSport' : ($paymentMethod === 'vietqr' ? 'Đặt sân, chờ thanh toán đủ qua VietQR' : 'Đặt sân, thanh toán tiền mặt tại sân'))),
+                        : ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán đủ bằng Ví GoSport' : ($paymentMethod === 'vnpay' ? 'Đặt sân, chờ thanh toán đủ qua VNPay' : 'Đặt sân, thanh toán tiền mặt tại sân'))),
             ]);
 
             return $booking;
