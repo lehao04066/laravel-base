@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -41,6 +42,19 @@ class Booking extends Model
         'deposit_percentage' => 'decimal:2',
         'deposit_amount' => 'decimal:2',
     ];
+
+    public function scopeReservesCourt(Builder $query): Builder
+    {
+        $holdCutoff = now()->subMinutes((int) config('booking.payment_hold_minutes', 3));
+
+        return $query->where(function (Builder $activeBookings) use ($holdCutoff): void {
+            $activeBookings->whereIn('status', ['confirmed', 'checked_in'])
+                ->orWhere(function (Builder $pendingPayment) use ($holdCutoff): void {
+                    $pendingPayment->where('status', 'pending_payment')
+                        ->where('created_at', '>', $holdCutoff);
+                });
+        });
+    }
 
     public function user(): BelongsTo
     {

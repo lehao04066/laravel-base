@@ -17,6 +17,11 @@ class VnpayService
     {
         return DB::transaction(function () use ($booking, $ipAddress, $callbackUrl) {
             $lockedBooking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            $holdExpired = $lockedBooking->status === 'pending_payment'
+                && $lockedBooking->created_at->lte(now()->subMinutes((int) config('booking.payment_hold_minutes', 3)));
+            if ($holdExpired || $lockedBooking->status === 'expired') {
+                throw new RuntimeException('Thời gian giữ sân đã hết. Vui lòng chọn lại khung giờ để đặt sân.');
+            }
             if (! $this->availabilityService->lockBookingCourtsAndCheckConflicts($lockedBooking)) {
                 throw new RuntimeException('Khung giờ của đơn không còn khả dụng. Vui lòng liên hệ GoSport trước khi thanh toán.');
             }
@@ -33,7 +38,7 @@ class VnpayService
         if ($tmnCode === '' || $secret === '') {
             throw new RuntimeException('Chưa cấu hình VNPAY_TMN_CODE và VNPAY_HASH_SECRET.');
         }
-        if ($booking->payment_status === 'paid' || $booking->status === 'cancelled') {
+        if ($booking->payment_status === 'paid' || in_array($booking->status, ['cancelled', 'expired'], true)) {
             throw new RuntimeException('Đơn này không còn đủ điều kiện thanh toán.');
         }
         $paidAmount = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
@@ -169,6 +174,17 @@ class VnpayService
 
             $success = ($input['vnp_ResponseCode'] ?? '') === '00'
                 && ($input['vnp_TransactionStatus'] ?? '') === '00';
+            $holdExpired = $booking->status === 'pending_payment'
+                && $booking->created_at->lte(now()->subMinutes((int) config('booking.payment_hold_minutes', 3)));
+            if ($holdExpired) {
+                $booking->update(['status' => 'expired']);
+                $booking->statusHistories()->create([
+                    'old_status' => 'pending_payment',
+                    'new_status' => 'expired',
+                    'changed_by_user_id' => null,
+                    'reason' => 'Hết thời gian giữ sân trước khi VNPay phản hồi.',
+                ]);
+            }
             $payment->gateway_transaction_id = isset($input['vnp_TransactionNo']) ? (string) $input['vnp_TransactionNo'] : null;
             $payment->gateway_response = $input;
             if ($success) {
@@ -178,14 +194,16 @@ class VnpayService
                     ->where('status', 'succeeded')->where('id', '!=', $payment->id)->sum('amount');
                 $overpayment = $alreadyPaid + (float) $payment->amount > (float) $booking->final_amount;
                 $bookingCancelled = $booking->status === 'cancelled';
+                $bookingExpired = $booking->status === 'expired' || $holdExpired;
                 $alreadyFullyPaid = $booking->payment_status === 'paid';
                 $slotsAvailable = true;
-                if (! $bookingCancelled && ! $alreadyFullyPaid && ! $overpayment) {
+                if (! $bookingCancelled && ! $bookingExpired && ! $alreadyFullyPaid && ! $overpayment) {
                     $slotsAvailable = $this->availabilityService->lockBookingCourtsAndCheckConflicts($booking);
                 }
 
-                if ($bookingCancelled || $alreadyFullyPaid || $overpayment || ! $slotsAvailable) {
+                if ($bookingCancelled || $bookingExpired || $alreadyFullyPaid || $overpayment || ! $slotsAvailable) {
                     $reason = match (true) {
+                        $bookingExpired => 'VNPay xác nhận thanh toán sau khi thời gian giữ sân 3 phút đã hết.',
                         $bookingCancelled => 'VNPay xác nhận thanh toán sau khi đơn đã bị hủy.',
                         $alreadyFullyPaid => 'VNPay xác nhận thanh toán khi đơn đã được thanh toán đủ.',
                         $overpayment => 'VNPay ghi nhận khoản thanh toán vượt số dư còn phải trả.',

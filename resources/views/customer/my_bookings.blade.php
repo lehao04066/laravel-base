@@ -66,6 +66,14 @@
                                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Đã Xác Nhận</span>
                                     @elseif($booking->status === 'cancelled')
                                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">Đã Hủy</span>
+                                    @elseif($booking->status === 'expired')
+                                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-700">Hết hạn thanh toán</span>
+                                    @elseif($booking->status === 'pending_payment')
+                                        @if($booking->created_at->gt(now()->subMinutes((int) config('booking.payment_hold_minutes', 3))))
+                                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Đang giữ sân</span>
+                                        @else
+                                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-700">Hết hạn thanh toán</span>
+                                        @endif
                                     @elseif($booking->status === 'checked_in')
                                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-100 text-violet-800">Đã Check-in</span>
                                     @elseif($booking->status === 'completed')

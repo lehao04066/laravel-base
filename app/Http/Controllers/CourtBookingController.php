@@ -57,7 +57,7 @@ class CourtBookingController extends Controller
                 $query->where(function ($dateQuery) use ($selectedDate) {
                     $dateQuery->where('booking_date', $selectedDate)
                         ->orWhere('booking_date', 'like', "$selectedDate%");
-                })->whereIn('status', ['pending_payment', 'confirmed', 'checked_in']);
+                })->reservesCourt();
             })
             ->get()
             ->groupBy('court_id');

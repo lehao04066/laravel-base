@@ -196,7 +196,11 @@
                     </div>
                     <div class="flex items-center gap-1.5">
                         <span class="w-3.5 h-3.5 rounded-md bg-slate-200 border border-slate-300"></span>
-                        <span class="text-slate-400 line-through">Đã kín</span>
+                        <span class="text-slate-500">Đã đặt</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-3.5 h-3.5 rounded-md bg-amber-100 border border-amber-400"></span>
+                        <span class="text-amber-700">Đang giữ, chờ thanh toán (3 phút)</span>
                     </div>
                 </div>
             </div>
@@ -265,7 +269,7 @@
                                     <span class="text-[11px] font-semibold mt-0.5 text-slate-500"
                                           :class="isSlotSelected({{ $court->id }}, '{{ $slot['start_time'] }}') ? '!text-blue-100' : (!isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}') ? '!text-slate-400' : '')"
                                           x-text="slotLabel({{ $court->id }}, '{{ $slot['start_time'] }}', '{{ number_format($slot['price'], 0, ',', '.') }}đ')">
-                                        {{ $isUnavailable ? ($slot['status'] === 'past' ? 'Đã qua' : 'Đã đặt') : number_format($slot['price'], 0, ',', '.') . 'đ' }}
+                                        {{ $isUnavailable ? ($slot['status'] === 'past' ? 'Đã qua' : ($slot['status'] === 'held' ? 'Tạm giữ' : 'Đã đặt')) : number_format($slot['price'], 0, ',', '.') . 'đ' }}
                                     </span>
                                 </button>
                             @endforeach
@@ -461,6 +465,7 @@ function bookingApp(slotAvailabilityByCourt) {
                     const startTime = button.dataset.startTime;
                     const state = (availability[courtId] || []).find(slot => slot.start_time === startTime);
                     if (state?.status === 'past') button.dataset.slotStatus = 'past';
+                    else if (state?.status === 'held') button.dataset.slotStatus = 'held';
                     else if (state?.status === 'booked') button.dataset.slotStatus = 'booked';
                 });
             });
@@ -475,7 +480,7 @@ function bookingApp(slotAvailabilityByCourt) {
         slotLabel(courtId, startTime, price) {
             const slot = (this.slotAvailabilityByCourt[courtId] || []).find(item => item.start_time === startTime);
             if (!slot || slot.is_available) return price;
-            return slot.status === 'past' ? 'Đã qua' : 'Đã đặt';
+            return slot.status === 'past' ? 'Đã qua' : (slot.status === 'held' ? 'Đang giữ' : 'Đã đặt');
         },
 
         courtHasAvailableSlot(courtId) {

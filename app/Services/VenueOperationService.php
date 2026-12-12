@@ -217,7 +217,7 @@ class VenueOperationService
     {
         $query = Booking::query()
             ->with(['items', 'paymentTransactions'])
-            ->whereIn('status', ['pending_payment', 'confirmed'])
+            ->reservesCourt()
             ->whereHas('items', function ($query) use ($plan): void {
                 if ($plan->court_id) {
                     $query->where('court_id', $plan->court_id);

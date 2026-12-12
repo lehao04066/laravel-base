@@ -43,7 +43,7 @@ class CompleteExpiredBookings extends Command
                         // còn hiệu lực đã tạo từ booking đó.
                         $activeExtensions = Booking::query()
                             ->where('parent_booking_id', $lockedBooking->id)
-                            ->whereIn('status', ['pending_payment', 'confirmed', 'checked_in'])
+                            ->reservesCourt()
                             ->whereDate('booking_date', $lockedBooking->booking_date)
                             ->with('items')
                             ->get();

@@ -56,7 +56,7 @@ class CourtAvailabilityService
                 $q->where(function ($sub) use ($date) {
                     $sub->where('booking_date', $date)
                         ->orWhere('booking_date', 'like', "$date%");
-                })->whereIn('status', ['pending_payment', 'confirmed', 'checked_in']);
+                })->reservesCourt();
 
                 if ($excludeBookingId) {
                     $q->where('id', '!=', $excludeBookingId);
@@ -133,7 +133,7 @@ class CourtAvailabilityService
                 ->whereHas('booking', function ($query) use ($booking): void {
                     $query->whereKeyNot($booking->id)
                         ->whereDate('booking_date', $booking->booking_date->toDateString())
-                        ->whereIn('status', ['pending_payment', 'confirmed', 'checked_in']);
+                        ->reservesCourt();
                 })
                 ->where('start_time', '<', $item->end_time)
                 ->where('end_time', '>', $item->start_time)
@@ -179,8 +179,9 @@ class CourtAvailabilityService
                     $q->where(function ($sub) use ($date) {
                         $sub->where('booking_date', $date)
                             ->orWhere('booking_date', 'like', "$date%");
-                    })->whereIn('status', ['pending_payment', 'confirmed', 'checked_in']);
+                    })->reservesCourt();
                 })
+                ->with('booking')
                 ->get();
 
         $slots = collect();
@@ -213,9 +214,13 @@ class CourtAvailabilityService
             $isPast = $slotStartDatetime->lte($now);
 
             // Check if booked (overlapping intervals)
-            $isBooked = $bookedItems->contains(function ($item) use ($slotStart, $slotEnd) {
+            $overlappingItems = $bookedItems->filter(function ($item) use ($slotStart, $slotEnd) {
                 return $item->start_time < $slotEnd && $item->end_time > $slotStart;
             });
+            $isBooked = $overlappingItems->isNotEmpty();
+            $isHeld = $isBooked && ! $overlappingItems->contains(
+                fn ($item) => $item->booking?->status !== 'pending_payment'
+            );
 
             $pricing = $pricingService->calculateSlotPrice($court, $date, $slotStart, $slotEnd);
             $price = $pricing['amount'];
@@ -224,7 +229,7 @@ class CourtAvailabilityService
             if ($isPast) {
                 $status = 'past';
             } elseif ($isBooked) {
-                $status = 'booked';
+                $status = $isHeld ? 'held' : 'booked';
             }
 
             $slots->push([

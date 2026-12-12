@@ -25,6 +25,12 @@
                     <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">
                         ĐÃ HỦY
                     </span>
+                @elseif($booking->status === 'expired')
+                    <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700">HẾT HẠN THANH TOÁN</span>
+                @elseif($booking->status === 'pending_payment' && ! $holdExpired)
+                    <span id="booking-hold-status" class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">ĐANG GIỮ SÂN</span>
+                @elseif($booking->status === 'pending_payment' && $holdExpired)
+                    <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700">HẾT HẠN THANH TOÁN</span>
                 @elseif($booking->status === 'checked_in')
                     <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-violet-100 text-violet-800">ĐÃ CHECK-IN</span>
                 @elseif($booking->status === 'completed')
@@ -82,9 +88,19 @@
             </div>
             <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 text-xs font-medium text-slate-200">
                 <span class="material-symbols-outlined text-sm text-emerald-400">check_circle</span>
-                <span>Trạng thái: {{ $booking->status === 'confirmed' ? 'Đã xác nhận giữ chỗ' : ($booking->status === 'cancelled' ? 'Đơn đã hủy' : ($booking->status === 'checked_in' ? 'Đã check-in' : ($booking->status === 'completed' ? 'Đã hoàn thành' : $booking->status))) }}</span>
+                <span>Trạng thái: {{ $booking->status === 'pending_payment' && $holdExpired ? 'Hết hạn thanh toán, sân đã mở lại' : ($booking->status === 'pending_payment' ? 'Đang giữ sân, chờ thanh toán' : ($booking->status === 'confirmed' ? 'Đã xác nhận giữ chỗ' : ($booking->status === 'cancelled' ? 'Đơn đã hủy' : ($booking->status === 'expired' ? 'Hết hạn thanh toán, sân đã mở lại' : ($booking->status === 'checked_in' ? 'Đã check-in' : ($booking->status === 'completed' ? 'Đã hoàn thành' : $booking->status)))))) }}</span>
             </div>
         </div>
+
+        @if($booking->status === 'pending_payment' && $holdExpiresAt && ! $holdExpired)
+            <div id="booking-hold-notice" data-hold-expires-at="{{ $holdExpiresAt->getTimestamp() * 1000 }}" class="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-center text-sm text-amber-900">
+                Sân được giữ trong 3 phút. Vui lòng hoàn tất thanh toán trong <strong id="booking-hold-countdown" class="font-mono text-base">03:00</strong>; hết giờ, sân sẽ được mở lại.
+            </div>
+        @elseif($booking->status === 'expired' || ($booking->status === 'pending_payment' && $holdExpired))
+            <div class="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-700">
+                Đã hết 3 phút giữ sân mà chưa thanh toán. Khung giờ này đã được mở lại để khách khác đặt.
+            </div>
+        @endif
 
         @if($booking->check_in_token && $booking->payment_status === 'paid' && $booking->status === 'confirmed')
             <div class="p-6 rounded-2xl bg-violet-50 border border-violet-100 text-center">
@@ -137,11 +153,11 @@
                     <strong>{{ $booking->invoice->invoice_code }}</strong>
                 </div>
             @endif
-            @if($remainingAmount > 0 && $booking->status !== 'cancelled' && (!$pendingGateway || in_array($pendingGateway, ['vnpay', 'vietqr'], true)))
+            @if($remainingAmount > 0 && ! $holdExpired && ! in_array($booking->status, ['cancelled', 'expired'], true) && (!$pendingGateway || in_array($pendingGateway, ['vnpay', 'vietqr'], true)))
                 @if($pendingGateway === 'vietqr')
                     <p class="pt-3 text-xs text-amber-700">Chuyển sang VNPay sẽ hủy hiệu lực giao dịch VietQR đang chờ. Nếu bạn đã chuyển khoản, vui lòng chờ đối soát và không thanh toán lại.</p>
                 @endif
-                <form method="POST" action="{{ route('my-bookings.vnpay', $booking->booking_code) }}" class="pt-3">
+                <form id="booking-vnpay-form" method="POST" action="{{ route('my-bookings.vnpay', $booking->booking_code) }}" class="pt-3">
                     @csrf
                     @php
                         $vnpayAmount = $pendingGateway === 'vnpay' && $pendingPaymentAmount ? $pendingPaymentAmount : $remainingAmount;
@@ -268,4 +284,43 @@
 <style>
     .rating-choice:checked + .rating-star { color: #f59e0b; }
 </style>
+@endpush
+
+@push('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const notice = document.getElementById('booking-hold-notice');
+        const countdown = document.getElementById('booking-hold-countdown');
+        if (!notice || !countdown) return;
+
+        const expiresAt = Number(notice.dataset.holdExpiresAt);
+        let timer = null;
+        const updateCountdown = () => {
+            const secondsLeft = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+            const minutes = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+            const seconds = String(secondsLeft % 60).padStart(2, '0');
+            countdown.textContent = `${minutes}:${seconds}`;
+
+            if (secondsLeft === 0) {
+                notice.classList.remove('border-amber-200', 'bg-amber-50', 'text-amber-900');
+                notice.classList.add('border-slate-200', 'bg-slate-50', 'text-slate-700');
+                notice.textContent = 'Đã hết 3 phút giữ sân mà chưa thanh toán. Khung giờ đã được mở lại để khách khác đặt.';
+                document.getElementById('booking-vnpay-form')?.remove();
+
+                const status = document.getElementById('booking-hold-status');
+                if (status) {
+                    status.textContent = 'HẾT HẠN THANH TOÁN';
+                    status.classList.remove('bg-amber-100', 'text-amber-800');
+                    status.classList.add('bg-slate-200', 'text-slate-700');
+                }
+
+                window.clearInterval(timer);
+                return;
+            }
+        };
+
+        updateCountdown();
+        if (expiresAt > Date.now()) timer = window.setInterval(updateCountdown, 1000);
+    });
+</script>
 @endpush

@@ -71,9 +71,13 @@ class CustomerBookingController extends Controller
         $pendingGateway = $pendingPayment?->gateway;
         $pendingPaymentAmount = $pendingPayment ? (float) $pendingPayment->amount : null;
         $pendingPaymentPhase = $pendingPayment?->payment_phase;
+        $holdExpiresAt = $booking->status === 'pending_payment'
+            ? $booking->created_at->copy()->addMinutes((int) config('booking.payment_hold_minutes', 3))
+            : null;
+        $holdExpired = $holdExpiresAt?->isPast() ?? false;
         $cancellationPolicy = $this->bookingService->cancellationPolicy($booking);
 
-        return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway', 'pendingPaymentAmount', 'pendingPaymentPhase', 'cancellationPolicy'));
+        return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway', 'pendingPaymentAmount', 'pendingPaymentPhase', 'holdExpiresAt', 'holdExpired', 'cancellationPolicy'));
     }
 
     public function submitReview(Request $request, string|int $id)
