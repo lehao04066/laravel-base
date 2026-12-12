@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BookingItem;
 use App\Models\Court;
 use App\Models\Venue;
 use App\Services\BookingService;
@@ -26,7 +27,7 @@ class CourtBookingController extends Controller
 
     public function showVenue(string $slug, Request $request)
     {
-        $venue = Venue::with(['courts.courtType', 'pricingRules'])
+        $venue = Venue::with(['courts.courtType', 'pricingRules', 'operatingHours'])
             ->where('slug', $slug)
             ->where('is_active', true)
             ->firstOrFail();
@@ -36,11 +37,28 @@ class CourtBookingController extends Controller
             $selectedDate = Carbon::today()->toDateString();
         }
 
-        $courts = $venue->courts()->where('is_active', true)->get();
+        $courts = $venue->courts->where('is_active', true)->values();
+
+        // Load booking items for every court in one query. Slot generation then
+        // works from these in-memory relations instead of issuing a query per slot.
+        $courtIds = $courts->pluck('id');
+        $bookedItemsByCourt = BookingItem::query()
+            ->with('booking')
+            ->whereIn('court_id', $courtIds)
+            ->whereHas('booking', function ($query) use ($selectedDate) {
+                $query->where(function ($dateQuery) use ($selectedDate) {
+                    $dateQuery->where('booking_date', $selectedDate)
+                        ->orWhere('booking_date', 'like', "$selectedDate%");
+                })->whereIn('status', ['pending_payment', 'confirmed', 'checked_in']);
+            })
+            ->get()
+            ->groupBy('court_id');
 
         // Generate slots for each court
         $courtSlotsData = [];
         foreach ($courts as $court) {
+            $court->setRelation('venue', $venue);
+            $court->setRelation('bookingItems', $bookedItemsByCourt->get($court->id, collect()));
             $slots = $this->availabilityService->getCourtSlots($court, $selectedDate);
             $courtSlotsData[$court->id] = $slots;
         }
