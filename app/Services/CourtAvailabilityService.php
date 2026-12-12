@@ -19,6 +19,7 @@ class CourtAvailabilityService
         if (!$court || !$court->is_active || !$court->venue || !$court->venue->is_active) {
             return false;
         }
+        $venue = $court->venue;
 
         // Standardize time formats (e.g., "08:00" to "08:00:00")
         $startFormatted = strlen($startTime) === 5 ? $startTime . ':00' : $startTime;
@@ -32,9 +33,11 @@ class CourtAvailabilityService
 
         // Verify operating hours
         $dayOfWeek = Carbon::parse($date)->dayOfWeek;
-        $operatingHour = OperatingHour::where('venue_id', $court->venue_id)
-            ->where('day_of_week', $dayOfWeek)
-            ->first();
+        $operatingHour = $venue->relationLoaded('operatingHours')
+            ? $venue->operatingHours->firstWhere('day_of_week', $dayOfWeek)
+            : OperatingHour::where('venue_id', $court->venue_id)
+                ->where('day_of_week', $dayOfWeek)
+                ->first();
 
         $venueOpen = $operatingHour ? $operatingHour->open_time : ($court->venue->opening_time ?? '06:00:00');
         $venueClose = $operatingHour ? $operatingHour->close_time : ($court->venue->closing_time ?? '23:00:00');
@@ -155,9 +158,11 @@ class CourtAvailabilityService
         $venue = $court->venue;
 
         $dayOfWeek = Carbon::parse($date)->dayOfWeek;
-        $operatingHour = OperatingHour::where('venue_id', $court->venue_id)
-            ->where('day_of_week', $dayOfWeek)
-            ->first();
+        $operatingHour = $venue->relationLoaded('operatingHours')
+            ? $venue->operatingHours->firstWhere('day_of_week', $dayOfWeek)
+            : OperatingHour::where('venue_id', $court->venue_id)
+                ->where('day_of_week', $dayOfWeek)
+                ->first();
 
         $openTimeStr = $operatingHour ? $operatingHour->open_time : ($venue->opening_time ?? '06:00:00');
         $closeTimeStr = $operatingHour ? $operatingHour->close_time : ($venue->closing_time ?? '23:00:00');
@@ -167,14 +172,16 @@ class CourtAvailabilityService
         $closeTime = Carbon::parse($closeTimeStr);
 
         // Load active booking items on this court for the specified date
-        $bookedItems = BookingItem::where('court_id', $court->id)
-            ->whereHas('booking', function ($q) use ($date) {
-                $q->where(function ($sub) use ($date) {
-                    $sub->where('booking_date', $date)
-                        ->orWhere('booking_date', 'like', "$date%");
-                })->whereIn('status', ['pending_payment', 'confirmed', 'checked_in']);
-            })
-            ->get();
+        $bookedItems = $court->relationLoaded('bookingItems')
+            ? $court->bookingItems
+            : BookingItem::where('court_id', $court->id)
+                ->whereHas('booking', function ($q) use ($date) {
+                    $q->where(function ($sub) use ($date) {
+                        $sub->where('booking_date', $date)
+                            ->orWhere('booking_date', 'like', "$date%");
+                    })->whereIn('status', ['pending_payment', 'confirmed', 'checked_in']);
+                })
+                ->get();
 
         $slots = collect();
         if ($isDayClosed || !$court->is_active || !$venue->is_active) {
@@ -183,14 +190,24 @@ class CourtAvailabilityService
 
         $now = Carbon::now();
         $current = $openTime->copy();
-        $slotDurationMinutes = in_array((int) ($venue->slot_duration_minutes ?? 60), [30, 60], true)
-            ? (int) $venue->slot_duration_minutes
+        $configuredSlotDuration = (int) ($venue->slot_duration_minutes ?? 60);
+        $slotDurationMinutes = in_array($configuredSlotDuration, [30, 60], true)
+            ? $configuredSlotDuration
             : 60;
 
-        while ($current->copy()->addMinutes($slotDurationMinutes)->lte($closeTime)) {
+        // A venue day cannot contain more than 48 half-hour slots. Bound the
+        // loop so malformed clock values or a date-library edge case cannot
+        // grow the response indefinitely and exhaust PHP memory.
+        $maximumSlotsPerDay = intdiv(24 * 60, $slotDurationMinutes);
+        for ($slotIndex = 0; $slotIndex < $maximumSlotsPerDay; $slotIndex++) {
+            $next = $current->copy()->addMinutes($slotDurationMinutes);
+            if (! $next->gt($current) || ! $next->lte($closeTime)) {
+                break;
+            }
+
             $slotStart = $current->format('H:i:s');
-            $slotEnd = $current->copy()->addMinutes($slotDurationMinutes)->format('H:i:s');
-            $displayTime = $current->format('H:i') . ' - ' . $current->copy()->addMinutes($slotDurationMinutes)->format('H:i');
+            $slotEnd = $next->format('H:i:s');
+            $displayTime = $current->format('H:i') . ' - ' . $next->format('H:i');
 
             $slotStartDatetime = Carbon::parse("$date $slotStart");
             $isPast = $slotStartDatetime->lte($now);
@@ -223,7 +240,7 @@ class CourtAvailabilityService
                 'is_available' => ($status === 'available'),
             ]);
 
-            $current->addMinutes($slotDurationMinutes);
+            $current = $next;
         }
 
         return $slots;
