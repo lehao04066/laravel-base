@@ -20,6 +20,11 @@ return [
         'passwords' => env('AUTH_PASSWORD_BROKER', 'users'),
     ],
 
+    'login_lockout' => [
+        'max_attempts' => (int) env('LOGIN_MAX_ATTEMPTS', 5),
+        'decay_seconds' => (int) env('LOGIN_LOCKOUT_SECONDS', 900),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Authentication Guards

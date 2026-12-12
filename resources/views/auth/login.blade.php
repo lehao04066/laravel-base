@@ -135,18 +135,12 @@
                             @if($authForm === 'login' && $errors->has('password'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('password') }}</p>@endif
                         </div>
 
-                        <div class="flex items-center justify-between py-1">
-                            <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="checkbox" name="remember" class="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500">
-                                <span class="text-xs font-medium text-slate-600">Ghi nhớ đăng nhập</span>
-                            </label>
-                        </div>
-
                         <button type="submit" class="w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-lg shadow-blue-500/25 transition transform active:scale-98 flex items-center justify-center gap-2">
                             <span>Đăng Nhập Ngay</span>
                             <span class="material-symbols-outlined text-lg">arrow_forward</span>
                         </button>
                     </form>
+                    <p class="mt-3 text-center text-[11px] text-slate-500">Phiên đăng nhập tự kết thúc sau {{ (int) config('session.lifetime', 120) }} phút không hoạt động.</p>
 
                     <!-- Quick Demo Role Logins -->
                     <div class="mt-6 pt-5 border-t border-slate-100">

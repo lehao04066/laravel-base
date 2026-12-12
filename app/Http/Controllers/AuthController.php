@@ -6,6 +6,8 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
@@ -37,6 +39,18 @@ class AuthController extends Controller
             'password.required' => 'Vui lòng nhập mật khẩu.',
         ]);
 
+        $maxAttempts = max(1, (int) config('auth.login_lockout.max_attempts', 5));
+        $decaySeconds = max(60, (int) config('auth.login_lockout.decay_seconds', 900));
+        $attemptKey = 'login:'.hash('sha256', Str::lower(trim($credentials['email'])).'|'.$request->ip());
+
+        if (RateLimiter::tooManyAttempts($attemptKey, $maxAttempts)) {
+            $secondsRemaining = RateLimiter::availableIn($attemptKey);
+
+            return back()->withErrors([
+                'email' => 'Bạn đã nhập sai mật khẩu quá '.$maxAttempts.' lần. Vui lòng thử lại sau '.max(1, (int) ceil($secondsRemaining / 60)).' phút.',
+            ])->onlyInput('email');
+        }
+
         $field = filter_var($request->email, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
         $existingUser = User::where($field, $request->email)->first();
         $existingUser?->refreshLockIfExpired();
@@ -49,7 +63,8 @@ class AuthController extends Controller
 
         $userCreds = [$field => $request->email, 'password' => $request->password, 'is_active' => true];
 
-        if (Auth::attempt($userCreds, $request->boolean('remember'))) {
+        if (Auth::attempt($userCreds)) {
+            RateLimiter::clear($attemptKey);
             $request->session()->regenerate();
 
             $user = Auth::user();
@@ -66,9 +81,19 @@ class AuthController extends Controller
             return redirect()->intended(route('home'))->with('success', 'Đăng nhập thành công! Chào mừng bạn đến với GoSport.');
         }
 
-        return back()->withErrors([
-            'email' => 'Thông tin đăng nhập không chính xác hoặc tài khoản không tồn tại.',
-        ])->onlyInput('email');
+        RateLimiter::hit($attemptKey, $decaySeconds);
+
+        if (RateLimiter::tooManyAttempts($attemptKey, $maxAttempts)) {
+            return back()->withErrors([
+                'email' => 'Bạn đã nhập sai mật khẩu '.$maxAttempts.' lần. Đăng nhập tạm khóa trong '.max(1, (int) ceil($decaySeconds / 60)).' phút.',
+            ])->onlyInput('email');
+        }
+
+        $message = $existingUser
+            ? 'Mật khẩu không đúng. Bạn còn '.max(0, $maxAttempts - RateLimiter::attempts($attemptKey)).' lần thử.'
+            : 'Email hoặc số điện thoại này chưa được đăng ký.';
+
+        return back()->withErrors(['email' => $message])->onlyInput('email');
     }
 
     public function showRegister()

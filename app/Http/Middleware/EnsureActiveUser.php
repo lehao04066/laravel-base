@@ -12,6 +12,17 @@ class EnsureActiveUser
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
+
+        if ($user && Auth::viaRemember()) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')->withErrors([
+                'email' => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+            ]);
+        }
+
         $user?->refreshLockIfExpired();
 
         if ($user && !$user->is_active) {
