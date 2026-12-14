@@ -97,6 +97,8 @@ class CustomerBookingController extends Controller
         ], [
             'rating.required' => 'Vui lòng chọn số sao.',
             'comment.required' => 'Vui lòng nhập nội dung đánh giá.',
+            'comment.min' => 'Nội dung đánh giá phải có ít nhất 5 ký tự.',
+            'comment.max' => 'Nội dung đánh giá không được vượt quá 1.000 ký tự.',
         ]);
 
         Review::updateOrCreate(

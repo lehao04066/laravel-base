@@ -27,10 +27,23 @@ class CourtBookingController extends Controller
 
     public function showVenue(string $slug, Request $request)
     {
-        $venue = Venue::with(['courts.courtType', 'pricingRules', 'operatingHours'])
+        $venue = Venue::with(['courts.courtType', 'courts.maintenanceWindows', 'pricingRules', 'operatingHours'])
             ->where('slug', $slug)
             ->where('is_active', true)
             ->firstOrFail();
+
+        $reviewStats = $venue->approvedReviews()
+            ->selectRaw('COALESCE(AVG(rating), 0) as average_rating, COUNT(*) as reviews_count')
+            ->first();
+        $venueRatingAverage = (int) ($reviewStats?->reviews_count ?? 0) > 0
+            ? round((float) $reviewStats->average_rating, 1)
+            : null;
+        $venueReviewsCount = (int) ($reviewStats?->reviews_count ?? 0);
+        $approvedReviews = $venue->approvedReviews()
+            ->with(['user', 'reply.user'])
+            ->latest()
+            ->limit(10)
+            ->get();
 
         $selectedDate = $request->query('date', Carbon::today()->toDateString());
         if (Carbon::parse($selectedDate)->lt(Carbon::today())) {
@@ -99,7 +112,8 @@ class CourtBookingController extends Controller
         return view('customer.venue_detail', compact(
             'venue', 'courts', 'selectedDate', 'courtSlotsData', 'timeFilters',
             'selectedTimeSlot', 'slotAvailabilityByCourt', 'savedVouchers',
-            'selectedOpeningTime', 'selectedClosingTime', 'isClosedOnSelectedDate'
+            'selectedOpeningTime', 'selectedClosingTime', 'isClosedOnSelectedDate',
+            'venueRatingAverage', 'venueReviewsCount', 'approvedReviews'
         ));
     }
 

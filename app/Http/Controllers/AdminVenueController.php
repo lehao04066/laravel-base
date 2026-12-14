@@ -151,7 +151,7 @@ class AdminVenueController extends Controller
     public function edit(int $id)
     {
         $venue = Venue::accessibleTo(request()->user())
-            ->with(['courts.courtType', 'operatingHours', 'pricingRules'])
+            ->with(['courts.courtType', 'courts.maintenanceWindows', 'operatingHours', 'pricingRules'])
             ->findOrFail($id);
         $courtTypes = CourtType::all();
 

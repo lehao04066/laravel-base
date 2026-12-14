@@ -92,4 +92,9 @@ class Venue extends Model
     {
         return $this->hasMany(Booking::class);
     }
+
+    public function approvedReviews(): HasMany
+    {
+        return $this->hasMany(Review::class)->where('is_approved', true);
+    }
 }

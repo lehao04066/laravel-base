@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\BookingItem;
 use App\Models\Court;
+use App\Models\CourtMaintenance;
 use App\Models\OperatingHour;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -47,6 +48,19 @@ class CourtAvailabilityService
         }
 
         if ($startFormatted < $venueOpen || $endFormatted > $venueClose) {
+            return false;
+        }
+
+        $slotStartDatetime = Carbon::parse("$date $startFormatted");
+        $slotEndDatetime = Carbon::parse("$date $endFormatted");
+        $hasMaintenance = CourtMaintenance::query()
+            ->where('court_id', $courtId)
+            ->whereIn('status', ['scheduled', 'in_progress'])
+            ->where('start_datetime', '<', $slotEndDatetime)
+            ->where('end_datetime', '>', $slotStartDatetime)
+            ->exists();
+
+        if ($hasMaintenance) {
             return false;
         }
 
@@ -184,6 +198,13 @@ class CourtAvailabilityService
                 ->with('booking')
                 ->get();
 
+        $maintenanceWindows = $court->relationLoaded('maintenanceWindows')
+            ? $court->maintenanceWindows
+            : CourtMaintenance::query()
+                ->where('court_id', $court->id)
+                ->whereIn('status', ['scheduled', 'in_progress'])
+                ->get();
+
         $slots = collect();
         if ($isDayClosed || !$court->is_active || !$venue->is_active) {
             return $slots;
@@ -211,7 +232,14 @@ class CourtAvailabilityService
             $displayTime = $current->format('H:i') . ' - ' . $next->format('H:i');
 
             $slotStartDatetime = Carbon::parse("$date $slotStart");
+            $slotEndDatetime = Carbon::parse("$date $slotEnd");
             $isPast = $slotStartDatetime->lte($now);
+
+            $maintenance = $maintenanceWindows->first(function ($window) use ($slotStartDatetime, $slotEndDatetime) {
+                return in_array($window->status, ['scheduled', 'in_progress'], true)
+                    && $window->start_datetime < $slotEndDatetime
+                    && $window->end_datetime > $slotStartDatetime;
+            });
 
             // Check if booked (overlapping intervals)
             $overlappingItems = $bookedItems->filter(function ($item) use ($slotStart, $slotEnd) {
@@ -228,6 +256,8 @@ class CourtAvailabilityService
             $status = 'available';
             if ($isPast) {
                 $status = 'past';
+            } elseif ($maintenance) {
+                $status = 'maintenance';
             } elseif ($isBooked) {
                 $status = $isHeld ? 'held' : 'booked';
             }
@@ -242,6 +272,7 @@ class CourtAvailabilityService
                 'formatted_price' => number_format($price, 0, ',', '.') . 'đ',
                 'is_peak' => $pricing['is_peak'],
                 'status' => $status,
+                'maintenance_title' => $maintenance?->title,
                 'is_available' => ($status === 'available'),
             ]);
 

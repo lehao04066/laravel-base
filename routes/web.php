@@ -110,6 +110,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::put('/courts/{id}', [AdminCourtController::class, 'update'])->name('courts.update');
     Route::post('/courts/{id}/toggle', [AdminCourtController::class, 'toggleActive'])->name('courts.toggle');
     Route::delete('/courts/{id}', [AdminCourtController::class, 'destroy'])->name('courts.destroy');
+    Route::post('/courts/{id}/maintenance', [AdminCourtController::class, 'storeMaintenance'])->name('courts.maintenance.store');
+    Route::post('/court-maintenance/{maintenanceId}/cancel', [AdminCourtController::class, 'cancelMaintenance'])->name('courts.maintenance.cancel');
 
     // Operating Hours & Hourly Pricing Rules (Giờ hoạt động & Bảng giá theo giờ)
     Route::get('/pricing', [AdminPricingController::class, 'index'])->name('pricing.index');
