@@ -47,6 +47,18 @@
 
             <!-- Right Price Box (Clean fixed width on desktop) -->
             <div class="w-full lg:w-72 shrink-0 p-5 bg-gradient-to-br from-blue-50/90 via-indigo-50/40 to-slate-50 rounded-2xl border border-blue-100/80 shadow-sm flex flex-col justify-between">
+                @auth
+                    <form method="POST" action="{{ $isFavorite ? route('venues.favorite.destroy', $venue) : route('venues.favorite.store', $venue) }}" class="mb-4" novalidate>
+                        @csrf
+                        @if($isFavorite) @method('DELETE') @endif
+                        <button type="submit" class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-50">
+                            <span class="material-symbols-outlined text-lg" @if($isFavorite) style="font-variation-settings: 'FILL' 1" @endif>favorite</span>
+                            {{ $isFavorite ? 'Bỏ khỏi sân yêu thích' : 'Lưu sân yêu thích' }}
+                        </button>
+                    </form>
+                @else
+                    <a href="{{ route('login') }}" class="mb-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 hover:border-rose-200 hover:text-rose-700"><span class="material-symbols-outlined text-lg">favorite</span>Đăng nhập để lưu sân</a>
+                @endauth
                 <div class="flex items-center justify-between lg:justify-end gap-2 text-amber-500 mb-2">
                     <div class="flex items-center gap-1">
                         <span class="material-symbols-outlined text-lg">star</span>

@@ -15,6 +15,7 @@
 
         <div class="mx-auto max-w-6xl rounded-3xl bg-white p-4 text-left text-slate-800 shadow-2xl sm:p-6">
             <form id="venue-search-form" method="GET" action="{{ route('explore') }}" class="space-y-4" novalidate>
+                @if($favoritesOnly)<input type="hidden" name="favorites" value="1">@endif
                 <input type="hidden" name="latitude" id="search-latitude" value="{{ request('latitude') }}">
                 <input type="hidden" name="longitude" id="search-longitude" value="{{ request('longitude') }}">
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -68,18 +69,34 @@
 
 <section id="venue-list" class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
     <div class="mb-8 flex items-end justify-between gap-4">
-        <div><span class="text-xs font-bold uppercase tracking-wider text-blue-600">Hệ thống cơ sở</span><h2 class="mt-1 font-headline text-2xl font-extrabold text-slate-900 sm:text-3xl">Cụm sân cầu lông đang mở</h2><p class="mt-1 text-xs text-slate-500 sm:text-sm">Hiển thị kết quả phù hợp với bộ lọc bạn chọn.</p></div>
-        <div class="shrink-0 text-xs font-bold text-slate-400">{{ $venues->count() }} cơ sở</div>
+        <div><span class="text-xs font-bold uppercase tracking-wider text-blue-600">Hệ thống cơ sở</span><h2 class="mt-1 font-headline text-2xl font-extrabold text-slate-900 sm:text-3xl">{{ $favoritesOnly ? 'Cụm sân yêu thích' : 'Cụm sân cầu lông đang mở' }}</h2><p class="mt-1 text-xs text-slate-500 sm:text-sm">Hiển thị kết quả phù hợp với bộ lọc bạn chọn.</p></div>
+        <div class="flex shrink-0 items-center gap-3"><span class="text-xs font-bold text-slate-400">{{ $venues->count() }} cơ sở</span>@auth<a href="{{ $favoritesOnly ? route('explore') : route('explore', ['favorites' => 1]) }}" class="inline-flex h-10 items-center gap-1.5 rounded-xl border {{ $favoritesOnly ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-slate-200 bg-white text-slate-600' }} px-3 text-xs font-bold hover:border-rose-200 hover:text-rose-700"><span class="material-symbols-outlined text-lg" @if($favoritesOnly) style="font-variation-settings: 'FILL' 1" @endif>favorite</span>{{ $favoritesOnly ? 'Xem tất cả' : 'Sân yêu thích' }}</a>@endauth</div>
     </div>
 
     @if($venues->isEmpty())
-        <div class="rounded-3xl border border-slate-200 bg-white p-12 text-center"><span class="material-symbols-outlined mb-3 text-5xl text-slate-300">search_off</span><h3 class="text-lg font-bold text-slate-800">Không tìm thấy cụm sân phù hợp</h3><p class="mt-1 text-xs text-slate-500">Thử đổi khu vực, giá hoặc khung giờ khác.</p><a href="{{ route('explore') }}" class="mt-4 inline-block rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white">Xóa bộ lọc</a></div>
+        <div class="rounded-3xl border border-slate-200 bg-white p-12 text-center"><span class="material-symbols-outlined mb-3 text-5xl text-slate-300">{{ $favoritesOnly ? 'favorite' : 'search_off' }}</span><h3 class="text-lg font-bold text-slate-800">{{ $favoritesOnly ? 'Bạn chưa lưu cụm sân nào' : 'Không tìm thấy cụm sân phù hợp' }}</h3><p class="mt-1 text-xs text-slate-500">{{ $favoritesOnly ? 'Mở danh sách sân và bấm biểu tượng trái tim để lưu.' : 'Thử đổi khu vực, giá hoặc khung giờ khác.' }}</p><a href="{{ $favoritesOnly ? route('explore') : route('explore') }}" class="mt-4 inline-block rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white">{{ $favoritesOnly ? 'Khám phá sân' : 'Xóa bộ lọc' }}</a></div>
     @else
         <div class="grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
             @foreach($venues as $venue)
                 <article class="group flex flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-md transition-all hover:shadow-xl">
                     <div class="relative aspect-video overflow-hidden bg-slate-900"><img src="{{ $venue->featured_image ?? 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80' }}" alt="{{ $venue->name }}" class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"><div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/30"></div>
                         <div class="absolute left-3 top-3"><span class="flex items-center gap-1.5 rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-white shadow-md"><span class="h-1.5 w-1.5 rounded-full bg-white"></span>{{ $venue->courts->count() }} sân phù hợp</span></div>
+                        <div class="absolute right-3 top-3">
+                            @auth
+                                @php($isSaved = $favoriteVenueIds->contains((int) $venue->id))
+                                <form method="POST" action="{{ $isSaved ? route('venues.favorite.destroy', $venue) : route('venues.favorite.store', $venue) }}" novalidate>
+                                    @csrf
+                                    @if($isSaved) @method('DELETE') @endif
+                                    <button type="submit" class="flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-rose-600 shadow-md transition hover:scale-105" title="{{ $isSaved ? 'Bỏ khỏi yêu thích' : 'Lưu sân yêu thích' }}" aria-label="{{ $isSaved ? 'Bỏ ' . $venue->name . ' khỏi yêu thích' : 'Lưu ' . $venue->name . ' vào yêu thích' }}">
+                                        <span class="material-symbols-outlined" @if($isSaved) style="font-variation-settings: 'FILL' 1" @endif>favorite</span>
+                                    </button>
+                                </form>
+                            @else
+                                <a href="{{ route('login') }}" class="flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-slate-600 shadow-md transition hover:text-rose-600" title="Đăng nhập để lưu sân" aria-label="Đăng nhập để lưu {{ $venue->name }}">
+                                    <span class="material-symbols-outlined">favorite</span>
+                                </a>
+                            @endauth
+                        </div>
                         <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 text-xs text-white"><div class="flex min-w-0 items-center gap-1 truncate font-medium"><span class="material-symbols-outlined text-sm text-blue-400">location_on</span><span class="truncate">{{ $venue->district }}, {{ $venue->city }}</span></div>@if(isset($venue->distance_km))<span class="shrink-0 rounded-md bg-slate-900/70 px-2 py-1 font-bold text-emerald-300">{{ number_format($venue->distance_km, 1) }} km</span>@else<span class="shrink-0 rounded-md bg-slate-900/60 px-2 py-0.5 text-[11px] font-bold text-emerald-300">{{ substr($venue->opening_time, 0, 5) }}–{{ substr($venue->closing_time, 0, 5) }}</span>@endif</div>
                     </div>
                     <div class="flex flex-1 flex-col justify-between p-6"><div><h3 class="font-headline text-xl font-bold text-slate-900 transition group-hover:text-blue-600"><a href="{{ route('venues.show', $venue->slug) }}">{{ $venue->name }}</a></h3><p class="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{{ $venue->description ?? $venue->address }}</p><p class="mt-2 flex items-center gap-1 text-[11px] text-slate-400"><span class="material-symbols-outlined text-xs">pin_drop</span>{{ $venue->address }}</p>

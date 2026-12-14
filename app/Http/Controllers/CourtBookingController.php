@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Auth;
 class CourtBookingController extends Controller
 {
     protected CourtAvailabilityService $availabilityService;
+
     protected BookingService $bookingService;
 
     public function __construct(
@@ -108,12 +109,14 @@ class CourtBookingController extends Controller
                 ->orderBy('vouchers.end_date')
                 ->get()
             : collect();
+        $isFavorite = Auth::check()
+            && Auth::user()->favoriteVenues()->whereKey($venue->id)->exists();
 
         return view('customer.venue_detail', compact(
             'venue', 'courts', 'selectedDate', 'courtSlotsData', 'timeFilters',
             'selectedTimeSlot', 'slotAvailabilityByCourt', 'savedVouchers',
             'selectedOpeningTime', 'selectedClosingTime', 'isClosedOnSelectedDate',
-            'venueRatingAverage', 'venueReviewsCount', 'approvedReviews'
+            'venueRatingAverage', 'venueReviewsCount', 'approvedReviews', 'isFavorite'
         ));
     }
 
@@ -134,7 +137,7 @@ class CourtBookingController extends Controller
 
     public function submitBooking(Request $request)
     {
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             return redirect()->route('login')->with('error', 'Vui lòng đăng nhập để tiến hành đặt sân.');
         }
 
@@ -172,7 +175,7 @@ class CourtBookingController extends Controller
             );
 
             return redirect()->route('my-bookings.show', $booking->booking_code)
-                ->with('success', "Đặt sân thành công! Mã đặt sân của bạn là: {$booking->booking_code}. Giảm giá: ".number_format((float) $booking->discount_amount, 0, ',', '.')."đ.");
+                ->with('success', "Đặt sân thành công! Mã đặt sân của bạn là: {$booking->booking_code}. Giảm giá: ".number_format((float) $booking->discount_amount, 0, ',', '.').'đ.');
         } catch (Exception $e) {
             return back()->with('error', $e->getMessage())->withInput();
         }

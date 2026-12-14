@@ -2,9 +2,10 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -52,7 +53,7 @@ class Venue extends Model
 
     public function getFeaturedImageAttribute($value): ?string
     {
-        if (!$value) {
+        if (! $value) {
             return null;
         }
 
@@ -64,7 +65,7 @@ class Venue extends Model
             && ($host === null || $host === $appHost || in_array($host, ['localhost', '127.0.0.1'], true));
 
         return $isLocalStorageUrl
-            ? rtrim(request()->getBaseUrl(), '/') . $path
+            ? rtrim(request()->getBaseUrl(), '/').$path
             : $value;
     }
 
@@ -96,5 +97,10 @@ class Venue extends Model
     public function approvedReviews(): HasMany
     {
         return $this->hasMany(Review::class)->where('is_approved', true);
+    }
+
+    public function favoritedBy(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'favorite_venues')->withTimestamps();
     }
 }

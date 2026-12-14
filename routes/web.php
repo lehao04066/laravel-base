@@ -1,29 +1,29 @@
 <?php
 
+use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\AdminBookingController;
 use App\Http\Controllers\AdminCourtController;
-use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminCrmController;
-use App\Http\Controllers\AdminReviewController;
+use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminManagerController;
-use App\Http\Controllers\AdminAccountController;
-use App\Http\Controllers\AdminRefundController;
 use App\Http\Controllers\AdminPricingController;
+use App\Http\Controllers\AdminRefundController;
+use App\Http\Controllers\AdminReviewController;
 use App\Http\Controllers\AdminVenueController;
 use App\Http\Controllers\AdminVoucherController;
 use App\Http\Controllers\AuthController;
-use App\Http\Controllers\CourtBookingController;
 use App\Http\Controllers\ContentHubController;
+use App\Http\Controllers\CourtBookingController;
 use App\Http\Controllers\CustomerBookingController;
 use App\Http\Controllers\ExploreController;
-use App\Http\Controllers\MatchmakingController;
+use App\Http\Controllers\FavoriteVenueController;
 use App\Http\Controllers\MatchHistoryController;
-use App\Http\Controllers\StaffDashboardController;
-use App\Http\Controllers\StaffDeskController;
+use App\Http\Controllers\MatchmakingController;
 use App\Http\Controllers\OwnerDashboardController;
 use App\Http\Controllers\PromotionController;
-use App\Http\Controllers\WalletController;
+use App\Http\Controllers\StaffDeskController;
 use App\Http\Controllers\VnpayController;
+use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -55,6 +55,8 @@ Route::get('/payments/vnpay/ipn', [VnpayController::class, 'ipn'])->name('vnpay.
 
 // Authenticated Client Routes
 Route::middleware(['auth'])->group(function () {
+    Route::post('/venues/{venue}/favorite', [FavoriteVenueController::class, 'store'])->name('venues.favorite.store');
+    Route::delete('/venues/{venue}/favorite', [FavoriteVenueController::class, 'destroy'])->name('venues.favorite.destroy');
     Route::post('/promotions/{id}/save', [PromotionController::class, 'saveVoucher'])->name('promotions.save');
     Route::get('/wallet', [WalletController::class, 'show'])->name('wallet.show');
     Route::post('/wallet/topup', [WalletController::class, 'topup'])->name('wallet.topup');

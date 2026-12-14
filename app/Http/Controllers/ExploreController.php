@@ -6,6 +6,7 @@ use App\Models\CourtType;
 use App\Models\Venue;
 use App\Services\CourtAvailabilityService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class ExploreController extends Controller
 {
@@ -24,7 +25,12 @@ class ExploreController extends Controller
             'sort' => ['nullable', 'in:recommended,price_asc,price_desc,distance'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'favorites' => ['nullable', 'boolean'],
         ]);
+
+        if (($filters['favorites'] ?? false) && ! Auth::check()) {
+            return redirect()->route('login');
+        }
 
         $sort = $filters['sort'] ?? 'recommended';
         $latitude = isset($filters['latitude']) ? (float) $filters['latitude'] : null;
@@ -39,6 +45,11 @@ class ExploreController extends Controller
             ])
             ->withMin('pricingRules as min_hourly_price', 'price_per_hour')
             ->where('is_active', true);
+
+        $favoritesOnly = (bool) ($filters['favorites'] ?? false);
+        if ($favoritesOnly) {
+            $query->whereHas('favoritedBy', fn ($users) => $users->where('users.id', Auth::id()));
+        }
 
         if (! empty($filters['q'])) {
             $keyword = trim($filters['q']);
@@ -107,6 +118,7 @@ class ExploreController extends Controller
             $venues->each(function ($venue) use ($latitude, $longitude) {
                 if ($venue->latitude === null || $venue->longitude === null) {
                     $venue->distance_km = null;
+
                     return;
                 }
 
@@ -129,9 +141,13 @@ class ExploreController extends Controller
         $courtTypes = CourtType::whereHas('courts', fn ($courts) => $courts->where('is_active', true))
             ->orderBy('name')->get();
         $hasCoordinates = $latitude !== null && $longitude !== null;
+        $favoriteVenueIds = Auth::check()
+            ? Auth::user()->favoriteVenues()->pluck('venues.id')->map(fn ($id) => (int) $id)
+            : collect();
 
         return view('customer.explore', compact(
-            'venues', 'districts', 'cities', 'courtTypes', 'sort', 'hasCoordinates'
+            'venues', 'districts', 'cities', 'courtTypes', 'sort', 'hasCoordinates',
+            'favoriteVenueIds', 'favoritesOnly'
         ));
     }
 

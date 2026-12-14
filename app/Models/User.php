@@ -4,8 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -45,7 +45,7 @@ class User extends Authenticatable
 
     public function refreshLockIfExpired(): void
     {
-        if (!$this->is_active && $this->locked_until?->lte(now())) {
+        if (! $this->is_active && $this->locked_until?->lte(now())) {
             $this->forceFill([
                 'is_active' => true,
                 'locked_until' => null,
@@ -84,7 +84,7 @@ class User extends Authenticatable
 
     public function managedVenueIds(): array
     {
-        if (!$this->isAreaAdmin()) {
+        if (! $this->isAreaAdmin()) {
             return [];
         }
 
@@ -121,6 +121,11 @@ class User extends Authenticatable
     public function matchParticipants(): HasMany
     {
         return $this->hasMany(MatchParticipant::class);
+    }
+
+    public function favoriteVenues(): BelongsToMany
+    {
+        return $this->belongsToMany(Venue::class, 'favorite_venues')->withTimestamps();
     }
 
     public function profile(): HasOne

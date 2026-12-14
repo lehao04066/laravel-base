@@ -49,6 +49,7 @@
                         <a href="{{ route('home') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('home', 'explore', 'venues.*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Khám Phá Sân</a>
                         @guest
                             <a href="{{ route('hub') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('hub*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Cẩm Nang</a>
+                            <a href="{{ route('explore', ['favorites' => 1]) }}" class="px-3 py-2 rounded-lg {{ request()->boolean('favorites') ? 'text-rose-600 bg-rose-50 font-bold' : 'hover:text-rose-600 hover:bg-rose-50/50' }} transition">Sân Yêu Thích</a>
                         @endguest
                         <a href="{{ route('promotions.index') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('promotions.*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Ưu Đãi & Voucher</a>
                         @auth
@@ -98,6 +99,10 @@
                                         <span class="material-symbols-outlined text-amber-500 text-lg">account_balance_wallet</span>
                                         <span>Ví GoSport Pay</span>
                                     </a>
+                                    <a href="{{ route('explore', ['favorites' => 1]) }}" class="flex items-center gap-3 px-4 py-2 hover:bg-rose-50 transition {{ request()->boolean('favorites') ? 'bg-rose-50 text-rose-700' : '' }}">
+                                        <span class="material-symbols-outlined text-rose-500 text-lg">favorite</span>
+                                        <span>Sân yêu thích</span>
+                                    </a>
                                     @if(Auth::user()->isAdmin())
                                         <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3 px-4 py-2 text-indigo-600 hover:bg-indigo-50 font-semibold transition">
                                             <span class="material-symbols-outlined text-lg">admin_panel_settings</span>
@@ -138,6 +143,7 @@
                 <a href="{{ route('home') }}" class="block px-3 py-2 rounded-xl text-sm font-bold text-blue-600 bg-blue-50">Khám Phá Sân</a>
                 @guest
                     <a href="{{ route('hub') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Cẩm Nang</a>
+                    <a href="{{ route('explore', ['favorites' => 1]) }}" class="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-rose-700 hover:bg-rose-50"><span class="material-symbols-outlined text-lg">favorite</span><span>Sân Yêu Thích</span></a>
                 @endguest
                 <a href="{{ route('promotions.index') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Ưu Đãi & Voucher</a>
                 @auth

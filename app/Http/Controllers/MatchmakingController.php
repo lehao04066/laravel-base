@@ -113,7 +113,9 @@ class MatchmakingController extends Controller
         $joined = DB::transaction(function () use ($matchPost) {
             $post = MatchPost::whereKey($matchPost->id)->lockForUpdate()->firstOrFail();
 
-            if ($post->status !== 'open' || $post->play_datetime->isPast() || $post->players_joined >= $post->players_needed) {
+            $joinedCount = $post->participants()->where('status', 'joined')->count();
+
+            if ($post->status !== 'open' || $post->play_datetime->isPast() || $joinedCount >= $post->players_needed) {
                 return false;
             }
 
@@ -121,7 +123,7 @@ class MatchmakingController extends Controller
                 return false;
             }
 
-            $seatNumber = (int) $post->players_joined + 1;
+            $seatNumber = $joinedCount + 1;
             $amountDue = $this->amountForSeat((int) round((float) $post->total_cost), (int) $post->players_needed, $seatNumber);
             $post->participants()->create([
                 'user_id' => Auth::id(),
@@ -129,11 +131,10 @@ class MatchmakingController extends Controller
                 'deposit_status' => $amountDue > 0 ? 'unpaid' : 'paid',
                 'amount_due' => $amountDue,
             ]);
-            $post->increment('players_joined');
-
-            if ($post->players_joined >= $post->players_needed) {
-                $post->update(['status' => 'full']);
-            }
+            $post->update([
+                'players_joined' => $seatNumber,
+                'status' => $seatNumber >= $post->players_needed ? 'full' : 'open',
+            ]);
 
             return true;
         });
@@ -177,7 +178,9 @@ class MatchmakingController extends Controller
 
     private function amountForSeat(int $totalCost, int $playersNeeded, int $seatNumber): int
     {
-        if ($playersNeeded < 1) return 0;
+        if ($playersNeeded < 1) {
+            return 0;
+        }
 
         $baseAmount = intdiv($totalCost, $playersNeeded);
         $remainder = $totalCost % $playersNeeded;
