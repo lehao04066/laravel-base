@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Court;
+use App\Models\CourtMaintenance;
 use App\Models\Venue;
 use App\Services\VenueOperationService;
 use Carbon\Carbon;
@@ -143,5 +144,54 @@ class AdminCourtController extends Controller
         return back()->with('success', $plan->status === 'executed'
             ? "Đã xoá sân con \"{$name}\" và xử lý booking theo kế hoạch."
             : "Đã lập kế hoạch xoá sân con \"{$name}\" vào {$effectiveAt->format('d/m/Y H:i')}.");
+    }
+
+    public function storeMaintenance(Request $request, int $id)
+    {
+        $court = Court::findOrFail($id);
+        $this->authorizeVenue((int) $court->venue_id);
+
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+            'start_datetime' => ['required', 'date_format:Y-m-d\\TH:i'],
+            'end_datetime' => ['required', 'date_format:Y-m-d\\TH:i', 'after:start_datetime'],
+        ], [
+            'title.required' => 'Vui lòng nhập nội dung bảo trì.',
+            'title.max' => 'Nội dung bảo trì không được vượt quá 255 ký tự.',
+            'start_datetime.required' => 'Vui lòng chọn thời điểm bắt đầu bảo trì.',
+            'start_datetime.date_format' => 'Thời điểm bắt đầu không đúng định dạng.',
+            'end_datetime.required' => 'Vui lòng chọn thời điểm kết thúc bảo trì.',
+            'end_datetime.date_format' => 'Thời điểm kết thúc không đúng định dạng.',
+            'end_datetime.after' => 'Thời điểm kết thúc phải sau thời điểm bắt đầu.',
+        ]);
+
+        $start = Carbon::createFromFormat('Y-m-d\\TH:i', $data['start_datetime']);
+        if ($start->lte(now())) {
+            return back()->withErrors(['start_datetime' => 'Thời điểm bắt đầu bảo trì phải ở tương lai.'])->withInput();
+        }
+
+        CourtMaintenance::create([
+            'court_id' => $court->id,
+            'title' => $data['title'],
+            'reason' => $data['reason'] ?? null,
+            'start_datetime' => $start,
+            'end_datetime' => Carbon::createFromFormat('Y-m-d\\TH:i', $data['end_datetime']),
+            'status' => 'scheduled',
+        ]);
+
+        return back()->with('success', "Đã lập lịch bảo trì cho sân \"{$court->name}\".");
+    }
+
+    public function cancelMaintenance(int $maintenanceId)
+    {
+        $maintenance = CourtMaintenance::with('court')->findOrFail($maintenanceId);
+        $this->authorizeVenue((int) $maintenance->court->venue_id);
+
+        if ($maintenance->status !== 'cancelled') {
+            $maintenance->update(['status' => 'cancelled']);
+        }
+
+        return back()->with('success', 'Đã hủy lịch bảo trì.');
     }
 }

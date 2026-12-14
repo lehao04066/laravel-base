@@ -50,8 +50,12 @@
                 <div class="flex items-center justify-between lg:justify-end gap-2 text-amber-500 mb-2">
                     <div class="flex items-center gap-1">
                         <span class="material-symbols-outlined text-lg">star</span>
-                        <span class="font-bold text-slate-900 text-base">{{ number_format($venue->rating_avg ?? 5.0, 1) }}</span>
-                        <span class="text-xs text-slate-500">({{ $venue->reviews_count ?? 120 }} đánh giá)</span>
+                        @if($venueReviewsCount > 0)
+                            <span class="font-bold text-slate-900 text-base">{{ number_format($venueRatingAverage, 1) }}</span>
+                            <span class="text-xs text-slate-500">({{ $venueReviewsCount }} đánh giá)</span>
+                        @else
+                            <span class="text-xs font-semibold text-slate-500">Chưa có đánh giá</span>
+                        @endif
                     </div>
                 </div>
                 <div class="text-left lg:text-right">
@@ -100,6 +104,51 @@
             @endif
         </div>
     </div>
+
+    <!-- Approved Venue Reviews -->
+    <section id="venue-reviews" class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-md mb-8">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-amber-600">Đánh giá khách hàng</span>
+                <h2 class="text-xl sm:text-2xl font-bold text-slate-900 font-headline mt-0.5">Trải nghiệm tại {{ $venue->name }}</h2>
+                <p class="text-xs text-slate-500 mt-1">Chỉ hiển thị đánh giá đã được hệ thống duyệt.</p>
+            </div>
+            @if($venueReviewsCount > 0)
+                <div class="inline-flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800">
+                    <span class="material-symbols-outlined text-base">star</span>
+                    {{ number_format($venueRatingAverage, 1) }}/5 · {{ $venueReviewsCount }} đánh giá
+                </div>
+            @endif
+        </div>
+
+        @if($approvedReviews->isNotEmpty())
+            <div class="mt-6 grid gap-4 md:grid-cols-2">
+                @foreach($approvedReviews as $review)
+                    <article class="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <p class="font-bold text-slate-900">{{ $review->user?->name ?? 'Khách hàng' }}</p>
+                                <p class="mt-1 text-[11px] text-slate-500">{{ $review->created_at?->format('d/m/Y') }}</p>
+                            </div>
+                            <span class="whitespace-nowrap text-amber-500" aria-label="{{ $review->rating }} trên 5 sao">
+                                {{ str_repeat('★', (int) $review->rating) }}{{ str_repeat('☆', 5 - (int) $review->rating) }}
+                            </span>
+                        </div>
+                        <p class="mt-3 text-sm leading-relaxed text-slate-700">{{ $review->comment }}</p>
+                        @if($review->reply)
+                            <div class="mt-4 rounded-xl border-l-4 border-blue-500 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                                <span class="font-bold">Phản hồi từ cụm sân:</span> {{ $review->reply->reply_text }}
+                            </div>
+                        @endif
+                    </article>
+                @endforeach
+            </div>
+        @else
+            <div class="mt-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
+                Cụm sân chưa có đánh giá nào được duyệt.
+            </div>
+        @endif
+    </section>
 
     <!-- Booking Form & Visual Slot Selection -->
     <form method="POST" action="{{ route('booking.submit') }}" id="booking-form" novalidate>
@@ -202,6 +251,10 @@
                         <span class="w-3.5 h-3.5 rounded-md bg-amber-100 border border-amber-400"></span>
                         <span class="text-amber-700">Đang giữ, chờ thanh toán (3 phút)</span>
                     </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-3.5 h-3.5 rounded-md bg-orange-100 border border-orange-400"></span>
+                        <span class="text-orange-700">Bảo trì</span>
+                    </div>
                 </div>
             </div>
 
@@ -251,7 +304,7 @@
                                     :class="isSlotSelected({{ $court->id }}, '{{ $slot['start_time'] }}') 
                                         ? '!bg-blue-600 !text-white !border-blue-600 !shadow-lg shadow-blue-500/25 ring-2 ring-blue-400 font-bold scale-[1.02]' 
                                         : !isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}')
-                                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-65'
+                                            ? unavailableSlotClass({{ $court->id }}, '{{ $slot['start_time'] }}')
                                             : {{ $isPeak ? "'bg-amber-50/90 border-amber-300 text-amber-950 hover:bg-amber-100 hover:border-amber-400 shadow-xs'" : "'bg-white border-slate-200 text-slate-800 hover:border-emerald-500 hover:bg-emerald-50/30 shadow-xs'" }}
                                         "
                                     class="relative flex flex-col items-center justify-center py-2.5 px-2 rounded-xl border text-center transition-all duration-150 select-none cursor-pointer">
@@ -269,7 +322,7 @@
                                     <span class="text-[11px] font-semibold mt-0.5 text-slate-500"
                                           :class="isSlotSelected({{ $court->id }}, '{{ $slot['start_time'] }}') ? '!text-blue-100' : (!isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}') ? '!text-slate-400' : '')"
                                           x-text="slotLabel({{ $court->id }}, '{{ $slot['start_time'] }}', '{{ number_format($slot['price'], 0, ',', '.') }}đ')">
-                                        {{ $isUnavailable ? ($slot['status'] === 'past' ? 'Đã qua' : ($slot['status'] === 'held' ? 'Tạm giữ' : 'Đã đặt')) : number_format($slot['price'], 0, ',', '.') . 'đ' }}
+                                        {{ $isUnavailable ? ($slot['status'] === 'past' ? 'Đã qua' : ($slot['status'] === 'maintenance' ? 'Bảo trì' : ($slot['status'] === 'held' ? 'Tạm giữ' : 'Đã đặt'))) : number_format($slot['price'], 0, ',', '.') . 'đ' }}
                                     </span>
                                 </button>
                             @endforeach
@@ -465,6 +518,7 @@ function bookingApp(slotAvailabilityByCourt) {
                     const startTime = button.dataset.startTime;
                     const state = (availability[courtId] || []).find(slot => slot.start_time === startTime);
                     if (state?.status === 'past') button.dataset.slotStatus = 'past';
+                    else if (state?.status === 'maintenance') button.dataset.slotStatus = 'maintenance';
                     else if (state?.status === 'held') button.dataset.slotStatus = 'held';
                     else if (state?.status === 'booked') button.dataset.slotStatus = 'booked';
                 });
@@ -480,7 +534,23 @@ function bookingApp(slotAvailabilityByCourt) {
         slotLabel(courtId, startTime, price) {
             const slot = (this.slotAvailabilityByCourt[courtId] || []).find(item => item.start_time === startTime);
             if (!slot || slot.is_available) return price;
-            return slot.status === 'past' ? 'Đã qua' : (slot.status === 'held' ? 'Đang giữ' : 'Đã đặt');
+            if (slot.status === 'past') return 'Đã qua';
+            if (slot.status === 'maintenance') return 'Bảo trì';
+            return slot.status === 'held' ? 'Đang giữ' : 'Đã đặt';
+        },
+
+        unavailableSlotClass(courtId, startTime) {
+            const slot = (this.slotAvailabilityByCourt[courtId] || []).find(item => item.start_time === startTime);
+            if (slot?.status === 'maintenance') {
+                return 'bg-orange-100 text-orange-800 border-orange-300 cursor-not-allowed opacity-90';
+            }
+            if (slot?.status === 'held') {
+                return 'bg-amber-100 text-amber-800 border-amber-300 cursor-not-allowed opacity-90';
+            }
+            if (slot?.status === 'booked') {
+                return 'bg-slate-200 text-slate-500 border-slate-300 cursor-not-allowed opacity-90';
+            }
+            return 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-65';
         },
 
         courtHasAvailableSlot(courtId) {

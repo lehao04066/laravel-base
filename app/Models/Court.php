@@ -40,4 +40,9 @@ class Court extends Model
     {
         return $this->hasMany(BookingItem::class);
     }
+
+    public function maintenanceWindows(): HasMany
+    {
+        return $this->hasMany(CourtMaintenance::class);
+    }
 }

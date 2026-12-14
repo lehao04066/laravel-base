@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Review;
 use App\Models\ReviewReply;
+use App\Models\Venue;
 use Illuminate\Http\Request;
 
 class AdminReviewController extends Controller
@@ -22,6 +23,7 @@ class AdminReviewController extends Controller
     {
         $this->authorizeVenue((int) $review->venue_id);
         $review->update(['is_approved' => true]);
+        $this->refreshVenueRating($review->venue_id);
         return back()->with('success', 'Đã duyệt đánh giá và hiển thị cho khách hàng.');
     }
 
@@ -34,5 +36,19 @@ class AdminReviewController extends Controller
             ['user_id' => $request->user()->id, 'reply_text' => $data['reply_text']]
         );
         return back()->with('success', 'Đã gửi phản hồi CSKH.');
+    }
+
+    private function refreshVenueRating(int $venueId): void
+    {
+        $stats = Review::query()
+            ->where('venue_id', $venueId)
+            ->where('is_approved', true)
+            ->selectRaw('COALESCE(AVG(rating), 0) as average_rating, COUNT(*) as reviews_count')
+            ->first();
+
+        Venue::whereKey($venueId)->update([
+            'rating_avg' => round((float) ($stats->average_rating ?? 0), 2),
+            'reviews_count' => (int) ($stats->reviews_count ?? 0),
+        ]);
     }
 }
