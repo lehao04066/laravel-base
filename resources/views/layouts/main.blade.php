@@ -57,6 +57,7 @@
                             <a href="{{ route('matchmaking') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('matchmaking*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Ghép Kèo</a>
                             <a href="{{ route('match-history.index') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('match-history.*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Lịch Sử Trận Đấu</a>
                             <a href="{{ route('my-bookings') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('my-bookings*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Đơn Đặt Của Tôi</a>
+                            <a href="{{ route('support.index') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('support.*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Hỗ Trợ</a>
                         @endauth
                     </nav>
                 </div>
@@ -99,6 +100,7 @@
                                         <span class="material-symbols-outlined text-amber-500 text-lg">account_balance_wallet</span>
                                         <span>Ví GoSport Pay</span>
                                     </a>
+                                    <a href="{{ route('support.index') }}" class="flex items-center gap-3 px-4 py-2 hover:bg-blue-50 transition {{ request()->routeIs('support.*') ? 'bg-blue-50 text-blue-700' : '' }}"><span class="material-symbols-outlined text-blue-500 text-lg">support_agent</span><span>Hỗ trợ & khiếu nại</span></a>
                                     <a href="{{ route('explore', ['favorites' => 1]) }}" class="flex items-center gap-3 px-4 py-2 hover:bg-rose-50 transition {{ request()->boolean('favorites') ? 'bg-rose-50 text-rose-700' : '' }}">
                                         <span class="material-symbols-outlined text-rose-500 text-lg">favorite</span>
                                         <span>Sân yêu thích</span>
@@ -150,6 +152,7 @@
                     <a href="{{ route('hub') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Cẩm Nang</a>
                     <a href="{{ route('matchmaking') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Ghép Kèo</a>
                     <a href="{{ route('my-bookings') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Đơn Đặt Của Tôi</a>
+                    <a href="{{ route('support.index') }}" class="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-blue-700 hover:bg-blue-50"><span class="material-symbols-outlined text-lg">support_agent</span><span>Hỗ Trợ & Khiếu Nại</span></a>
                     <a href="{{ route('wallet.show') }}" class="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-amber-700 hover:bg-amber-50">
                         <span class="material-symbols-outlined text-lg">account_balance_wallet</span>
                         <span>Ví GoSport Pay</span>
@@ -223,6 +226,7 @@
                         <li><a href="{{ route('matchmaking') }}" class="hover:text-white transition">Ghép Kèo</a></li>
                         <li><a href="{{ route('match-history.index') }}" class="hover:text-white transition">Lịch Sử Trận Đấu</a></li>
                         <li><a href="{{ route('my-bookings') }}" class="hover:text-white transition">Lịch Đặt Của Tôi</a></li>
+                        <li><a href="{{ route('support.index') }}" class="hover:text-white transition">Hỗ Trợ & Khiếu Nại</a></li>
                         @if(Auth::user()->isAdmin())
                             <li><a href="{{ route('admin.dashboard') }}" class="hover:text-white transition text-indigo-400">Trang Quản Trị Admin</a></li>
                         @endif

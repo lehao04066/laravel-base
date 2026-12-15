@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\AdminBookingController;
+use App\Http\Controllers\AdminComplaintController;
 use App\Http\Controllers\AdminCourtController;
 use App\Http\Controllers\AdminCrmController;
 use App\Http\Controllers\AdminCustomerController;
@@ -22,6 +23,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ContentHubController;
 use App\Http\Controllers\CourtBookingController;
 use App\Http\Controllers\CustomerBookingController;
+use App\Http\Controllers\CustomerSupportController;
 use App\Http\Controllers\ExploreController;
 use App\Http\Controllers\FavoriteVenueController;
 use App\Http\Controllers\MatchHistoryController;
@@ -62,6 +64,8 @@ Route::get('/payments/vnpay/ipn', [VnpayController::class, 'ipn'])->name('vnpay.
 
 // Authenticated Client Routes
 Route::middleware(['auth'])->group(function () {
+    Route::get('/support', [CustomerSupportController::class, 'index'])->name('support.index');
+    Route::post('/support', [CustomerSupportController::class, 'store'])->name('support.store');
     Route::post('/venues/{venue}/favorite', [FavoriteVenueController::class, 'store'])->name('venues.favorite.store');
     Route::delete('/venues/{venue}/favorite', [FavoriteVenueController::class, 'destroy'])->name('venues.favorite.destroy');
     Route::post('/promotions/{id}/save', [PromotionController::class, 'saveVoucher'])->name('promotions.save');
@@ -106,6 +110,8 @@ Route::middleware(['auth', 'owner'])->prefix('owner')->name('owner.')->group(fun
 // Admin Operations & Management Portal Routes (Strict Server-Side Authorization)
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/complaints', [AdminComplaintController::class, 'index'])->name('complaints.index');
+    Route::patch('/complaints/{venueComplaint}', [AdminComplaintController::class, 'respond'])->name('complaints.respond');
 
     // Venues (Cụm sân)
     Route::get('/venues', [AdminVenueController::class, 'index'])->name('venues.index');

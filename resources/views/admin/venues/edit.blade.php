@@ -134,6 +134,31 @@
                     <textarea name="description" rows="3" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">{{ old('description', $venue->description) }}</textarea>
                     @error('description')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
+
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Tiện ích</label>
+                    @php($selectedAmenities = collect(old('amenity_ids', $venue->amenities->pluck('id')->all()))->map(fn ($id) => (int) $id))
+                    <div class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-3">
+                        @forelse($amenities as $amenity)
+                            <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:border-blue-300">
+                                <input type="checkbox" name="amenity_ids[]" value="{{ $amenity->id }}" @checked($selectedAmenities->contains($amenity->id)) class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                <span class="material-symbols-outlined text-lg text-blue-600">{{ $amenity->icon }}</span>
+                                <span>{{ $amenity->name }}</span>
+                            </label>
+                        @empty
+                            <p class="text-xs text-slate-500 sm:col-span-2 lg:col-span-3">Chưa có tiện ích nào trong hệ thống.</p>
+                        @endforelse
+                    </div>
+                    @error('amenity_ids')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    @error('amenity_ids.*')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                </div>
+
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Nội quy cụm sân</label>
+                    <textarea name="house_rules" rows="5" placeholder="Mỗi nội quy nên viết trên một dòng." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">{{ old('house_rules', $venue->house_rules) }}</textarea>
+                    <p class="mt-1 text-xs text-slate-500">Nội quy sẽ hiển thị trên trang chi tiết để khách hàng đọc trước khi đặt sân.</p>
+                    @error('house_rules')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                </div>
             </div>
 
             <div class="flex justify-end pt-4 border-t border-slate-100">

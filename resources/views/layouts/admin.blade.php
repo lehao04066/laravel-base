@@ -145,6 +145,8 @@
                 <span>Đánh Giá &amp; CSKH</span>
             </a>
 
+            <a href="{{ route('admin.complaints.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.complaints.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}"><span class="material-symbols-outlined text-base">support_agent</span><span>Khiếu Nại & Hỗ Trợ</span></a>
+
             <div class="pt-4 px-3 pb-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Khác</div>
 
             <a href="{{ route('home') }}" target="_blank" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition">

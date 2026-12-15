@@ -43,6 +43,20 @@
                 <p class="text-xs sm:text-sm text-slate-600 mt-3 max-w-3xl leading-relaxed">
                     {{ $venue->description ?? 'Tổ hợp sân cầu lông cao cấp với thảm tiêu chuẩn BWF chuyên nghiệp, hệ thống đèn chống lóa Lumileds và máy lạnh trung tâm.' }}
                 </p>
+                @if($venue->amenities->isNotEmpty())
+                    <div class="mt-4 flex flex-wrap gap-2">
+                        @foreach($venue->amenities as $amenity)
+                            <span class="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700"><span class="material-symbols-outlined text-base text-blue-600">{{ $amenity->icon }}</span>{{ $amenity->name }}</span>
+                        @endforeach
+                    </div>
+                @endif
+                <div class="mt-5 flex flex-wrap gap-2">
+                    @auth
+                        <a href="{{ route('support.index', ['venue_id' => $venue->id]) }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700"><span class="material-symbols-outlined text-lg">support_agent</span>Liên hệ / khiếu nại</a>
+                    @else
+                        <a href="{{ route('login') }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700"><span class="material-symbols-outlined text-lg">support_agent</span>Đăng nhập để liên hệ</a>
+                    @endauth
+                </div>
             </div>
 
             <!-- Right Price Box (Clean fixed width on desktop) -->
@@ -116,6 +130,15 @@
             @endif
         </div>
     </div>
+
+    @if(filled($venue->house_rules))
+        <section class="mb-8 border-y border-slate-200 bg-white px-6 py-6 sm:px-8">
+            <div class="flex items-start gap-3">
+                <span class="material-symbols-outlined mt-0.5 text-amber-600">gavel</span>
+                <div><h2 class="font-headline text-lg font-bold text-slate-900">Nội quy cụm sân</h2><div class="mt-2 whitespace-pre-line text-sm leading-7 text-slate-600">{{ $venue->house_rules }}</div></div>
+            </div>
+        </section>
+    @endif
 
     <!-- Approved Venue Reviews -->
     <section id="venue-reviews" class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-md mb-8">

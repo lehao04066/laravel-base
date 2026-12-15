@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Amenity;
 use App\Models\Court;
 use App\Models\CourtType;
 use App\Models\OperatingHour;
@@ -12,7 +13,6 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Storage;
 
 class AdminVenueController extends Controller
 {
@@ -24,8 +24,8 @@ class AdminVenueController extends Controller
             $q = $request->q;
             $query->where(function ($b) use ($q) {
                 $b->where('name', 'like', "%{$q}%")
-                  ->orWhere('address', 'like', "%{$q}%")
-                  ->orWhere('district', 'like', "%{$q}%");
+                    ->orWhere('address', 'like', "%{$q}%")
+                    ->orWhere('district', 'like', "%{$q}%");
             });
         }
 
@@ -90,34 +90,33 @@ class AdminVenueController extends Controller
 
         $initialCourts = (int) ($validated['initial_courts_count'] ?? 4);
         $venue = DB::transaction(function () use ($validated, $initialCourts, $isSuperAdmin, $request) {
-        $slug = Str::slug($validated['name']);
-        $originalSlug = $slug;
-        $counter = 1;
-        while (Venue::where('slug', $slug)->exists()) {
-            $slug = $originalSlug . '-' . $counter++;
-        }
+            $slug = Str::slug($validated['name']);
+            $originalSlug = $slug;
+            $counter = 1;
+            while (Venue::where('slug', $slug)->exists()) {
+                $slug = $originalSlug.'-'.$counter++;
+            }
 
-        $venue = Venue::create([
-            'owner_id' => auth()->id(),
-            'name' => $validated['name'],
-            'slug' => $slug,
-            'address' => $validated['address'],
-            'district' => $validated['district'],
-            'city' => $validated['city'] ?? 'Hà Nội',
-            'phone' => $validated['phone'],
-            'email' => $validated['email'] ?? null,
-            'featured_image' => $validated['featured_image'] ?? 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80',
-            'description' => $validated['description'] ?? null,
-            'opening_time' => $validated['opening_time'] . ':00',
-            'closing_time' => $validated['closing_time'] . ':00',
-            'is_active' => true,
-            // QTV sân tạo cụm mới phải chờ QTV tổng duyệt mới hiện cho khách
-            'approval_status' => $isSuperAdmin ? 'approved' : 'pending',
-        ]);
+            $venue = Venue::create([
+                'owner_id' => auth()->id(),
+                'name' => $validated['name'],
+                'slug' => $slug,
+                'address' => $validated['address'],
+                'district' => $validated['district'],
+                'city' => $validated['city'] ?? 'Hà Nội',
+                'phone' => $validated['phone'],
+                'email' => $validated['email'] ?? null,
+                'featured_image' => $validated['featured_image'] ?? 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80',
+                'description' => $validated['description'] ?? null,
+                'opening_time' => $validated['opening_time'].':00',
+                'closing_time' => $validated['closing_time'].':00',
+                'is_active' => true,
+                'approval_status' => $isSuperAdmin ? 'approved' : 'pending',
+            ]);
 
-        if (! $isSuperAdmin) {
-            $request->user()->roles()->attach(Role::where('name', 'admin')->value('id'), ['venue_id' => $venue->id]);
-        }
+            if (! $isSuperAdmin) {
+                $request->user()->roles()->attach(Role::where('name', 'admin')->value('id'), ['venue_id' => $venue->id]);
+            }
 
             for ($day = 0; $day <= 6; $day++) {
                 OperatingHour::create([
@@ -159,11 +158,12 @@ class AdminVenueController extends Controller
     public function edit(int $id)
     {
         $venue = Venue::accessibleTo(request()->user())
-            ->with(['courts.courtType', 'courts.maintenanceWindows', 'operatingHours', 'pricingRules'])
+            ->with(['amenities', 'courts.courtType', 'courts.maintenanceWindows', 'operatingHours', 'pricingRules'])
             ->findOrFail($id);
         $courtTypes = CourtType::all();
+        $amenities = Amenity::query()->orderBy('name')->get();
 
-        return view('admin.venues.edit', compact('venue', 'courtTypes'));
+        return view('admin.venues.edit', compact('venue', 'courtTypes', 'amenities'));
     }
 
     public function update(Request $request, int $id)
@@ -175,17 +175,23 @@ class AdminVenueController extends Controller
             'address' => ['required', 'string', 'max:255'],
             'district' => ['required', 'string', 'max:100'],
             'city' => ['nullable', 'string', 'max:100'],
-            'phone' => ['required', 'string', 'max:20'],
+            'phone' => ['required', 'string', 'max:20', 'regex:/^(\+?84|0)[0-9\s().-]{8,12}$/'],
             'email' => ['nullable', 'email', 'max:100'],
             'featured_image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'description' => ['nullable', 'string'],
-            'opening_time' => ['required'],
-            'closing_time' => ['required'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'house_rules' => ['nullable', 'string', 'max:5000'],
+            'opening_time' => ['required', 'date_format:H:i'],
+            'closing_time' => ['required', 'date_format:H:i', 'after:opening_time'],
+            'amenity_ids' => ['nullable', 'array'],
+            'amenity_ids.*' => ['integer', 'distinct', 'exists:amenities,id'],
         ], [
             'featured_image.file' => 'Vui lòng tải lên một tệp ảnh hợp lệ.',
             'featured_image.image' => 'Tệp tải lên phải là hình ảnh.',
             'featured_image.mimes' => 'Ảnh chỉ nhận định dạng JPG, JPEG, PNG hoặc WEBP.',
             'featured_image.max' => 'Ảnh không được vượt quá 5MB.',
+            'phone.regex' => 'Số điện thoại chưa đúng định dạng Việt Nam.',
+            'closing_time.after' => 'Giờ đóng cửa phải sau giờ mở cửa.',
+            'amenity_ids.*.exists' => 'Tiện ích được chọn không tồn tại.',
         ]);
 
         $featuredImage = $venue->getRawOriginal('featured_image');
@@ -195,8 +201,8 @@ class AdminVenueController extends Controller
 
         $previousOpeningTime = $venue->opening_time;
         $previousClosingTime = $venue->closing_time;
-        $openingTime = strlen($validated['opening_time']) === 5 ? $validated['opening_time'] . ':00' : $validated['opening_time'];
-        $closingTime = strlen($validated['closing_time']) === 5 ? $validated['closing_time'] . ':00' : $validated['closing_time'];
+        $openingTime = strlen($validated['opening_time']) === 5 ? $validated['opening_time'].':00' : $validated['opening_time'];
+        $closingTime = strlen($validated['closing_time']) === 5 ? $validated['closing_time'].':00' : $validated['closing_time'];
 
         // Thông tin quan trọng do QTV sân sửa phải chờ QTV tổng duyệt
         $importantChanges = collect([
@@ -222,12 +228,15 @@ class AdminVenueController extends Controller
         ): void {
             $venue->update($importantFields + [
                 'phone' => $validated['phone'],
-                'email' => $validated['email'] ?? $venue->email,
+                'email' => $validated['email'] ?? null,
                 'featured_image' => $featuredImage,
-                'description' => $validated['description'] ?? $venue->description,
+                'description' => $validated['description'] ?? null,
+                'house_rules' => $validated['house_rules'] ?? null,
                 'opening_time' => $openingTime,
                 'closing_time' => $closingTime,
             ]);
+
+            $venue->amenities()->sync($validated['amenity_ids'] ?? []);
 
             if ($openingTime !== $previousOpeningTime) {
                 OperatingHour::where('venue_id', $venue->id)
@@ -318,6 +327,6 @@ class AdminVenueController extends Controller
 
     private function publicStorageUrl(Request $request, string $path): string
     {
-        return rtrim($request->getBaseUrl(), '/') . '/storage/' . ltrim($path, '/');
+        return rtrim($request->getBaseUrl(), '/').'/storage/'.ltrim($path, '/');
     }
 }

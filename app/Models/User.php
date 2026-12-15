@@ -187,4 +187,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(LoyaltyTransaction::class);
     }
+
+    public function venueComplaints(): HasMany
+    {
+        return $this->hasMany(VenueComplaint::class);
+    }
+
+    public function complaintRecipients(): HasMany
+    {
+        return $this->hasMany(VenueComplaintRecipient::class);
+    }
 }

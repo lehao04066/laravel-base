@@ -27,6 +27,7 @@ class Venue extends Model
         'featured_image',
         'gallery',
         'description',
+        'house_rules',
         'opening_time',
         'closing_time',
         'slot_duration_minutes',
@@ -107,6 +108,16 @@ class Venue extends Model
     public function pricingRules(): HasMany
     {
         return $this->hasMany(CourtPricingRule::class);
+    }
+
+    public function amenities(): BelongsToMany
+    {
+        return $this->belongsToMany(Amenity::class, 'venue_amenities')->withTimestamps();
+    }
+
+    public function complaints(): HasMany
+    {
+        return $this->hasMany(VenueComplaint::class);
     }
 
     public function bookings(): HasMany

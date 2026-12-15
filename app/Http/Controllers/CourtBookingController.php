@@ -29,7 +29,7 @@ class CourtBookingController extends Controller
 
     public function showVenue(string $slug, Request $request)
     {
-        $venue = Venue::with(['courts.courtType', 'courts.maintenanceWindows', 'pricingRules', 'operatingHours'])
+        $venue = Venue::with(['amenities', 'courts.courtType', 'courts.maintenanceWindows', 'pricingRules', 'operatingHours'])
             ->where('slug', $slug)
             ->visibleToCustomers()
             ->firstOrFail();
