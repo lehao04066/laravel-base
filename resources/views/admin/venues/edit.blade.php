@@ -22,7 +22,8 @@
                 <span>Xem Trang Khách</span>
             </a>
 
-            @if($venue->is_active)
+            @if(! Auth::user()->isSuperAdmin())
+            @elseif($venue->is_active)
                 <button type="button" @click="openOperation({ target: 'venue', id: {{ $venue->id }}, name: @js($venue->name), action: 'deactivate' })" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 text-xs font-bold transition shadow-xs">
                     <span class="material-symbols-outlined text-base">pause_circle</span>
                     <span>Ngừng hoạt động</span>

@@ -30,8 +30,10 @@ class Booking extends Model
         'payment_method',
         'check_in_token',
         'notes',
+        'admin_note',
         'created_by_staff_id',
         'parent_booking_id',
+        'recurring_contract_id',
     ];
 
     protected $casts = [
@@ -84,6 +86,27 @@ class Booking extends Model
     public function extensions(): HasMany
     {
         return $this->hasMany(self::class, 'parent_booking_id');
+    }
+
+    public function recurringContract(): BelongsTo
+    {
+        return $this->belongsTo(RecurringContract::class);
+    }
+
+    /**
+     * Tổng tiền đã thu thành công của đơn.
+     */
+    public function paidAmount(): float
+    {
+        return (float) $this->paymentTransactions()->where('status', 'succeeded')->sum('amount');
+    }
+
+    /**
+     * Số tiền khách còn nợ của đơn.
+     */
+    public function outstandingAmount(): float
+    {
+        return max(0, (float) $this->final_amount - $this->paidAmount());
     }
 
     public function statusHistories(): HasMany

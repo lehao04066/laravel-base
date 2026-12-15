@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => \App\Http\Middleware\AdminMiddleware::class,
             'staff' => \App\Http\Middleware\StaffMiddleware::class,
             'owner' => \App\Http\Middleware\OwnerMiddleware::class,
+            'staff.permission' => \App\Http\Middleware\StaffPermission::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

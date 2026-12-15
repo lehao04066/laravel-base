@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\BookingItem;
 use App\Models\Court;
 use App\Models\Venue;
+use App\Services\BookingNotifier;
 use App\Services\BookingService;
 use App\Services\CourtAvailabilityService;
 use Carbon\Carbon;
@@ -30,7 +31,7 @@ class CourtBookingController extends Controller
     {
         $venue = Venue::with(['courts.courtType', 'courts.maintenanceWindows', 'pricingRules', 'operatingHours'])
             ->where('slug', $slug)
-            ->where('is_active', true)
+            ->visibleToCustomers()
             ->firstOrFail();
 
         $reviewStats = $venue->approvedReviews()
@@ -135,7 +136,7 @@ class CourtBookingController extends Controller
         ]);
     }
 
-    public function submitBooking(Request $request)
+    public function submitBooking(Request $request, BookingNotifier $notifier)
     {
         if (! Auth::check()) {
             return redirect()->route('login')->with('error', 'Vui lòng đăng nhập để tiến hành đặt sân.');
@@ -157,7 +158,7 @@ class CourtBookingController extends Controller
             'booking_date.after_or_equal' => 'Không thể đặt sân cho ngày trong quá khứ.',
         ]);
 
-        $venue = Venue::where('is_active', true)->findOrFail($request->venue_id);
+        $venue = Venue::visibleToCustomers()->findOrFail($request->venue_id);
         $user = Auth::user();
         $date = $request->booking_date;
         $slots = $request->slots;
@@ -173,6 +174,8 @@ class CourtBookingController extends Controller
                 $request->payment_method,
                 $request->payment_mode
             );
+
+            $notifier->toVenueAdmins($booking, 'booking_created', "Đơn mới {$booking->booking_code} tại {$venue->name} ngày {$booking->booking_date->format('d/m/Y')}.");
 
             return redirect()->route('my-bookings.show', $booking->booking_code)
                 ->with('success', "Đặt sân thành công! Mã đặt sân của bạn là: {$booking->booking_code}. Giảm giá: ".number_format((float) $booking->discount_amount, 0, ',', '.').'đ.');

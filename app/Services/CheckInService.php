@@ -8,10 +8,14 @@ use Illuminate\Support\Facades\DB;
 
 class CheckInService
 {
-    public function verifyAndCheckIn(string $ticketCode, ?int $staffId = null, string $method = 'staff_manual'): array
+    /**
+     * @param  array<int>|null  $venueIds  Giới hạn cụm sân người check-in được phép (null = không giới hạn).
+     */
+    public function verifyAndCheckIn(string $ticketCode, ?int $staffId = null, string $method = 'staff_manual', ?array $venueIds = null): array
     {
         $ticketCode = trim($ticketCode);
         $booking = Booking::with(['items', 'user', 'venue'])
+            ->when($venueIds !== null, fn ($query) => $query->whereIn('venue_id', $venueIds))
             ->where(function ($query) use ($ticketCode) {
                 $query->where('booking_code', strtoupper($ticketCode))
                     ->orWhere('check_in_token', $ticketCode);

@@ -71,6 +71,10 @@
                 <span class="material-symbols-outlined text-base">monitoring</span>
                 <span>Báo Cáo &amp; Chỉ Số</span>
             </a>
+            <a href="{{ route('admin.reports.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.reports.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-base">bar_chart</span>
+                <span>Doanh Thu &amp; Lấp Đầy</span>
+            </a>
 
             <div class="pt-4 px-3 pb-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Vận Hành Sân</div>
 
@@ -87,6 +91,18 @@
             <a href="{{ route('admin.bookings.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.bookings.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                 <span class="material-symbols-outlined text-base">confirmation_number</span>
                 <span>Quản Lý Đơn Đặt Sân</span>
+            </a>
+            <a href="{{ route('admin.schedule.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.schedule.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-base">calendar_view_week</span>
+                <span>Lịch Sân &amp; Cảnh Báo</span>
+            </a>
+            <a href="{{ route('admin.products.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.products.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-base">inventory_2</span>
+                <span>Dịch Vụ &amp; Kho</span>
+            </a>
+            <a href="{{ route('admin.staff.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.staff.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-base">badge</span>
+                <span>Nhân Viên &amp; Quyền</span>
             </a>
 
             <div class="pt-4 px-3 pb-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Người Dùng &amp; Quyền</div>
@@ -111,6 +127,10 @@
             <a href="{{ route('admin.refunds.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.refunds.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                 <span class="material-symbols-outlined text-base">currency_exchange</span>
                 <span>Quản Lý Hoàn Tiền</span>
+            </a>
+            <a href="{{ route('admin.debts.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.debts.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-base">account_balance_wallet</span>
+                <span>Công Nợ</span>
             </a>
 
             <a href="{{ route('admin.vouchers.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.vouchers.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
@@ -171,6 +191,26 @@
             </div>
 
             <div class="flex items-center gap-3">
+                {{-- Chuông thông báo đơn mới / đơn hủy: hỏi server mỗi 10 giây --}}
+                <div x-data="adminNotifications()" x-init="load(); setInterval(() => load(), 10000)" class="relative">
+                    <button type="button" @click="open = !open" class="relative p-2 rounded-xl text-slate-600 hover:bg-slate-100">
+                        <span class="material-symbols-outlined text-2xl">notifications</span>
+                        <span x-show="unread > 0" x-text="unread" class="absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white" style="display: none;"></span>
+                    </button>
+                    <div x-show="open" @click.outside="open = false" class="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl" style="display: none;">
+                        <div class="mb-2 flex items-center justify-between">
+                            <b class="text-sm">Thông báo</b>
+                            <button type="button" @click="markRead()" class="text-xs font-bold text-blue-600">Đánh dấu đã đọc</button>
+                        </div>
+                        <template x-for="item in items" :key="item.id">
+                            <a :href="item.booking_id ? '{{ url('admin/bookings') }}/' + item.booking_id : '#'" class="block rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50" :class="item.read ? 'text-slate-500' : 'font-bold text-slate-900'">
+                                <span x-text="item.message"></span> <span class="text-slate-400" x-text="'· ' + item.time"></span>
+                            </a>
+                        </template>
+                        <p x-show="items.length === 0" class="text-xs text-slate-400">Chưa có thông báo.</p>
+                    </div>
+                </div>
+
                 <a href="{{ route('home') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 transition">
                     <span class="material-symbols-outlined text-base">visibility</span>
                     <span class="hidden sm:inline">Trang Chủ</span>
@@ -215,6 +255,29 @@
         </main>
     </div>
 
+    <script>
+        function adminNotifications() {
+            return {
+                open: false,
+                unread: 0,
+                items: [],
+                async load() {
+                    const response = await fetch(@js(route('admin.notifications.index')), { headers: { Accept: 'application/json' } });
+                    if (!response.ok) return;
+                    const data = await response.json();
+                    this.unread = data.unread_count;
+                    this.items = data.items;
+                },
+                async markRead() {
+                    await fetch(@js(route('admin.notifications.read')), {
+                        method: 'POST',
+                        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
+                    });
+                    this.load();
+                },
+            };
+        }
+    </script>
     @stack('scripts')
 </body>
 </html>

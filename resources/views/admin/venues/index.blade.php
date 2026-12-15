@@ -16,7 +16,7 @@
             <p class="text-sm text-slate-500">Quản lý các cụm sân thể thao, hệ thống sân con, giờ hoạt động và trạng thái sẵn sàng.</p>
         </div>
 
-        @if(Auth::user()?->isSuperAdmin())
+        @if(Auth::user()?->isAdmin())
             <a href="{{ route('admin.venues.create') }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-md shadow-blue-500/20 transition">
                 <span class="material-symbols-outlined text-lg">add_circle</span>
                 <span>Thêm Cụm Sân Mới</span>
@@ -37,6 +37,7 @@
                     <option value="">Tất cả trạng thái</option>
                     <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Đang hoạt động</option>
                     <option value="inactive" {{ request('status') === 'inactive' ? 'selected' : '' }}>Ngừng hoạt động</option>
+                    <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Chờ duyệt</option>
                 </select>
             </div>
 
@@ -95,6 +96,12 @@
                                 </span>
                             </td>
                             <td class="px-6 py-4 text-xs">
+                                @if($v->approval_status !== 'approved')
+                                    <span class="mb-1 inline-flex rounded-full bg-amber-100 px-2.5 py-1 font-bold text-amber-700">{{ $v->approval_status === 'pending' ? 'Chờ duyệt' : 'Bị từ chối' }}</span>
+                                @endif
+                                @if($v->pending_changes)
+                                    <span class="mb-1 inline-flex rounded-full bg-amber-100 px-2.5 py-1 font-bold text-amber-700" title="{{ collect($v->pending_changes)->map(fn ($value, $field) => $field.': '.$value)->join(' | ') }}">Thay đổi chờ duyệt</span>
+                                @endif
                                 @if($v->is_active)
                                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold">
                                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -113,7 +120,13 @@
                                         <span class="material-symbols-outlined text-lg">edit</span>
                                     </a>
 
-                                    @if($v->is_active)
+                                    @if(Auth::user()->isSuperAdmin() && ($v->approval_status === 'pending' || $v->pending_changes))
+                                        <form method="POST" action="{{ route('admin.venues.approve', $v->id) }}">@csrf<button class="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">Duyệt</button></form>
+                                        <form method="POST" action="{{ route('admin.venues.reject', $v->id) }}">@csrf<button class="rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700">Từ chối</button></form>
+                                    @endif
+
+                                    @if(! Auth::user()->isSuperAdmin())
+                                    @elseif($v->is_active)
                                         <button type="button" @click="openOperation({ id: {{ $v->id }}, name: @js($v->name), action: 'deactivate' })" class="p-2 rounded-xl text-amber-600 hover:bg-amber-50 transition" title="Ngừng hoạt động">
                                             <span class="material-symbols-outlined text-lg">pause_circle</span>
                                         </button>

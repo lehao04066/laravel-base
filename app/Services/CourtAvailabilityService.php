@@ -17,7 +17,7 @@ class CourtAvailabilityService
     public function isSlotAvailable(int $courtId, string $date, string $startTime, string $endTime, ?int $excludeBookingId = null, bool $allowStartAtNow = false): bool
     {
         $court = Court::with('venue')->find($courtId);
-        if (!$court || !$court->is_active || !$court->venue || !$court->venue->is_active) {
+        if (!$court || !$court->is_active || !$court->venue || !$court->venue->isVisibleToCustomers()) {
             return false;
         }
         $venue = $court->venue;
@@ -206,7 +206,7 @@ class CourtAvailabilityService
                 ->get();
 
         $slots = collect();
-        if ($isDayClosed || !$court->is_active || !$venue->is_active) {
+        if ($isDayClosed || !$court->is_active || !$venue->isVisibleToCustomers()) {
             return $slots;
         }
 

@@ -20,6 +20,7 @@
         x-init="openEdit({
             id: {{ $editVoucher->id }},
             code: @js($editVoucher->code),
+            venue_id: @js((string) ($editVoucher->venue_id ?? '')),
             title: @js($editVoucher->title),
             discount_type: @js($editVoucher->discount_type),
             discount_value: @js((string) $editVoucher->discount_value),
@@ -101,7 +102,7 @@
                         @endphp
                         <tr class="align-middle hover:bg-slate-50/70">
                             <td class="px-4 py-4"><span class="font-mono font-bold text-slate-900">{{ $voucher->code }}</span></td>
-                            <td class="px-4 py-4"><span class="font-semibold text-slate-800">{{ $voucher->title }}</span></td>
+                            <td class="px-4 py-4"><span class="font-semibold text-slate-800">{{ $voucher->title }}</span><span class="block text-[11px] text-slate-400">{{ $voucher->venue?->name ?? 'Toàn hệ thống' }}</span></td>
                             <td class="px-4 py-4 text-slate-600">{{ $voucher->discount_type === 'percent' ? 'Phần trăm' : 'Tiền mặt' }}</td>
                             <td class="px-4 py-4 font-bold text-slate-900">
                                 {{ number_format((float) $voucher->discount_value, 0, ',', '.') }}{{ $voucher->discount_type === 'percent' ? '%' : ' đ' }}
@@ -121,6 +122,7 @@
                                         @click="openEdit({
                                             id: {{ $voucher->id }},
                                             code: @js($voucher->code),
+                                            venue_id: @js((string) ($voucher->venue_id ?? '')),
                                             title: @js($voucher->title),
                                             discount_type: @js($voucher->discount_type),
                                             discount_value: @js((string) $voucher->discount_value),
@@ -169,6 +171,15 @@
                 @csrf
                 <template x-if="formMode === 'edit'"><input type="hidden" name="_method" value="PUT"></template>
                 <div class="grid gap-4 md:grid-cols-2">
+                    <label class="block text-xs font-bold text-slate-700 md:col-span-2">Áp dụng tại
+                        <select name="venue_id" x-model="form.venue_id" class="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm">
+                            @if($isSuperAdmin)<option value="">Toàn hệ thống</option>@endif
+                            @foreach($venues as $venue)
+                                <option value="{{ $venue->id }}">{{ $venue->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('venue_id')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
+                    </label>
                     <label class="block text-xs font-bold text-slate-700">Mã voucher
                         <input type="text" name="code" x-model="form.code" class="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-mono uppercase focus:border-blue-600 focus:bg-white focus:outline-none">
                         @error('code')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
@@ -241,6 +252,7 @@
             const defaultForm = () => ({
                 id: null,
                 code: '',
+                venue_id: @js($isSuperAdmin ? '' : (string) ($venues->first()?->id ?? '')),
                 title: '',
                 discount_type: 'percent',
                 discount_value: '',

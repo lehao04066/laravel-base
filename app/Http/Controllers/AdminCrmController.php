@@ -8,6 +8,8 @@ use App\Models\Court;
 use App\Models\User;
 use App\Models\UserMembership;
 use App\Models\Venue;
+use App\Services\RecurringBookingService;
+use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -35,7 +37,7 @@ class AdminCrmController extends Controller
 
         $tiers = MembershipTier::orderBy('min_spending')->get();
         $venues = $this->accessibleVenues()->with('courts')->where('is_active', true)->get();
-        $contracts = RecurringContract::with(['user', 'venue', 'court'])
+        $contracts = RecurringContract::with(['user', 'venue.courts', 'court'])
             ->when(!$isSuperAdmin, fn ($q) => $q->whereIn('venue_id', $venueIds))
             ->latest()->paginate(10, ['*'], 'contracts_page');
         $customerIds = fn () => User::query()
@@ -106,6 +108,56 @@ class AdminCrmController extends Controller
 
         RecurringContract::create($data + ['status' => 'active']);
         return back()->with('success', 'Đã tạo hợp đồng đặt sân định kỳ.');
+    }
+
+    public function generateContract(RecurringContract $contract, RecurringBookingService $recurringService)
+    {
+        $this->authorizeVenue((int) $contract->venue_id);
+
+        try {
+            $result = $recurringService->generate($contract);
+        } catch (Exception $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', $this->generatedMessage($result));
+    }
+
+    public function updateContract(Request $request, RecurringContract $contract, RecurringBookingService $recurringService)
+    {
+        $this->authorizeVenue((int) $contract->venue_id);
+
+        $data = $request->validate([
+            'court_id' => ['required', 'integer'],
+            'day_of_week' => ['required', 'integer', 'between:0,6'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
+        ]);
+        abort_unless(Court::whereKey($data['court_id'])->where('venue_id', $contract->venue_id)->exists(), 422, 'Sân con không thuộc cụm sân của hợp đồng.');
+
+        try {
+            $result = $recurringService->updateChain($contract, $request->user(), $data);
+        } catch (Exception $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Đã đổi lịch cả chuỗi. '.$this->generatedMessage($result));
+    }
+
+    public function cancelContract(Request $request, RecurringContract $contract, RecurringBookingService $recurringService)
+    {
+        $this->authorizeVenue((int) $contract->venue_id);
+
+        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? 'Kết thúc hợp đồng';
+        $cancelled = $recurringService->cancelChain($contract, $request->user(), $reason);
+
+        return back()->with('success', "Đã hủy cả chuỗi lịch cố định ({$cancelled} buổi sắp tới).");
+    }
+
+    private function generatedMessage(array $result): string
+    {
+        return "Đã tạo {$result['created']} buổi."
+            .($result['skipped'] ? ' Bỏ qua do sân bận: '.implode(', ', $result['skipped']).'.' : '');
     }
 
     public function toggleContract(RecurringContract $contract)

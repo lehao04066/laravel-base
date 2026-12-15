@@ -21,35 +21,25 @@ class AdminManagerController extends Controller
             ->orderBy('name')
             ->get();
         $venues = Venue::query()->orderBy('name')->get();
-        $adminRoleId = Role::query()->where('name', 'admin')->firstOrFail()->id;
-        $assignedVenueIds = DB::table('role_user')
-            ->where('role_id', $adminRoleId)
-            ->whereNotNull('venue_id')
-            ->pluck('venue_id');
-        $availableVenues = $venues->whereNotIn('id', $assignedVenueIds);
         $assignments = $admins->mapWithKeys(fn (User $admin) => [
             $admin->id => $admin->managedVenueIds(),
         ]);
 
-        return view('admin.managers', compact('admins', 'venues', 'availableVenues', 'assignments'));
+        return view('admin.managers', compact('admins', 'venues', 'assignments'));
     }
 
     public function store(Request $request)
     {
         $this->authorizeSuperAdmin();
-        $adminRoleId = Role::query()->where('name', 'admin')->firstOrFail()->id;
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['nullable', 'string', 'max:20', 'unique:users,phone'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
-            'venue_id' => [
-                'required',
-                'integer',
-                'exists:venues,id',
-                Rule::unique('role_user', 'venue_id')->where(fn ($query) => $query->where('role_id', $adminRoleId)),
-            ],
+            // Một QTV sân có thể quản lý một hoặc nhiều cụm sân
+            'venue_ids' => ['required', 'array', 'min:1'],
+            'venue_ids.*' => ['integer', 'exists:venues,id'],
         ], $this->messages());
 
         DB::transaction(function () use ($data): void {
@@ -61,7 +51,7 @@ class AdminManagerController extends Controller
                 'role' => 'admin',
             ]);
 
-            $this->syncVenues($admin, [$data['venue_id']]);
+            $this->syncVenues($admin, $data['venue_ids']);
         });
 
         return back()->with('success', 'Đã tạo admin khu vực và phân quyền cụm sân thành công.');
@@ -71,21 +61,14 @@ class AdminManagerController extends Controller
     {
         $this->authorizeSuperAdmin();
         abort_if(!$admin->isAreaAdmin(), 404);
-        $adminRoleId = Role::query()->where('name', 'admin')->firstOrFail()->id;
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($admin->id)],
             'phone' => ['nullable', 'string', 'max:20', Rule::unique('users', 'phone')->ignore($admin->id)],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
-            'venue_id' => [
-                'required',
-                'integer',
-                'exists:venues,id',
-                Rule::unique('role_user', 'venue_id')->where(fn ($query) => $query
-                    ->where('role_id', $adminRoleId)
-                    ->where('user_id', '!=', $admin->id)),
-            ],
+            'venue_ids' => ['required', 'array', 'min:1'],
+            'venue_ids.*' => ['integer', 'exists:venues,id'],
         ], $this->messages());
 
         DB::transaction(function () use ($admin, $data): void {
@@ -99,10 +82,27 @@ class AdminManagerController extends Controller
                 $admin->update(['password' => Hash::make($data['password'])]);
             }
 
-            $this->syncVenues($admin, [$data['venue_id']]);
+            $this->syncVenues($admin, $data['venue_ids']);
         });
 
         return back()->with('success', 'Đã cập nhật admin khu vực và phạm vi quản lý.');
+    }
+
+    /**
+     * Gán lại / thu hồi cụm sân của QTV sân. Có hiệu lực ngay ở request tiếp theo.
+     */
+    public function updateVenues(Request $request, User $admin)
+    {
+        $this->authorizeSuperAdmin();
+        abort_if(!$admin->isAreaAdmin(), 404);
+
+        $data = $request->validate([
+            'venue_ids' => ['nullable', 'array'],
+            'venue_ids.*' => ['integer', 'exists:venues,id'],
+        ]);
+        $this->syncVenues($admin, $data['venue_ids'] ?? []);
+
+        return back()->with('success', "Đã cập nhật cụm sân phụ trách của {$admin->name}.");
     }
 
     private function syncVenues(User $admin, array $venueIds): void
@@ -143,9 +143,8 @@ class AdminManagerController extends Controller
             'password.required' => 'Vui lòng nhập mật khẩu.',
             'password.min' => 'Mật khẩu phải có ít nhất 8 ký tự.',
             'password.confirmed' => 'Xác nhận mật khẩu không khớp.',
-            'venue_id.required' => 'Vui lòng chọn khu vực quản lý.',
-            'venue_id.exists' => 'Khu vực được chọn không tồn tại.',
-            'venue_id.unique' => 'Khu vực này đã được gán cho một admin khác.',
+            'venue_ids.required' => 'Vui lòng chọn ít nhất một cụm sân quản lý.',
+            'venue_ids.*.exists' => 'Cụm sân được chọn không tồn tại.',
         ];
     }
 }

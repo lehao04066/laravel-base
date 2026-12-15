@@ -31,14 +31,21 @@ class Venue extends Model
         'closing_time',
         'slot_duration_minutes',
         'is_active',
+        'approval_status',
+        'pending_changes',
         'rating_avg',
         'reviews_count',
+    ];
+
+    protected $attributes = [
+        'approval_status' => 'approved',
     ];
 
     protected $casts = [
         'gallery' => 'array',
         'slot_duration_minutes' => 'integer',
         'is_active' => 'boolean',
+        'pending_changes' => 'array',
         'rating_avg' => 'decimal:2',
     ];
 
@@ -49,6 +56,19 @@ class Venue extends Model
         }
 
         return $query->whereIn($query->getModel()->qualifyColumn('id'), $user->managedVenueIds());
+    }
+
+    /**
+     * Cụm sân khách hàng được nhìn thấy: đang hoạt động và đã được QTV tổng duyệt.
+     */
+    public function scopeVisibleToCustomers(Builder $query): Builder
+    {
+        return $query->where('is_active', true)->where('approval_status', 'approved');
+    }
+
+    public function isVisibleToCustomers(): bool
+    {
+        return $this->is_active && $this->approval_status === 'approved';
     }
 
     public function getFeaturedImageAttribute($value): ?string

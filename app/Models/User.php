@@ -84,6 +84,12 @@ class User extends Authenticatable
 
     public function managedVenueIds(): array
     {
+        if ($this->role === 'staff') {
+            $venueId = $this->staffProfile?->venue_id;
+
+            return $venueId ? [(int) $venueId] : [];
+        }
+
         if (! $this->isAreaAdmin()) {
             return [];
         }
@@ -101,6 +107,28 @@ class User extends Authenticatable
     public function canManageVenue(int $venueId): bool
     {
         return $this->isSuperAdmin() || in_array($venueId, $this->managedVenueIds(), true);
+    }
+
+    /**
+     * QTV sân/QTV tổng có mọi quyền ở quầy; nhân viên chỉ có quyền theo vị trí.
+     */
+    public function hasStaffPermission(string $permission): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        return $this->role === 'staff' && (bool) $this->staffProfile?->allows($permission);
+    }
+
+    public function staffProfile(): HasOne
+    {
+        return $this->hasOne(StaffProfile::class);
+    }
+
+    public function customerNotes(): HasMany
+    {
+        return $this->hasMany(CustomerNote::class);
     }
 
     public function isClient(): bool

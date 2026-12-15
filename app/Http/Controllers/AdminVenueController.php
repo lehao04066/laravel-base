@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Court;
 use App\Models\CourtType;
 use App\Models\OperatingHour;
+use App\Models\Role;
 use App\Models\Venue;
 use App\Services\VenueOperationService;
 use Carbon\Carbon;
@@ -33,6 +34,8 @@ class AdminVenueController extends Controller
                 $query->where('is_active', true);
             } elseif ($request->status === 'inactive') {
                 $query->where('is_active', false);
+            } elseif ($request->status === 'pending') {
+                $query->where(fn ($pending) => $pending->where('approval_status', 'pending')->orWhereNotNull('pending_changes'));
             }
         }
 
@@ -43,14 +46,12 @@ class AdminVenueController extends Controller
 
     public function create()
     {
-        $this->authorizeSuperAdmin();
-
         return view('admin.venues.create');
     }
 
     public function store(Request $request)
     {
-        $this->authorizeSuperAdmin();
+        $isSuperAdmin = $request->user()->isSuperAdmin();
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -88,7 +89,7 @@ class AdminVenueController extends Controller
         ]);
 
         $initialCourts = (int) ($validated['initial_courts_count'] ?? 4);
-        $venue = DB::transaction(function () use ($validated, $initialCourts) {
+        $venue = DB::transaction(function () use ($validated, $initialCourts, $isSuperAdmin, $request) {
         $slug = Str::slug($validated['name']);
         $originalSlug = $slug;
         $counter = 1;
@@ -110,7 +111,13 @@ class AdminVenueController extends Controller
             'opening_time' => $validated['opening_time'] . ':00',
             'closing_time' => $validated['closing_time'] . ':00',
             'is_active' => true,
+            // QTV sân tạo cụm mới phải chờ QTV tổng duyệt mới hiện cho khách
+            'approval_status' => $isSuperAdmin ? 'approved' : 'pending',
         ]);
+
+        if (! $isSuperAdmin) {
+            $request->user()->roles()->attach(Role::where('name', 'admin')->value('id'), ['venue_id' => $venue->id]);
+        }
 
             for ($day = 0; $day <= 6; $day++) {
                 OperatingHour::create([
@@ -145,7 +152,8 @@ class AdminVenueController extends Controller
             return $venue;
         });
 
-        return redirect()->route('admin.venues.edit', $venue->id)->with('success', "Đã tạo cụm sân {$venue->name} và {$initialCourts} sân con thành công!");
+        return redirect()->route('admin.venues.edit', $venue->id)->with('success', "Đã tạo cụm sân {$venue->name} và {$initialCourts} sân con thành công!"
+            .($isSuperAdmin ? '' : ' Cụm sân đang chờ QTV tổng duyệt.'));
     }
 
     public function edit(int $id)
@@ -190,6 +198,18 @@ class AdminVenueController extends Controller
         $openingTime = strlen($validated['opening_time']) === 5 ? $validated['opening_time'] . ':00' : $validated['opening_time'];
         $closingTime = strlen($validated['closing_time']) === 5 ? $validated['closing_time'] . ':00' : $validated['closing_time'];
 
+        // Thông tin quan trọng do QTV sân sửa phải chờ QTV tổng duyệt
+        $importantChanges = collect([
+            'name' => $validated['name'],
+            'address' => $validated['address'],
+            'district' => $validated['district'],
+            'city' => $validated['city'] ?? $venue->city,
+        ])->filter(fn ($value, $field) => $value !== $venue->{$field});
+        $needsApproval = ! $request->user()->isSuperAdmin() && $importantChanges->isNotEmpty();
+        $importantFields = $needsApproval
+            ? ['pending_changes' => $importantChanges->all()]
+            : $importantChanges->all();
+
         DB::transaction(function () use (
             $venue,
             $validated,
@@ -197,13 +217,10 @@ class AdminVenueController extends Controller
             $previousOpeningTime,
             $previousClosingTime,
             $openingTime,
-            $closingTime
+            $closingTime,
+            $importantFields
         ): void {
-            $venue->update([
-                'name' => $validated['name'],
-                'address' => $validated['address'],
-                'district' => $validated['district'],
-                'city' => $validated['city'] ?? $venue->city,
+            $venue->update($importantFields + [
                 'phone' => $validated['phone'],
                 'email' => $validated['email'] ?? $venue->email,
                 'featured_image' => $featuredImage,
@@ -225,11 +242,40 @@ class AdminVenueController extends Controller
             }
         });
 
-        return back()->with('success', "Đã cập nhật thông tin cụm sân {$venue->name} thành công!");
+        return back()->with('success', $needsApproval
+            ? 'Đã lưu. Thay đổi tên / địa chỉ đang chờ QTV tổng duyệt.'
+            : "Đã cập nhật thông tin cụm sân {$venue->name} thành công!");
+    }
+
+    public function approve(int $id)
+    {
+        $this->authorizeSuperAdmin();
+        $venue = Venue::findOrFail($id);
+
+        $venue->update(($venue->pending_changes ?? []) + [
+            'approval_status' => 'approved',
+            'pending_changes' => null,
+        ]);
+
+        return back()->with('success', "Đã duyệt cụm sân {$venue->name}.");
+    }
+
+    public function reject(int $id)
+    {
+        $this->authorizeSuperAdmin();
+        $venue = Venue::findOrFail($id);
+
+        $venue->update([
+            'approval_status' => $venue->approval_status === 'pending' ? 'rejected' : $venue->approval_status,
+            'pending_changes' => null,
+        ]);
+
+        return back()->with('success', "Đã từ chối yêu cầu của cụm sân {$venue->name}.");
     }
 
     public function toggleActive(Request $request, VenueOperationService $operationService, int $id)
     {
+        $this->authorizeSuperAdmin();
         $venue = Venue::accessibleTo(request()->user())->findOrFail($id);
 
         if (! $venue->is_active) {

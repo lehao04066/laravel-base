@@ -44,7 +44,7 @@ class ExploreController extends Controller
                 'pricingRules',
             ])
             ->withMin('pricingRules as min_hourly_price', 'price_per_hour')
-            ->where('is_active', true);
+            ->visibleToCustomers();
 
         $favoritesOnly = (bool) ($filters['favorites'] ?? false);
         if ($favoritesOnly) {
@@ -136,8 +136,8 @@ class ExploreController extends Controller
             $venues = $venues->sortByDesc(fn ($venue) => (float) ($venue->min_hourly_price ?? 150000))->values();
         }
 
-        $districts = Venue::where('is_active', true)->distinct()->orderBy('district')->pluck('district')->filter();
-        $cities = Venue::where('is_active', true)->distinct()->orderBy('city')->pluck('city')->filter();
+        $districts = Venue::visibleToCustomers()->distinct()->orderBy('district')->pluck('district')->filter();
+        $cities = Venue::visibleToCustomers()->distinct()->orderBy('city')->pluck('city')->filter();
         $courtTypes = CourtType::whereHas('courts', fn ($courts) => $courts->where('is_active', true))
             ->orderBy('name')->get();
         $hasCoordinates = $latitude !== null && $longitude !== null;

@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Voucher extends Model
 {
     protected $fillable = [
+        'venue_id',
         'code',
         'title',
         'discount_type',
@@ -29,6 +31,11 @@ class Voucher extends Model
         'end_date' => 'date',
         'is_active' => 'boolean',
     ];
+
+    public function venue(): BelongsTo
+    {
+        return $this->belongsTo(Venue::class);
+    }
 
     public function redemptions(): HasMany
     {

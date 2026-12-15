@@ -110,7 +110,7 @@ class BookingService
             $discountAmount = 0.00;
             $voucher = null;
             if ($voucherCode) {
-                $voucherResult = $this->voucherService->applyVoucher($voucherCode, $totalAmount, $user->id);
+                $voucherResult = $this->voucherService->applyVoucher($voucherCode, $totalAmount, $user->id, $venue->id);
                 if (! $voucherResult['valid']) {
                     throw new Exception($voucherResult['message']);
                 }
@@ -308,6 +308,130 @@ class BookingService
             ]);
 
             return $extension;
+        });
+    }
+
+    /**
+     * QTV sân đổi đơn sang sân/ngày/giờ khác, giữ nguyên thời lượng và số tiền.
+     */
+    public function reschedule(Booking $booking, User $admin, int $courtId, string $date, string $startTime, ?string $note = null): Booking
+    {
+        return DB::transaction(function () use ($booking, $admin, $courtId, $date, $startTime, $note) {
+            $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($booking->status, ['pending_payment', 'confirmed'], true)) {
+                throw new Exception('Chỉ đổi được đơn đang chờ thanh toán hoặc đã xác nhận.');
+            }
+
+            $items = $booking->items()->get();
+            if ($items->count() !== 1) {
+                throw new Exception('Chỉ đổi lịch được đơn có một khung giờ. Hãy hủy và tạo đơn mới.');
+            }
+
+            $court = Court::whereKey($courtId)->where('venue_id', $booking->venue_id)->lockForUpdate()->first();
+            if (! $court) {
+                throw new Exception('Sân con không thuộc cụm sân của đơn.');
+            }
+
+            $item = $items->first();
+            $start = Carbon::parse("{$date} {$startTime}");
+            $end = $start->copy()->addMinutes((int) $item->duration_minutes);
+            if (! $end->isSameDay($start)) {
+                throw new Exception('Khung giờ mới vượt quá ngày đã chọn.');
+            }
+
+            if (! $this->availabilityService->isSlotAvailable($court->id, $date, $start->format('H:i:s'), $end->format('H:i:s'), $booking->id)) {
+                throw new Exception("Sân {$court->name} không trống vào {$start->format('H:i')} - {$end->format('H:i')} ngày {$start->format('d/m/Y')}.");
+            }
+
+            $oldSlot = $booking->booking_date->format('d/m/Y').' '.substr($item->start_time, 0, 5).'-'.substr($item->end_time, 0, 5);
+            $item->update([
+                'court_id' => $court->id,
+                'start_time' => $start->format('H:i:s'),
+                'end_time' => $end->format('H:i:s'),
+            ]);
+            $booking->update([
+                'booking_date' => $date,
+                'admin_note' => $note ?? $booking->admin_note,
+            ]);
+            $booking->statusHistories()->create([
+                'old_status' => $booking->status,
+                'new_status' => $booking->status,
+                'changed_by_user_id' => $admin->id,
+                'reason' => "Đổi lịch từ {$oldSlot} sang {$court->name} {$start->format('d/m/Y H:i')}-{$end->format('H:i')}".($note ? " | {$note}" : ''),
+            ]);
+
+            return $booking->fresh(['items.court', 'user', 'venue']);
+        });
+    }
+
+    /**
+     * Đánh dấu khách không đến sau khi giờ chơi đã bắt đầu.
+     */
+    public function markNoShow(Booking $booking, User $admin): Booking
+    {
+        $startsAt = $this->cancellationPolicy($booking)['starts_at'];
+        if ($booking->status !== 'confirmed') {
+            throw new Exception('Chỉ đánh dấu không đến cho đơn đã xác nhận và chưa check-in.');
+        }
+        if (! $startsAt || $startsAt->isFuture()) {
+            throw new Exception('Chưa đến giờ chơi nên chưa thể đánh dấu khách không đến.');
+        }
+
+        $booking->update(['status' => 'no_show']);
+        $booking->statusHistories()->create([
+            'old_status' => 'confirmed',
+            'new_status' => 'no_show',
+            'changed_by_user_id' => $admin->id,
+            'reason' => 'Khách không đến sân',
+        ]);
+
+        return $booking;
+    }
+
+    /**
+     * Ghi nhận một khoản khách trả tại sân (tiền mặt hoặc chuyển khoản), cập nhật công nợ ngay.
+     */
+    public function recordPayment(Booking $booking, User $staff, float $amount, string $method): PaymentTransaction
+    {
+        if (! in_array($method, ['cash', 'transfer'], true)) {
+            throw new Exception('Phương thức thu tiền không hợp lệ.');
+        }
+
+        return DB::transaction(function () use ($booking, $staff, $amount, $method) {
+            $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if (in_array($booking->status, ['cancelled', 'expired'], true)) {
+                throw new Exception('Không thể thu tiền cho đơn đã hủy hoặc hết hạn.');
+            }
+
+            $outstanding = $booking->outstandingAmount();
+            if ($amount <= 0 || $amount > $outstanding) {
+                throw new Exception('Số tiền thu phải lớn hơn 0 và không vượt quá số còn nợ ('.number_format($outstanding, 0, ',', '.').' đ).');
+            }
+
+            // Khoản chờ thanh toán tại quầy cũ được thay bằng khoản thu thực tế này.
+            PaymentTransaction::where('booking_id', $booking->id)
+                ->whereIn('gateway', ['cash', 'vietqr'])
+                ->where('status', 'pending')
+                ->update(['status' => 'cancelled']);
+
+            $payment = PaymentTransaction::create([
+                'transaction_code' => 'GS'.$booking->id.'-'.Str::upper(Str::random(12)),
+                'booking_id' => $booking->id,
+                'user_id' => $booking->user_id ?? $staff->id,
+                'gateway' => $method,
+                'payment_phase' => 'balance',
+                'amount' => $amount,
+                'currency' => 'VND',
+                'status' => 'succeeded',
+                'paid_at' => now(),
+            ]);
+
+            $booking->update([
+                'payment_status' => $booking->outstandingAmount() <= 0 ? 'paid' : 'partially_paid',
+                'status' => $booking->status === 'pending_payment' ? 'confirmed' : $booking->status,
+            ]);
+
+            return $payment;
         });
     }
 
