@@ -4,7 +4,17 @@
 
 @section('content')
 <div x-data="myBookingsApp()" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-    
+    @if($notifications->isNotEmpty())
+        <div class="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <p class="mb-2 flex items-center gap-1 text-sm font-bold text-amber-800"><span class="material-symbols-outlined text-base">notifications</span> Thông báo về đơn của bạn</p>
+            <ul class="space-y-1 text-xs text-amber-900">
+                @foreach($notifications as $notification)
+                    <li class="{{ $notification->read_at ? '' : 'font-bold' }}">{{ $notification->data['message'] ?? '' }} <span class="text-amber-600">· {{ $notification->created_at->diffForHumans() }}</span></li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <!-- Page Header -->
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8">
         <div>

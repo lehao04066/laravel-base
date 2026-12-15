@@ -7,10 +7,12 @@ use App\Models\Venue;
 use App\Models\PaymentTransaction;
 use App\Models\Refund;
 use App\Models\WalletAccount;
+use App\Services\BookingNotifier;
 use App\Services\BookingService;
 use App\Services\CheckInService;
 use App\Services\CourtAvailabilityService;
 use Carbon\Carbon;
+use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
@@ -90,8 +92,90 @@ class AdminBookingController extends Controller
             ? Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds.paymentTransaction'])->findOrFail((int) $id)
             : Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds.paymentTransaction'])->where('booking_code', $id)->firstOrFail();
         $this->authorizeVenue((int) $booking->venue_id);
+        $courts = $booking->venue->courts()->where('is_active', true)->orderBy('court_number')->get();
+        $outstanding = $booking->outstandingAmount();
 
-        return view('admin.bookings.show', compact('booking'));
+        return view('admin.bookings.show', compact('booking', 'courts', 'outstanding'));
+    }
+
+    public function reschedule(Request $request, int $id, BookingNotifier $notifier)
+    {
+        $booking = Booking::findOrFail($id);
+        $this->authorizeVenue((int) $booking->venue_id);
+
+        $data = $request->validate([
+            'court_id' => ['required', 'integer'],
+            'booking_date' => ['required', 'date', 'after_or_equal:today'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'admin_note' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'booking_date.after_or_equal' => 'Không thể đổi sang ngày trong quá khứ.',
+        ]);
+
+        try {
+            $booking = $this->bookingService->reschedule(
+                $booking,
+                $request->user(),
+                (int) $data['court_id'],
+                $data['booking_date'],
+                $data['start_time'],
+                $data['admin_note'] ?? null
+            );
+        } catch (Exception $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        $item = $booking->items->first();
+        $notifier->toCustomer($booking, 'booking_rescheduled', "Đơn {$booking->booking_code} đã được đổi sang {$item->court->name}, "
+            .substr($item->start_time, 0, 5).'-'.substr($item->end_time, 0, 5).' ngày '.$booking->booking_date->format('d/m/Y').'.');
+
+        return back()->with('success', 'Đã đổi lịch và gửi thông báo cho khách.');
+    }
+
+    public function updateNote(Request $request, int $id)
+    {
+        $booking = Booking::findOrFail($id);
+        $this->authorizeVenue((int) $booking->venue_id);
+
+        $data = $request->validate(['admin_note' => ['nullable', 'string', 'max:1000']]);
+        $booking->update(['admin_note' => $data['admin_note']]);
+
+        return back()->with('success', 'Đã lưu ghi chú của đơn.');
+    }
+
+    public function noShow(Request $request, int $id)
+    {
+        $booking = Booking::with('items')->findOrFail($id);
+        $this->authorizeVenue((int) $booking->venue_id);
+
+        try {
+            $this->bookingService->markNoShow($booking, $request->user());
+        } catch (Exception $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Đã ghi nhận khách không đến.');
+    }
+
+    public function recordPayment(Request $request, int $id)
+    {
+        $booking = Booking::findOrFail($id);
+        $this->authorizeVenue((int) $booking->venue_id);
+
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:1'],
+            'method' => ['required', 'in:cash,transfer'],
+        ]);
+
+        try {
+            $this->bookingService->recordPayment($booking, $request->user(), (float) $data['amount'], $data['method']);
+        } catch (Exception $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        $outstanding = $booking->fresh()->outstandingAmount();
+
+        return back()->with('success', 'Đã ghi nhận khoản thu. Còn nợ: '.number_format($outstanding, 0, ',', '.').' đ.');
     }
 
     public function checkIn(Request $request, string|int $id)
@@ -108,7 +192,7 @@ class AdminBookingController extends Controller
         return back()->with($result['success'] ? 'success' : 'error', $result['message']);
     }
 
-    public function cancel(Request $request, string|int $id)
+    public function cancel(Request $request, string|int $id, BookingNotifier $notifier)
     {
         $booking = is_numeric($id) 
             ? Booking::findOrFail((int) $id) 
@@ -128,6 +212,8 @@ class AdminBookingController extends Controller
         );
 
         if ($result['success']) {
+            $notifier->toCustomer($booking, 'booking_cancelled', "Đơn {$booking->booking_code} đã bị cụm sân hủy. Lý do: {$reason}");
+
             return back()->with('success', $result['message']);
         }
 

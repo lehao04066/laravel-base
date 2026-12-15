@@ -35,6 +35,58 @@
         @endif
     </div>
 
+    <!-- Thao tác của QTV sân: ghi chú, đổi lịch, thu tiền, không đến -->
+    <div class="grid gap-4 md:grid-cols-2">
+        <form method="POST" action="{{ route('admin.bookings.note', $booking->id) }}" class="space-y-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            @csrf
+            <p class="text-sm font-bold text-slate-800">Ghi chú nội bộ</p>
+            <textarea name="admin_note" rows="2" class="w-full rounded-xl border-slate-200 text-sm" placeholder="Ghi chú cho đơn...">{{ $booking->admin_note }}</textarea>
+            <button class="rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-white">Lưu ghi chú</button>
+        </form>
+
+        @if($booking->status !== 'cancelled' && $outstanding > 0)
+            <form method="POST" action="{{ route('admin.bookings.record-payment', $booking->id) }}" class="space-y-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                @csrf
+                <p class="text-sm font-bold text-slate-800">Thu tiền tại sân · Còn nợ <span class="text-rose-600">{{ number_format($outstanding, 0, ',', '.') }} đ</span></p>
+                <div class="flex gap-2">
+                    <input type="number" name="amount" min="1" max="{{ (int) $outstanding }}" value="{{ (int) $outstanding }}" class="w-full rounded-xl border-slate-200 text-sm">
+                    <select name="method" class="rounded-xl border-slate-200 text-sm">
+                        <option value="cash">Tiền mặt</option>
+                        <option value="transfer">Chuyển khoản</option>
+                    </select>
+                </div>
+                <button class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white">Ghi nhận khoản thu</button>
+            </form>
+        @endif
+
+        @if(in_array($booking->status, ['pending_payment', 'confirmed'], true) && $booking->items->count() === 1)
+            <form method="POST" action="{{ route('admin.bookings.reschedule', $booking->id) }}" class="space-y-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                @csrf
+                <p class="text-sm font-bold text-slate-800">Đổi lịch (giữ nguyên thời lượng)</p>
+                <div class="grid grid-cols-3 gap-2">
+                    <select name="court_id" class="rounded-xl border-slate-200 text-sm">
+                        @foreach($courts as $court)
+                            <option value="{{ $court->id }}" @selected($court->id === $booking->items->first()->court_id)>{{ $court->name }}</option>
+                        @endforeach
+                    </select>
+                    <input type="date" name="booking_date" value="{{ $booking->booking_date->toDateString() }}" class="rounded-xl border-slate-200 text-sm">
+                    <input type="time" name="start_time" step="1800" value="{{ substr($booking->items->first()->start_time, 0, 5) }}" class="rounded-xl border-slate-200 text-sm">
+                </div>
+                <input type="text" name="admin_note" placeholder="Lý do đổi (gửi kèm cho khách)" class="w-full rounded-xl border-slate-200 text-sm">
+                <button class="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white">Đổi lịch & báo khách</button>
+            </form>
+        @endif
+
+        @if($booking->status === 'confirmed')
+            <form method="POST" action="{{ route('admin.bookings.no-show', $booking->id) }}" onsubmit="return confirm('Xác nhận khách không đến?')" class="space-y-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                @csrf
+                <p class="text-sm font-bold text-slate-800">Khách không đến</p>
+                <p class="text-xs text-slate-500">Chỉ dùng sau giờ bắt đầu. Sẽ được ghi vào lịch sử khách hàng.</p>
+                <button class="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white">Đánh dấu không đến</button>
+            </form>
+        @endif
+    </div>
+
     <!-- Main Card -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
         <!-- Header Info -->
@@ -64,7 +116,7 @@
                     </span>
                 @else
                     <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
-                        {{ $booking->status }}
+                        {{ ['no_show' => 'Khách không đến', 'completed' => 'Hoàn thành', 'pending_payment' => 'Chờ thanh toán', 'expired' => 'Hết hạn'][$booking->status] ?? $booking->status }}
                     </span>
                 @endif
 

@@ -7,7 +7,7 @@ use App\Models\VoucherRedemption;
 
 class VoucherService
 {
-    public function applyVoucher(string $code, float $orderAmount, ?int $userId = null): array
+    public function applyVoucher(string $code, float $orderAmount, ?int $userId = null, ?int $venueId = null): array
     {
         $voucher = Voucher::where('code', strtoupper(trim($code)))
             ->where('is_active', true)
@@ -15,6 +15,10 @@ class VoucherService
 
         if (! $voucher) {
             return $this->invalid('Mã ưu đãi không tồn tại hoặc đã hết hiệu lực.');
+        }
+
+        if ($voucher->venue_id && (int) $voucher->venue_id !== $venueId) {
+            return $this->invalid('Mã ưu đãi này chỉ áp dụng tại cụm sân '.($voucher->venue?->name ?? 'khác').'.');
         }
 
         if (! $voucher->isValidFor($orderAmount)) {

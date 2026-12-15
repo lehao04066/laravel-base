@@ -54,15 +54,13 @@
             </div>
             <div class="lg:col-span-2">
                 <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-700">Khu vực quản lý</label>
-                <select name="venue_id" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
-                    <option value="">Chọn cụm sân/khu vực</option>
-                    @forelse($availableVenues as $venue)
-                        <option value="{{ $venue->id }}" @selected((string) old('venue_id') === (string) $venue->id)>{{ $venue->name }} — {{ $venue->district }}</option>
-                    @empty
-                        <option value="">Tất cả khu vực đã được gán</option>
-                    @endforelse
+                <select name="venue_ids[]" multiple size="5" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
+                    @foreach($venues as $venue)
+                        <option value="{{ $venue->id }}" @selected(in_array((string) $venue->id, (array) old('venue_ids', []), true))>{{ $venue->name }} — {{ $venue->district }}</option>
+                    @endforeach
                 </select>
-                @error('venue_id')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                <p class="mt-1 text-[11px] text-slate-400">Giữ Ctrl / Cmd để chọn nhiều cụm sân.</p>
+                @error('venue_ids')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
             </div>
             <div class="flex justify-end lg:col-span-2">
                 <button class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-blue-500/20 transition hover:bg-blue-700">
@@ -107,6 +105,15 @@
                         @empty
                             <span class="text-xs text-amber-600">Chưa được gán khu vực</span>
                         @endforelse
+                        <form method="POST" action="{{ route('admin.managers.venues', $admin) }}" class="mt-2 flex items-start gap-2">
+                            @csrf @method('PUT')
+                            <select name="venue_ids[]" multiple size="3" class="rounded-lg border-slate-200 text-xs">
+                                @foreach($venues as $venue)
+                                    <option value="{{ $venue->id }}" @selected(in_array($venue->id, $assignedVenueIds, true))>{{ $venue->name }}</option>
+                                @endforeach
+                            </select>
+                            <button class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-white">Lưu phân quyền</button>
+                        </form>
                     </td>
                 </tr>
             @empty

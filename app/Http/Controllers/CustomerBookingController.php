@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Booking;
 use App\Models\Review;
 use App\Models\PaymentTransaction;
+use App\Services\BookingNotifier;
 use App\Services\BookingService;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
@@ -51,7 +52,11 @@ class CustomerBookingController extends Controller
         $cancelledCount = Booking::where('user_id', $user->id)->where('status', 'cancelled')->count();
         $allCount = Booking::where('user_id', $user->id)->count();
 
-        return view('customer.my_bookings', compact('bookings', 'tab', 'upcomingCount', 'completedCount', 'cancelledCount', 'allCount'));
+        // Thông báo khi QTV sân đổi / hủy đơn của khách
+        $notifications = $user->notifications()->latest()->limit(5)->get();
+        $user->unreadNotifications()->update(['read_at' => now()]);
+
+        return view('customer.my_bookings', compact('bookings', 'tab', 'upcomingCount', 'completedCount', 'cancelledCount', 'allCount', 'notifications'));
     }
 
     public function show(string|int $id)
@@ -130,7 +135,7 @@ class CustomerBookingController extends Controller
         ]);
     }
 
-    public function cancel(string|int $id, Request $request)
+    public function cancel(string|int $id, Request $request, BookingNotifier $notifier)
     {
         $booking = Booking::where(is_numeric($id) ? 'id' : 'booking_code', $id)
             ->where('user_id', Auth::id())
@@ -145,6 +150,8 @@ class CustomerBookingController extends Controller
         $result = $this->bookingService->cancelBooking($booking, Auth::user(), 'Khách hàng hủy: ' . $request->reason);
 
         if ($result['success']) {
+            $notifier->toVenueAdmins($booking, 'booking_cancelled', "Khách đã hủy đơn {$booking->booking_code}: {$request->reason}");
+
             return back()->with('success', $result['message']);
         }
 

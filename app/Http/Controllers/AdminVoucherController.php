@@ -12,11 +12,13 @@ class AdminVoucherController extends Controller
     {
         $search = trim((string) $request->input('search', ''));
         $status = $request->input('status', 'all');
+        $isSuperAdmin = $request->user()->isSuperAdmin();
         $editVoucher = $request->filled('edit')
-            ? Voucher::find($request->integer('edit'))
+            ? $this->manageableVouchers($request)->find($request->integer('edit'))
             : null;
 
-        $vouchers = Voucher::query()
+        $vouchers = $this->manageableVouchers($request)
+            ->with('venue')
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('code', 'like', "%{$search}%")
@@ -29,7 +31,9 @@ class AdminVoucherController extends Controller
             ->paginate(12)
             ->withQueryString();
 
-        return view('admin.vouchers.index', compact('vouchers', 'search', 'status', 'editVoucher'));
+        $venues = $this->accessibleVenues()->orderBy('name')->get();
+
+        return view('admin.vouchers.index', compact('vouchers', 'search', 'status', 'editVoucher', 'venues', 'isSuperAdmin'));
     }
 
     public function store(Request $request)
@@ -41,6 +45,7 @@ class AdminVoucherController extends Controller
 
     public function update(Request $request, Voucher $voucher)
     {
+        $this->authorizeVoucher($voucher);
         $voucher->update($this->validatedData($request, $voucher));
 
         return to_route('admin.vouchers.index')->with('success', 'Đã cập nhật voucher.');
@@ -48,14 +53,35 @@ class AdminVoucherController extends Controller
 
     public function toggle(Voucher $voucher)
     {
+        $this->authorizeVoucher($voucher);
         $voucher->update(['is_active' => ! $voucher->is_active]);
 
         return back()->with('success', $voucher->is_active ? 'Đã bật voucher.' : 'Đã tắt voucher.');
     }
 
+    /**
+     * QTV tổng thấy mọi mã; QTV sân chỉ thấy mã riêng của cụm sân mình.
+     */
+    private function manageableVouchers(Request $request)
+    {
+        return Voucher::query()->when(
+            ! $request->user()->isSuperAdmin(),
+            fn ($query) => $query->whereIn('venue_id', $this->accessibleVenueIds())
+        );
+    }
+
+    private function authorizeVoucher(Voucher $voucher): void
+    {
+        $voucher->venue_id
+            ? $this->authorizeVenue((int) $voucher->venue_id)
+            : $this->authorizeSuperAdmin();
+    }
+
     private function validatedData(Request $request, ?Voucher $voucher = null): array
     {
         $validated = $request->validate([
+            // Để trống = mã toàn hệ thống (chỉ QTV tổng được tạo)
+            'venue_id' => [$request->user()->isSuperAdmin() ? 'nullable' : 'required', 'integer', 'exists:venues,id'],
             'code' => [
                 'required',
                 'string',
@@ -72,6 +98,7 @@ class AdminVoucherController extends Controller
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'is_active' => ['nullable', 'boolean'],
         ], [
+            'venue_id.required' => 'Vui lòng chọn cụm sân áp dụng mã.',
             'code.required' => 'Vui lòng nhập mã voucher.',
             'code.unique' => 'Mã voucher đã tồn tại.',
             'title.required' => 'Vui lòng nhập tên voucher.',
@@ -82,6 +109,11 @@ class AdminVoucherController extends Controller
             'end_date.after_or_equal' => 'Ngày kết thúc phải từ ngày bắt đầu trở đi.',
         ]);
 
+        if (! empty($validated['venue_id'])) {
+            $this->authorizeVenue((int) $validated['venue_id']);
+        }
+
+        $validated['venue_id'] = $validated['venue_id'] ?? null;
         $validated['code'] = strtoupper($validated['code']);
         $validated['is_active'] = $request->boolean('is_active');
 

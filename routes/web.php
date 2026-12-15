@@ -4,11 +4,18 @@ use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\AdminBookingController;
 use App\Http\Controllers\AdminCourtController;
 use App\Http\Controllers\AdminCrmController;
+use App\Http\Controllers\AdminCustomerController;
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AdminDebtController;
 use App\Http\Controllers\AdminManagerController;
+use App\Http\Controllers\AdminNotificationController;
 use App\Http\Controllers\AdminPricingController;
+use App\Http\Controllers\AdminProductController;
 use App\Http\Controllers\AdminRefundController;
+use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\AdminReviewController;
+use App\Http\Controllers\AdminScheduleController;
+use App\Http\Controllers\AdminStaffController;
 use App\Http\Controllers\AdminVenueController;
 use App\Http\Controllers\AdminVoucherController;
 use App\Http\Controllers\AuthController;
@@ -82,10 +89,11 @@ Route::middleware(['auth'])->group(function () {
 
 Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(function () {
     Route::get('/', [StaffDeskController::class, 'index'])->name('dashboard');
-    Route::post('/bookings/walk-in', [StaffDeskController::class, 'storeWalkInBooking'])->name('bookings.walk-in');
-    Route::post('/bookings/extend', [StaffDeskController::class, 'extendBooking'])->name('bookings.extend');
-    Route::post('/check-in', [StaffDeskController::class, 'checkIn'])->name('check-in');
-    Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->name('confirm-payment');
+    Route::post('/bookings/walk-in', [StaffDeskController::class, 'storeWalkInBooking'])->middleware('staff.permission:walk_in')->name('bookings.walk-in');
+    Route::post('/bookings/extend', [StaffDeskController::class, 'extendBooking'])->middleware('staff.permission:walk_in')->name('bookings.extend');
+    Route::post('/check-in', [StaffDeskController::class, 'checkIn'])->middleware('staff.permission:check_in')->name('check-in');
+    Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->middleware('staff.permission:payment')->name('confirm-payment');
+    Route::post('/bookings/{id}/record-payment', [AdminBookingController::class, 'recordPayment'])->middleware('staff.permission:payment')->name('record-payment');
 });
 
 Route::middleware(['auth', 'owner'])->prefix('owner')->name('owner.')->group(function () {
@@ -106,6 +114,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/venues/{id}/edit', [AdminVenueController::class, 'edit'])->name('venues.edit');
     Route::put('/venues/{id}', [AdminVenueController::class, 'update'])->name('venues.update');
     Route::post('/venues/{id}/toggle', [AdminVenueController::class, 'toggleActive'])->name('venues.toggle');
+    Route::post('/venues/{id}/approve', [AdminVenueController::class, 'approve'])->name('venues.approve');
+    Route::post('/venues/{id}/reject', [AdminVenueController::class, 'reject'])->name('venues.reject');
 
     // Child Courts (Sân con)
     Route::post('/venues/{venueId}/courts', [AdminCourtController::class, 'store'])->name('courts.store');
@@ -128,6 +138,12 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/bookings/{id}/cancel', [AdminBookingController::class, 'cancel'])->name('bookings.cancel');
     Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->name('bookings.confirm-payment');
     Route::post('/bookings/{id}/check-in', [AdminBookingController::class, 'checkIn'])->name('bookings.check-in');
+    Route::post('/bookings/{id}/reschedule', [AdminBookingController::class, 'reschedule'])->name('bookings.reschedule');
+    Route::post('/bookings/{id}/note', [AdminBookingController::class, 'updateNote'])->name('bookings.note');
+    Route::post('/bookings/{id}/no-show', [AdminBookingController::class, 'noShow'])->name('bookings.no-show');
+    Route::post('/bookings/{id}/record-payment', [AdminBookingController::class, 'recordPayment'])->name('bookings.record-payment');
+    Route::get('/schedule', [AdminScheduleController::class, 'index'])->name('schedule.index');
+    Route::get('/debts', [AdminDebtController::class, 'index'])->name('debts.index');
     Route::get('/refunds', [AdminRefundController::class, 'index'])->name('refunds.index');
     Route::post('/refunds/{refund}/approve', [AdminBookingController::class, 'approveRefund'])->name('refunds.approve');
     Route::post('/refunds/{refund}/reject', [AdminBookingController::class, 'rejectRefund'])->name('refunds.reject');
@@ -143,6 +159,29 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/crm/membership', [AdminCrmController::class, 'assignMembership'])->name('crm.membership');
     Route::post('/crm/contracts', [AdminCrmController::class, 'storeContract'])->name('crm.contracts.store');
     Route::post('/crm/contracts/{contract}/toggle', [AdminCrmController::class, 'toggleContract'])->name('crm.contracts.toggle');
+    Route::post('/crm/contracts/{contract}/generate', [AdminCrmController::class, 'generateContract'])->name('crm.contracts.generate');
+    Route::put('/crm/contracts/{contract}', [AdminCrmController::class, 'updateContract'])->name('crm.contracts.update');
+    Route::post('/crm/contracts/{contract}/cancel', [AdminCrmController::class, 'cancelContract'])->name('crm.contracts.cancel');
+
+    Route::get('/customers/{customer}', [AdminCustomerController::class, 'show'])->name('customers.show');
+    Route::post('/customers/{customer}/notes', [AdminCustomerController::class, 'storeNote'])->name('customers.notes.store');
+
+    Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');
+    Route::post('/products', [AdminProductController::class, 'store'])->name('products.store');
+    Route::post('/products/{product}/restock', [AdminProductController::class, 'restock'])->name('products.restock');
+    Route::post('/products/{product}/sell', [AdminProductController::class, 'sell'])->name('products.sell');
+    Route::post('/products/{product}/toggle', [AdminProductController::class, 'toggle'])->name('products.toggle');
+
+    Route::get('/staff', [AdminStaffController::class, 'index'])->name('staff.index');
+    Route::post('/staff', [AdminStaffController::class, 'store'])->name('staff.store');
+    Route::put('/staff/{profile}', [AdminStaffController::class, 'update'])->name('staff.update');
+    Route::post('/staff/{profile}/toggle', [AdminStaffController::class, 'toggle'])->name('staff.toggle');
+
+    Route::get('/reports', [AdminReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/export', [AdminReportController::class, 'export'])->name('reports.export');
+
+    Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/read', [AdminNotificationController::class, 'markAllRead'])->name('notifications.read');
 
     Route::get('/reviews', [AdminReviewController::class, 'index'])->name('reviews.index');
     Route::post('/reviews/{review}/approve', [AdminReviewController::class, 'approve'])->name('reviews.approve');
@@ -151,6 +190,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/managers', [AdminManagerController::class, 'index'])->name('managers.index');
     Route::post('/managers', [AdminManagerController::class, 'store'])->name('managers.store');
     Route::put('/managers/{admin}', [AdminManagerController::class, 'update'])->name('managers.update');
+    Route::put('/managers/{admin}/venues', [AdminManagerController::class, 'updateVenues'])->name('managers.venues');
 
     Route::get('/accounts', [AdminAccountController::class, 'index'])->name('accounts.index');
     Route::post('/accounts/{user}/toggle', [AdminAccountController::class, 'toggle'])->name('accounts.toggle');

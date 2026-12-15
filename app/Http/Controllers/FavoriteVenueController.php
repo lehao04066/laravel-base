@@ -10,7 +10,7 @@ class FavoriteVenueController extends Controller
 {
     public function store(Request $request, Venue $venue): RedirectResponse
     {
-        abort_unless($venue->is_active, 404);
+        abort_unless($venue->isVisibleToCustomers(), 404);
 
         $request->user()->favoriteVenues()->syncWithoutDetaching([$venue->id]);
 
