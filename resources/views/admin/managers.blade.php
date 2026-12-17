@@ -5,6 +5,7 @@
 
 @section('content')
 <div class="space-y-6">
+    @php($venueOptions = $venues->map(fn ($venue) => ['id' => (string) $venue->id, 'name' => $venue->name])->values())
     <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
             <p class="text-xs font-bold uppercase tracking-wider text-blue-600">Superadmin</p>
@@ -54,12 +55,27 @@
             </div>
             <div class="lg:col-span-2">
                 <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-700">Khu vực quản lý</label>
-                <select name="venue_ids[]" multiple size="5" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
-                    @foreach($venues as $venue)
-                        <option value="{{ $venue->id }}" @selected(in_array((string) $venue->id, (array) old('venue_ids', []), true))>{{ $venue->name }} — {{ $venue->district }}</option>
-                    @endforeach
-                </select>
-                <p class="mt-1 text-[11px] text-slate-400">Giữ Ctrl / Cmd để chọn nhiều cụm sân.</p>
+                <div x-data="venueSelector(@js(array_map('strval', (array) old('venue_ids', []))), @js($venueOptions))" class="relative">
+                    <button type="button" @click="open = !open" class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm text-slate-700 transition hover:border-blue-400 focus:border-blue-600 focus:bg-white focus:outline-none">
+                        <span class="truncate" x-text="selectedNames() || 'Nhấn để chọn khu vực quản lý'"></span>
+                        <span class="material-symbols-outlined text-base text-slate-400" :class="open ? 'rotate-180' : ''">expand_more</span>
+                    </button>
+                    <div x-cloak x-show="open" @click.outside="open = false" x-transition class="absolute left-0 right-0 top-full z-30 mt-2 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                        @foreach($venues as $venue)
+                            <label class="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-700 hover:bg-blue-50">
+                                <input type="checkbox" value="{{ $venue->id }}" x-model="selected" class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                <span>
+                                    <span class="block font-semibold">{{ $venue->name }}</span>
+                                    <span class="block text-[11px] text-slate-400">{{ $venue->district }}</span>
+                                </span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <template x-for="venueId in selected" :key="venueId">
+                        <input type="hidden" name="venue_ids[]" :value="venueId">
+                    </template>
+                </div>
+                <p class="mt-1 text-[11px] text-slate-400">Nhấn vào khung để mở danh sách và chọn một hoặc nhiều cụm sân.</p>
                 @error('venue_ids')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
             </div>
             <div class="flex justify-end lg:col-span-2">
@@ -90,7 +106,6 @@
                 <tbody class="divide-y divide-slate-100">
             @forelse($admins as $admin)
                 @php($assignedVenueIds = $assignments[$admin->id] ?? [])
-                @php($assignedVenues = $venues->whereIn('id', $assignedVenueIds))
                 <tr class="align-middle">
                     <td class="px-6 py-4 font-bold text-slate-400">{{ $loop->iteration }}</td>
                     <td class="px-6 py-4">
@@ -100,19 +115,29 @@
                     <td class="px-6 py-4 font-semibold text-slate-700">{{ $admin->name }}</td>
                     <td class="px-6 py-4 text-slate-600">{{ $admin->phone ?: '—' }}</td>
                     <td class="px-6 py-4">
-                        @forelse($assignedVenues as $venue)
-                            <span class="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">{{ $venue->name }}</span>
-                        @empty
-                            <span class="text-xs text-amber-600">Chưa được gán khu vực</span>
-                        @endforelse
-                        <form method="POST" action="{{ route('admin.managers.venues', $admin) }}" class="mt-2 flex items-start gap-2">
+                        <form method="POST" action="{{ route('admin.managers.venues', $admin) }}" x-data="venueSelector(@js(array_map('strval', $assignedVenueIds)), @js($venueOptions))" class="relative flex items-start gap-2">
                             @csrf @method('PUT')
-                            <select name="venue_ids[]" multiple size="3" class="rounded-lg border-slate-200 text-xs">
-                                @foreach($venues as $venue)
-                                    <option value="{{ $venue->id }}" @selected(in_array($venue->id, $assignedVenueIds, true))>{{ $venue->name }}</option>
-                                @endforeach
-                            </select>
-                            <button class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-white">Lưu phân quyền</button>
+                            <div class="relative min-w-56">
+                                <button type="button" @click="open = !open" class="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs text-slate-700 transition hover:border-blue-400 focus:border-blue-600 focus:outline-none">
+                                    <span class="max-w-48 truncate" x-text="selectedNames() || 'Chọn khu vực phụ trách'"></span>
+                                    <span class="material-symbols-outlined text-sm text-slate-400" :class="open ? 'rotate-180' : ''">expand_more</span>
+                                </button>
+                                <div x-cloak x-show="open" @click.outside="open = false" x-transition class="absolute left-0 top-full z-40 mt-2 max-h-56 w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                                    @foreach($venues as $venue)
+                                        <label class="flex cursor-pointer items-start gap-2 rounded-lg px-3 py-2 text-xs text-slate-700 hover:bg-blue-50">
+                                            <input type="checkbox" value="{{ $venue->id }}" x-model="selected" class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                            <span>
+                                                <span class="block font-semibold">{{ $venue->name }}</span>
+                                                <span class="block text-[10px] text-slate-400">{{ $venue->district }}</span>
+                                            </span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                                <template x-for="venueId in selected" :key="venueId">
+                                    <input type="hidden" name="venue_ids[]" :value="venueId">
+                                </template>
+                            </div>
+                            <button class="shrink-0 rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-white transition hover:bg-slate-700">Lưu</button>
                         </form>
                     </td>
                 </tr>
@@ -125,3 +150,21 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    function venueSelector(initialValues = [], venueOptions = []) {
+        return {
+            open: false,
+            selected: initialValues.map(value => String(value)),
+            venueOptions,
+            selectedNames() {
+                return this.selected
+                    .map(id => this.venueOptions.find(venue => String(venue.id) === String(id))?.name)
+                    .filter(Boolean)
+                    .join(', ');
+            },
+        };
+    }
+</script>
+@endpush

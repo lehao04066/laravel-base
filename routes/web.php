@@ -137,6 +137,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/pricing/rule', [AdminPricingController::class, 'storeRule'])->name('pricing.storeRule');
     Route::delete('/pricing/rule/{id}', [AdminPricingController::class, 'destroyRule'])->name('pricing.destroyRule');
     Route::post('/pricing/operating-hours', [AdminPricingController::class, 'updateOperatingHours'])->name('pricing.operatingHours');
+    Route::post('/pricing/holidays', [AdminPricingController::class, 'storeHoliday'])->name('pricing.holidays.store');
+    Route::delete('/pricing/holidays/{id}', [AdminPricingController::class, 'destroyHoliday'])->name('pricing.holidays.destroy');
 
     // Bookings Management (Quản lý đơn đặt sân)
     Route::get('/bookings', [AdminBookingController::class, 'index'])->name('bookings.index');

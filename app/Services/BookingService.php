@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\Court;
 use App\Models\PaymentTransaction;
+use App\Models\OperatingHour;
 use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\VoucherRedemption;
@@ -50,6 +51,11 @@ class BookingService
         if (empty($slots)) {
             throw new Exception("Vui lòng chọn ít nhất một khung giờ đặt sân.");
         }
+
+        // Normalize and validate the complete selection before opening the
+        // transaction. This keeps the browser UI and direct HTTP requests
+        // subject to the same child-court, schedule and duration rules.
+        $slots = $this->normalizeAndValidateSlots($venue, $date, $slots, $allowStartAtNow);
 
         // Sort slot court IDs to prevent database deadlocks on concurrent bookings
         usort($slots, function ($a, $b) {
@@ -218,6 +224,144 @@ class BookingService
 
             return $booking;
         });
+    }
+
+    /**
+     * Validate the slot grid selected by a customer.
+     *
+     * A booking may contain several courts, but slots on each individual
+     * court must be adjacent and must not exceed the configured duration.
+     * This also prevents hand-crafted requests from using arbitrary times
+     * between the configured 30/60 minute grid.
+     */
+    private function normalizeAndValidateSlots(Venue $venue, string $date, array $slots, bool $allowStartAtNow = false): array
+    {
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            throw new Exception('Ngày đặt sân không hợp lệ.');
+        }
+
+        try {
+            $bookingDate = Carbon::createFromFormat('Y-m-d', $date)->startOfDay();
+        } catch (Exception) {
+            throw new Exception('Ngày đặt sân không hợp lệ.');
+        }
+
+        if ($bookingDate->lt(Carbon::today())) {
+            throw new Exception('Không thể đặt sân cho ngày trong quá khứ.');
+        }
+
+        $dayOfWeek = $bookingDate->dayOfWeek;
+        $operatingHour = OperatingHour::query()
+            ->where('venue_id', $venue->id)
+            ->where('day_of_week', $dayOfWeek)
+            ->first();
+
+        $openTime = (string) ($operatingHour?->open_time ?? $venue->opening_time ?? '06:00:00');
+        $closeTime = (string) ($operatingHour?->close_time ?? $venue->closing_time ?? '23:00:00');
+        if ($operatingHour?->is_closed) {
+            throw new Exception('Cụm sân đóng cửa trong ngày đã chọn.');
+        }
+
+        $slotDuration = (int) ($venue->slot_duration_minutes ?? 60);
+        $slotDuration = in_array($slotDuration, [30, 60], true) ? $slotDuration : 60;
+        $openMinutes = $this->timeToMinutes($this->normalizeTime($openTime));
+        $closeMinutes = $this->timeToMinutes($this->normalizeTime($closeTime));
+        $maximumMinutes = max($slotDuration, (int) round((float) config('booking.max_duration_hours', 4) * 60));
+
+        $normalized = [];
+        $seen = [];
+        foreach ($slots as $slot) {
+            if (! is_array($slot)) {
+                throw new Exception('Thông tin khung giờ đặt sân không hợp lệ.');
+            }
+
+            $courtId = (int) ($slot['court_id'] ?? 0);
+            $court = Court::query()->find($courtId);
+            if (! $court || (int) $court->venue_id !== (int) $venue->id) {
+                throw new Exception('Sân con được chọn không thuộc cụm sân này.');
+            }
+            if (! $court->is_active) {
+                throw new Exception("Sân {$court->name} hiện không hoạt động.");
+            }
+
+            try {
+                $startTime = $this->normalizeTime((string) ($slot['start_time'] ?? ''));
+                $endTime = $this->normalizeTime((string) ($slot['end_time'] ?? ''));
+            } catch (Exception) {
+                throw new Exception('Khung giờ đặt sân không hợp lệ.');
+            }
+
+            $startMinutes = $this->timeToMinutes($startTime);
+            $endMinutes = $this->timeToMinutes($endTime);
+            $durationMinutes = $endMinutes - $startMinutes;
+            if ($durationMinutes !== $slotDuration) {
+                throw new Exception("Mỗi khung giờ phải kéo dài đúng {$slotDuration} phút.");
+            }
+            if ($startMinutes < $openMinutes || $endMinutes > $closeMinutes) {
+                throw new Exception("Khung giờ {$startTime} - {$endTime} nằm ngoài giờ mở cửa.");
+            }
+            if (($startMinutes - $openMinutes) % $slotDuration !== 0) {
+                throw new Exception("Khung giờ phải bắt đầu theo bước {$slotDuration} phút của cụm sân.");
+            }
+
+            $slotStart = Carbon::createFromFormat('Y-m-d H:i:s', "{$date} {$startTime}");
+            if ($allowStartAtNow ? $slotStart->lt(Carbon::now()) : $slotStart->lte(Carbon::now())) {
+                throw new Exception('Không thể chọn khung giờ đã qua.');
+            }
+
+            $key = $courtId . ':' . $startTime;
+            if (isset($seen[$key])) {
+                throw new Exception('Bạn đang chọn trùng một khung giờ trên cùng sân.');
+            }
+            $seen[$key] = true;
+            $normalized[] = [
+                'court_id' => $courtId,
+                'start_time' => $startTime,
+                'end_time' => $endTime,
+            ];
+        }
+
+        foreach (collect($normalized)->groupBy('court_id') as $courtSlots) {
+            $courtSlots = $courtSlots->sortBy('start_time')->values();
+            $totalMinutes = 0;
+            $previousEnd = null;
+            foreach ($courtSlots as $slot) {
+                if ($previousEnd !== null && $slot['start_time'] !== $previousEnd) {
+                    throw new Exception('Các khung giờ trên cùng một sân phải được chọn liên tiếp.');
+                }
+                $totalMinutes += $this->timeToMinutes($slot['end_time']) - $this->timeToMinutes($slot['start_time']);
+                $previousEnd = $slot['end_time'];
+            }
+
+            if ($totalMinutes > $maximumMinutes) {
+                $maximumHours = rtrim(rtrim(number_format($maximumMinutes / 60, 1, '.', ''), '0'), '.');
+                throw new Exception("Mỗi sân chỉ được đặt tối đa {$maximumHours} giờ liên tiếp trong một lần.");
+            }
+        }
+
+        return $normalized;
+    }
+
+    private function normalizeTime(string $time): string
+    {
+        if (! preg_match('/^\d{2}:\d{2}(?::\d{2})?$/', $time)) {
+            throw new Exception('Thời gian không hợp lệ.');
+        }
+
+        $format = strlen($time) === 5 ? 'H:i' : 'H:i:s';
+        $parsed = Carbon::createFromFormat($format, $time);
+        if (! $parsed || $parsed->format($format) !== $time) {
+            throw new Exception('Thời gian không hợp lệ.');
+        }
+
+        return $parsed->format('H:i:s');
+    }
+
+    private function timeToMinutes(string $time): int
+    {
+        [$hours, $minutes] = array_map('intval', explode(':', $time));
+
+        return ($hours * 60) + $minutes;
     }
 
     public function createWalkInBooking(

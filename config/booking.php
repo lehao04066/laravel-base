@@ -4,6 +4,9 @@ return [
     'deposit_percentage' => (float) env('BOOKING_DEPOSIT_PERCENT', 30),
     'payment_hold_minutes' => 3,
 
+    // Số giờ liên tiếp tối đa trên một sân trong một lần đặt.
+    'max_duration_hours' => (float) env('BOOKING_MAX_DURATION_HOURS', 4),
+
     // Số phút trước giờ kết thúc để cảnh báo QTV sân trên lưới lịch
     'end_warning_minutes' => (int) env('BOOKING_END_WARNING_MINUTES', 10),
 

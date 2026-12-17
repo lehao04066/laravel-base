@@ -9,7 +9,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div>
             <h1 class="font-headline font-bold text-2xl text-slate-900">Giờ Mở Cửa &amp; Bảng Giá Cơ Bản</h1>
-            <p class="text-sm text-slate-500">Cấu hình khung giờ hoạt động từng ngày trong tuần và đơn giá thuê sân theo khung giờ.</p>
+            <p class="text-sm text-slate-500">Cấu hình khung giờ hoạt động, ngày lễ và đơn giá thuê sân theo từng khung giờ.</p>
         </div>
 
         <form method="GET" action="{{ route('admin.pricing.index') }}" class="flex items-center gap-2">
@@ -103,7 +103,68 @@
             </form>
         </div>
 
-        <!-- 2. Pricing Rules Section -->
+        <!-- 2. Holidays Section -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+            <div class="mb-6 pb-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-900 font-headline">Ngày Lễ Áp Dụng Bảng Giá Riêng</h2>
+                    <p class="text-xs text-slate-500 mt-1">Khai báo ngày lễ để khung giá có loại “Ngày lễ” được ưu tiên khi khách đặt sân.</p>
+                </div>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold">
+                    <span class="material-symbols-outlined text-sm">event</span>
+                    {{ $holidays->count() }} ngày đã khai báo
+                </span>
+            </div>
+
+            <form method="POST" action="{{ route('admin.pricing.holidays.store') }}" class="grid grid-cols-1 sm:grid-cols-[180px_minmax(0,1fr)_auto] gap-3 items-end" novalidate>
+                @csrf
+                <input type="hidden" name="venue_id" value="{{ $venue->id }}">
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Ngày lễ *</label>
+                    <input type="date" name="holiday_date" value="{{ old('holiday_date') }}" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-amber-600">
+                    @error('holiday_date')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Tên ngày lễ *</label>
+                    <input type="text" name="name" value="{{ old('name') }}" placeholder="Ví dụ: Quốc khánh 2/9" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-amber-600">
+                    @error('name')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                </div>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm transition">Thêm ngày lễ</button>
+            </form>
+
+            @if($holidays->isNotEmpty())
+                <div class="mt-5 overflow-x-auto">
+                    <table class="w-full text-left text-sm text-slate-600">
+                        <thead class="bg-slate-50 text-[11px] uppercase tracking-wider font-bold text-slate-500 border-b border-slate-200">
+                            <tr>
+                                <th class="px-4 py-3">Ngày</th>
+                                <th class="px-4 py-3">Tên ngày lễ</th>
+                                <th class="px-4 py-3 text-right">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 font-medium">
+                            @foreach($holidays as $holiday)
+                                <tr>
+                                    <td class="px-4 py-3 font-bold text-slate-900">{{ $holiday->holiday_date->format('d/m/Y') }}</td>
+                                    <td class="px-4 py-3">{{ $holiday->name }}</td>
+                                    <td class="px-4 py-3 text-right">
+                                        <form method="POST" action="{{ route('admin.pricing.holidays.destroy', $holiday->id) }}" onsubmit="return confirm('Xóa ngày lễ này?')">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="p-1.5 text-rose-500 hover:text-rose-700 rounded-lg hover:bg-rose-50 transition" title="Xóa ngày lễ">
+                                                <span class="material-symbols-outlined text-base">delete</span>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+
+        <!-- 3. Pricing Rules Section -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8" x-data="{ addingRule: false }">
             <div class="mb-6 pb-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
@@ -135,6 +196,7 @@
                         <select name="day_type" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600">
                             <option value="weekday">Ngày thường (T2 - T6)</option>
                             <option value="weekend">Cuối tuần (T7 &amp; CN)</option>
+                            <option value="holiday">Ngày lễ</option>
                             <option value="all">Tất cả các ngày</option>
                         </select>
                     </div>
@@ -197,6 +259,8 @@
                                             <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">Ngày thường</span>
                                         @elseif($r->day_type === 'weekend')
                                             <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold">Cuối tuần</span>
+                                        @elseif($r->day_type === 'holiday')
+                                            <span class="px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">Ngày lễ</span>
                                         @else
                                             <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">Tất cả các ngày</span>
                                         @endif

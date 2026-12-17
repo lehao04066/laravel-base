@@ -110,6 +110,11 @@ class Venue extends Model
         return $this->hasMany(CourtPricingRule::class);
     }
 
+    public function holidays(): HasMany
+    {
+        return $this->hasMany(VenueHoliday::class);
+    }
+
     public function amenities(): BelongsToMany
     {
         return $this->belongsToMany(Amenity::class, 'venue_amenities')->withTimestamps();
