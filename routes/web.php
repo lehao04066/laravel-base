@@ -30,6 +30,7 @@ use App\Http\Controllers\MatchHistoryController;
 use App\Http\Controllers\MatchmakingController;
 use App\Http\Controllers\OwnerDashboardController;
 use App\Http\Controllers\PromotionController;
+use App\Http\Controllers\RecurringBookingController;
 use App\Http\Controllers\StaffDeskController;
 use App\Http\Controllers\VnpayController;
 use App\Http\Controllers\WalletController;
@@ -82,6 +83,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/match-history', [MatchHistoryController::class, 'index'])->name('match-history.index');
     Route::post('/match-history', [MatchHistoryController::class, 'store'])->name('match-history.store');
     Route::post('/booking/submit', [CourtBookingController::class, 'submitBooking'])->name('booking.submit');
+    Route::get('/recurring-bookings/create', [RecurringBookingController::class, 'create'])->name('recurring-bookings.create');
+    Route::post('/recurring-bookings/preview', [RecurringBookingController::class, 'preview'])->name('recurring-bookings.preview');
+    Route::post('/recurring-bookings', [RecurringBookingController::class, 'store'])->name('recurring-bookings.store');
     Route::post('/my-bookings/{id}/vnpay', [VnpayController::class, 'create'])->name('my-bookings.vnpay');
     Route::get('/my-bookings', [CustomerBookingController::class, 'index'])->name('my-bookings');
     Route::get('/my-bookings/list', [CustomerBookingController::class, 'index'])->name('my-bookings.index');

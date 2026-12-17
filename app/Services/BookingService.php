@@ -7,6 +7,7 @@ use App\Models\BookingItem;
 use App\Models\Court;
 use App\Models\PaymentTransaction;
 use App\Models\OperatingHour;
+use App\Models\Product;
 use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\VoucherRedemption;
@@ -46,7 +47,8 @@ class BookingService
         string $paymentMode = 'deposit',
         ?array $walkInCustomer = null,
         ?int $parentBookingId = null,
-        bool $allowStartAtNow = false
+        bool $allowStartAtNow = false,
+        ?array $serviceItems = null
     ): Booking {
         if (empty($slots)) {
             throw new Exception("Vui lòng chọn ít nhất một khung giờ đặt sân.");
@@ -81,7 +83,7 @@ class BookingService
             throw new Exception('Vui lòng nhập tên và số điện thoại khách hàng.');
         }
 
-        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod, $paymentMode, $walkInCustomer, $parentBookingId, $allowStartAtNow) {
+        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod, $paymentMode, $walkInCustomer, $parentBookingId, $allowStartAtNow, $serviceItems) {
             $totalAmount = 0.00;
             $itemsData = [];
 
@@ -111,6 +113,9 @@ class BookingService
                     'amount' => $pricing['amount'],
                 ];
             }
+
+            $bookingServices = $this->prepareBookingServices($venue, $serviceItems ?? []);
+            $totalAmount += collect($bookingServices)->sum('total_price');
 
             // 4. Validate voucher on the server after calculating the real order total
             $discountAmount = 0.00;
@@ -211,7 +216,29 @@ class BookingService
                 $booking->items()->create($item);
             }
 
-            // 8. Record initial status history
+            // 8. Reserve selected service inventory and keep a price snapshot
+            // on the booking so later product price changes do not alter it.
+            foreach ($bookingServices as $service) {
+                /** @var Product $product */
+                $product = $service['product'];
+                $product->decrement('stock_quantity', $service['quantity']);
+                $booking->services()->create([
+                    'product_id' => $product->id,
+                    'product_name' => $service['product_name'],
+                    'quantity' => $service['quantity'],
+                    'unit_price' => $service['unit_price'],
+                    'total_price' => $service['total_price'],
+                ]);
+                $product->movements()->create([
+                    'type' => 'out_booking',
+                    'quantity' => -$service['quantity'],
+                    'reference_id' => $booking->booking_code,
+                    'note' => 'Dịch vụ kèm đơn đặt sân',
+                    'created_by_user_id' => $user->id,
+                ]);
+            }
+
+            // 9. Record initial status history
             $booking->statusHistories()->create([
                 'old_status' => null,
                 'new_status' => $booking->status,
@@ -224,6 +251,78 @@ class BookingService
 
             return $booking;
         });
+    }
+
+    /**
+     * Lock and validate products before a booking is created. The product
+     * models are kept in the returned array so the surrounding transaction
+     * can decrement stock only after the booking exists.
+     */
+    private function prepareBookingServices(Venue $venue, array $serviceItems): array
+    {
+        $prepared = [];
+        foreach ($serviceItems as $productId => $quantity) {
+            if (is_array($quantity)) {
+                $productId = $quantity['product_id'] ?? $productId;
+                $quantity = $quantity['quantity'] ?? 0;
+            }
+
+            $quantity = (int) $quantity;
+            if ($quantity <= 0) {
+                continue;
+            }
+            if ($quantity > 20) {
+                throw new Exception('Số lượng mỗi dịch vụ không được vượt quá 20.');
+            }
+
+            $product = Product::query()
+                ->whereKey((int) $productId)
+                ->where('venue_id', $venue->id)
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->first();
+            if (! $product) {
+                throw new Exception('Dịch vụ được chọn không thuộc cụm sân hoặc đã ngừng bán.');
+            }
+            if ((int) $product->stock_quantity < $quantity) {
+                throw new Exception("{$product->name} chỉ còn {$product->stock_quantity}, không đủ số lượng.");
+            }
+
+            $unitPrice = (float) $product->selling_price;
+            $prepared[] = [
+                'product' => $product,
+                'product_name' => $product->name,
+                'quantity' => $quantity,
+                'unit_price' => $unitPrice,
+                'total_price' => $unitPrice * $quantity,
+            ];
+        }
+
+        return $prepared;
+    }
+
+    /** Restore stock for a booking that is cancelled or expires before use. */
+    public function releaseServiceInventory(Booking $booking): void
+    {
+        $services = $booking->services()
+            ->whereNull('inventory_released_at')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($services as $service) {
+            $product = Product::query()->whereKey($service->product_id)->lockForUpdate()->first();
+            if ($product) {
+                $product->increment('stock_quantity', $service->quantity);
+                $product->movements()->create([
+                    'type' => 'in_booking_release',
+                    'quantity' => $service->quantity,
+                    'reference_id' => $booking->booking_code,
+                    'note' => 'Hoàn tồn dịch vụ do đơn hủy/hết hạn',
+                    'created_by_user_id' => null,
+                ]);
+            }
+            $service->update(['inventory_released_at' => now()]);
+        }
     }
 
     /**
@@ -694,6 +793,7 @@ class BookingService
             }
 
             $booking->update(['status' => 'cancelled']);
+            $this->releaseServiceInventory($booking);
 
             $historyReason = $reason.($refundTotal > 0
                 ? ' | Đủ điều kiện hoàn '.number_format($refundTotal, 2, '.', '').' theo chính sách.'
@@ -797,6 +897,7 @@ class BookingService
 
             $oldStatus = $booking->status;
             $booking->update(['status' => 'cancelled']);
+            $this->releaseServiceInventory($booking);
             $booking->statusHistories()->create([
                 'old_status' => $oldStatus,
                 'new_status' => 'cancelled',

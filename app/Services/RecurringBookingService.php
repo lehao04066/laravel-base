@@ -3,17 +3,54 @@
 namespace App\Services;
 
 use App\Models\Booking;
+use App\Models\Court;
 use App\Models\RecurringContract;
 use App\Models\User;
+use App\Models\Venue;
 use Carbon\Carbon;
 use Exception;
+use App\Services\CourtAvailabilityService;
 
 /**
  * Sinh và quản lý các buổi (đơn đặt sân) của một hợp đồng lịch cố định.
  */
 class RecurringBookingService
 {
-    public function __construct(private readonly BookingService $bookingService) {}
+    public function __construct(
+        private readonly BookingService $bookingService,
+        private readonly CourtAvailabilityService $availabilityService
+    ) {}
+
+    /**
+     * Build a preview without creating a contract or booking. Conflicting
+     * dates are returned so the customer can confirm knowingly.
+     */
+    public function preview(Venue $venue, Court $court, array $data): array
+    {
+        $occurrences = [];
+        $conflicts = [];
+        $dates = $this->occurrenceDates($data);
+
+        foreach ($dates as $date) {
+            $available = $this->availabilityService->isSlotAvailable(
+                $court->id,
+                $date->toDateString(),
+                $data['start_time'],
+                $data['end_time']
+            );
+            $item = [
+                'date' => $date->toDateString(),
+                'label' => $date->format('d/m/Y'),
+                'available' => $available,
+            ];
+            $occurrences[] = $item;
+            if (! $available) {
+                $conflicts[] = $item;
+            }
+        }
+
+        return compact('occurrences', 'conflicts');
+    }
 
     /**
      * Tạo đơn cho từng buổi trong khoảng hợp đồng (tối đa $weeks tuần tới nếu không có ngày kết thúc).
@@ -27,16 +64,18 @@ class RecurringBookingService
         }
 
         $contract->loadMissing(['user', 'venue']);
-        $date = Carbon::parse(max($contract->start_date->toDateString(), today()->toDateString()));
-        $lastDate = $contract->end_date ?? today()->addWeeks($weeks);
         $created = 0;
         $skipped = [];
 
-        while ($date->dayOfWeek !== (int) $contract->day_of_week) {
-            $date->addDay();
-        }
-
-        for (; $date->lte($lastDate); $date->addWeek()) {
+        foreach ($this->occurrenceDates([
+            'frequency' => $contract->frequency ?: 'weekly',
+            'day_of_week' => $contract->day_of_week,
+            'day_of_month' => $contract->day_of_month,
+            'start_date' => max($contract->start_date->toDateString(), today()->toDateString()),
+            'end_date' => $contract->end_date?->toDateString(),
+            'start_time' => $contract->start_time,
+            'end_time' => $contract->end_time,
+        ], $weeks) as $date) {
             if ($this->sessionExists($contract, $date)) {
                 continue;
             }
@@ -60,6 +99,41 @@ class RecurringBookingService
         }
 
         return ['created' => $created, 'skipped' => $skipped];
+    }
+
+    /** @return array<int, Carbon> */
+    private function occurrenceDates(array $data, int $weeks = 8): array
+    {
+        $frequency = $data['frequency'] ?? 'weekly';
+        $start = Carbon::parse($data['start_date'])->startOfDay();
+        $end = ! empty($data['end_date'])
+            ? Carbon::parse($data['end_date'])->startOfDay()
+            : ($frequency === 'monthly' ? $start->copy()->addMonths(8) : $start->copy()->addWeeks($weeks));
+        $dates = [];
+
+        if ($frequency === 'monthly') {
+            $dayOfMonth = max(1, min(31, (int) ($data['day_of_month'] ?? $start->day)));
+            $cursor = $start->copy()->startOfMonth();
+            while ($cursor->lte($end)) {
+                $date = $cursor->copy()->day(min($dayOfMonth, $cursor->daysInMonth));
+                if ($date->gte($start) && $date->lte($end)) {
+                    $dates[] = $date;
+                }
+                $cursor->addMonthNoOverflow()->startOfMonth();
+            }
+
+            return $dates;
+        }
+
+        $dayOfWeek = (int) ($data['day_of_week'] ?? 1);
+        while ($start->dayOfWeek !== $dayOfWeek) {
+            $start->addDay();
+        }
+        for ($date = $start; $date->lte($end); $date->addWeek()) {
+            $dates[] = $date->copy();
+        }
+
+        return $dates;
     }
 
     /**

@@ -52,6 +52,7 @@
                 @endif
                 <div class="mt-5 flex flex-wrap gap-2">
                     @auth
+                        <a href="{{ route('recurring-bookings.create', ['venue_id' => $venue->id]) }}" class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700"><span class="material-symbols-outlined text-lg">event_repeat</span>Đặt lịch định kỳ</a>
                         <a href="{{ route('support.index', ['venue_id' => $venue->id]) }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700"><span class="material-symbols-outlined text-lg">support_agent</span>Liên hệ / khiếu nại</a>
                     @else
                         <a href="{{ route('login') }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700"><span class="material-symbols-outlined text-lg">support_agent</span>Đăng nhập để liên hệ</a>
@@ -395,6 +396,42 @@
                 @error('notes')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
             </div>
 
+            @if($products->isNotEmpty())
+                <div class="mt-5 rounded-2xl border border-emerald-100 bg-emerald-50/50 p-5">
+                    <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-emerald-900">Thuê thêm dịch vụ</label>
+                            <p class="mt-1 text-[11px] text-emerald-700">Vợt, bóng, nước và dịch vụ khác sẽ được cộng vào tổng tiền đơn.</p>
+                        </div>
+                        <span class="text-xs font-bold text-emerald-700">Tạm tính: <span x-text="formatMoney(serviceTotal)"></span></span>
+                    </div>
+                    <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                        @foreach($products as $product)
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-white p-3">
+                                <div class="min-w-0">
+                                    <p class="truncate text-sm font-bold text-slate-800">{{ $product->name }}</p>
+                                    <p class="mt-0.5 text-[11px] text-slate-500">{{ number_format((float) $product->selling_price, 0, ',', '.') }}đ · Còn {{ $product->stock_quantity }}</p>
+                                </div>
+                                <input
+                                    type="number"
+                                    name="services[{{ $product->id }}]"
+                                    min="0"
+                                    max="20"
+                                    value="{{ old('services.'.$product->id, 0) }}"
+                                    x-model.number="serviceQuantities['{{ $product->id }}']"
+                                    @disabled((int) $product->stock_quantity < 1)
+                                    class="h-10 w-20 rounded-lg border border-slate-200 bg-white px-2 text-center text-sm font-bold text-slate-800 focus:border-emerald-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                                >
+                            </div>
+                        @endforeach
+                    </div>
+                    @error('services')<p class="mt-2 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    @foreach($products as $product)
+                        @error('services.'.$product->id)<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                    @endforeach
+                </div>
+            @endif
+
             <div class="mt-4">
                 <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Chọn voucher của bạn</label>
                 <select name="voucher_code" class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 focus:outline-none focus:border-blue-600 transition">
@@ -521,6 +558,8 @@ function bookingApp(slotAvailabilityByCourt) {
         selectionError: '',
         slotDurationMinutes: @json((int) ($venue->slot_duration_minutes ?? 60)),
         maxDurationHours: @json((float) config('booking.max_duration_hours', 4)),
+        serviceQuantities: @json($products->mapWithKeys(fn ($product) => [(string) $product->id => (int) old('services.'.$product->id, 0)])->all()),
+        servicePrices: @json($products->mapWithKeys(fn ($product) => [(string) $product->id => (float) $product->selling_price])->all()),
         paymentMode: @json(old('payment_mode', 'deposit')),
         depositPercentage: @json((float) config('booking.deposit_percentage', 30)),
 
@@ -662,7 +701,13 @@ function bookingApp(slotAvailabilityByCourt) {
         },
 
         get totalPrice() {
-            return this.selectedSlots.reduce((acc, slot) => acc + slot.price, 0);
+            return this.selectedSlots.reduce((acc, slot) => acc + slot.price, 0) + this.serviceTotal;
+        },
+
+        get serviceTotal() {
+            return Object.entries(this.serviceQuantities).reduce((total, [productId, quantity]) => {
+                return total + (Number(quantity) || 0) * (Number(this.servicePrices[productId]) || 0);
+            }, 0);
         },
 
         get depositDue() {

@@ -75,6 +75,23 @@
             </div>
         </div>
 
+        @if($booking->services->isNotEmpty())
+            <div class="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-6">
+                <h3 class="flex items-center gap-2 text-sm font-bold text-emerald-900">
+                    <span class="material-symbols-outlined text-lg text-emerald-600">shopping_bag</span>
+                    Dịch vụ đi kèm
+                </h3>
+                <div class="mt-3 space-y-2">
+                    @foreach($booking->services as $service)
+                        <div class="flex items-center justify-between gap-3 text-xs text-slate-700">
+                            <span>{{ $service->product_name }} × {{ $service->quantity }}</span>
+                            <strong>{{ number_format((float) $service->total_price, 0, ',', '.') }} đ</strong>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
         <!-- Booking Code Presentation Banner -->
         <div class="p-6 rounded-2xl bg-gradient-to-br from-blue-900 via-indigo-950 to-slate-900 text-white text-center">
             <span class="text-xs font-bold uppercase tracking-wider text-blue-300">Phiếu Nhận Sân GoSport</span>
@@ -144,6 +161,9 @@
             </div>
             <div class="flex justify-between"><span class="text-slate-500">Đã thanh toán:</span><strong class="text-emerald-700">{{ number_format($paidAmount, 0, ',', '.') }} đ</strong></div>
             <div class="flex justify-between"><span class="text-slate-500">Còn phải thanh toán:</span><strong class="text-amber-700">{{ number_format($remainingAmount, 0, ',', '.') }} đ</strong></div>
+            @if($booking->services->isNotEmpty())
+                <div class="flex justify-between"><span class="text-slate-500">Tổng dịch vụ:</span><strong class="text-emerald-700">{{ number_format((float) $booking->services->sum('total_price'), 0, ',', '.') }} đ</strong></div>
+            @endif
             @if((float) $booking->deposit_amount > 0)
                 <div class="flex justify-between"><span class="text-slate-500">Mức cọc áp dụng:</span><strong>{{ number_format((float) $booking->deposit_percentage, 0) }}% ({{ number_format((float) $booking->deposit_amount, 0, ',', '.') }} đ)</strong></div>
             @endif

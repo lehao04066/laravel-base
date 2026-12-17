@@ -85,7 +85,9 @@ class AdminCrmController extends Controller
     {
         $data = $request->validate([
             'user_id' => ['required', 'exists:users,id'], 'venue_id' => ['required', 'exists:venues,id'],
-            'court_id' => ['nullable', 'exists:courts,id'], 'day_of_week' => ['required', 'integer', 'between:0,6'],
+            'court_id' => ['nullable', 'exists:courts,id'], 'frequency' => ['required', 'in:weekly,monthly'],
+            'day_of_week' => ['nullable', 'integer', 'between:0,6', 'required_if:frequency,weekly'],
+            'day_of_month' => ['nullable', 'integer', 'between:1,31', 'required_if:frequency,monthly'],
             'start_time' => ['required', 'date_format:H:i'], 'end_time' => ['required', 'date_format:H:i'],
             'start_date' => ['required', 'date'], 'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'weekly_amount' => ['required', 'numeric', 'min:0'], 'notes' => ['nullable', 'string', 'max:1000'],
@@ -106,7 +108,11 @@ class AdminCrmController extends Controller
             );
         }
 
-        RecurringContract::create($data + ['status' => 'active']);
+        RecurringContract::create($data + [
+            'day_of_week' => $data['day_of_week'] ?? 1,
+            'day_of_month' => $data['frequency'] === 'monthly' ? ($data['day_of_month'] ?? 1) : null,
+            'status' => 'active',
+        ]);
         return back()->with('success', 'Đã tạo hợp đồng đặt sân định kỳ.');
     }
 
@@ -129,14 +135,19 @@ class AdminCrmController extends Controller
 
         $data = $request->validate([
             'court_id' => ['required', 'integer'],
-            'day_of_week' => ['required', 'integer', 'between:0,6'],
+            'frequency' => ['required', 'in:weekly,monthly'],
+            'day_of_week' => ['nullable', 'integer', 'between:0,6', 'required_if:frequency,weekly'],
+            'day_of_month' => ['nullable', 'integer', 'between:1,31', 'required_if:frequency,monthly'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
         ]);
         abort_unless(Court::whereKey($data['court_id'])->where('venue_id', $contract->venue_id)->exists(), 422, 'Sân con không thuộc cụm sân của hợp đồng.');
 
         try {
-            $result = $recurringService->updateChain($contract, $request->user(), $data);
+            $result = $recurringService->updateChain($contract, $request->user(), $data + [
+                'day_of_week' => $data['day_of_week'] ?? 1,
+                'day_of_month' => $data['frequency'] === 'monthly' ? ($data['day_of_month'] ?? 1) : null,
+            ]);
         } catch (Exception $exception) {
             return back()->with('error', $exception->getMessage());
         }

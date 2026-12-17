@@ -205,6 +205,38 @@
             </div>
         </div>
 
+        @if($booking->services->isNotEmpty())
+            <div>
+                <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
+                    <span class="material-symbols-outlined text-lg text-blue-600">shopping_bag</span>
+                    <span>Dịch Vụ Đi Kèm</span>
+                </h3>
+
+                <div class="border border-slate-200 rounded-xl overflow-hidden">
+                    <table class="w-full text-left text-sm text-slate-600">
+                        <thead class="bg-slate-50 text-[11px] uppercase tracking-wider font-bold text-slate-500 border-b border-slate-200">
+                            <tr>
+                                <th class="px-4 py-3">Dịch vụ</th>
+                                <th class="px-4 py-3">Số lượng</th>
+                                <th class="px-4 py-3 text-right">Đơn giá</th>
+                                <th class="px-4 py-3 text-right">Thành tiền</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 font-medium">
+                            @foreach($booking->services as $service)
+                                <tr>
+                                    <td class="px-4 py-3 font-bold text-slate-900">{{ $service->product_name }}</td>
+                                    <td class="px-4 py-3">{{ $service->quantity }}</td>
+                                    <td class="px-4 py-3 text-right">{{ number_format($service->unit_price, 0, ',', '.') }} đ</td>
+                                    <td class="px-4 py-3 font-bold text-slate-900 text-right">{{ number_format($service->total_price, 0, ',', '.') }} đ</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
+
         @if($booking->notes)
             <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
                 <span class="font-bold">Ghi chú của khách:</span> {{ $booking->notes }}
