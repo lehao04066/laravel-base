@@ -29,6 +29,7 @@ use App\Http\Controllers\FavoriteVenueController;
 use App\Http\Controllers\MatchHistoryController;
 use App\Http\Controllers\MatchmakingController;
 use App\Http\Controllers\OwnerDashboardController;
+use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\RecurringBookingController;
 use App\Http\Controllers\StaffDeskController;
@@ -57,6 +58,10 @@ Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login']);
 Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
 Route::post('/register', [AuthController::class, 'register']);
+Route::get('/forgot-password', [PasswordResetController::class, 'showRequestForm'])->name('password.request');
+Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:5,1')->name('password.email');
+Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
+Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:5,1')->name('password.update');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // VNPay server callbacks are public endpoints authenticated by VNPay HMAC.

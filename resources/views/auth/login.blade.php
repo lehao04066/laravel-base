@@ -103,6 +103,12 @@
                         </div>
                     @endif
 
+                    @if(session('status'))
+                        <div class="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-medium">
+                            {{ session('status') }}
+                        </div>
+                    @endif
+
                     @if($authForm === 'login' && $errors->any())
                         <div class="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-medium">
                             {{ $errors->first() }}
@@ -124,6 +130,7 @@
                         <div>
                             <div class="flex items-center justify-between mb-1">
                                 <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Mật khẩu</label>
+                                <a href="{{ route('password.request') }}" class="text-xs font-semibold text-blue-600 hover:text-blue-700">Quên mật khẩu?</a>
                             </div>
                             <div class="relative" x-data="{ showPassword: false }">
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">lock</span>
