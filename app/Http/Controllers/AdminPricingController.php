@@ -6,6 +6,7 @@ use App\Models\CourtPricingRule;
 use App\Models\CourtType;
 use App\Models\OperatingHour;
 use App\Models\Venue;
+use App\Models\VenueHoliday;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -15,12 +16,13 @@ class AdminPricingController extends Controller
     {
         $venues = $this->accessibleVenues()->get();
         $venueId = $request->query('venue_id', $venues->first()?->id);
-        $venue = $this->accessibleVenues()->with(['pricingRules', 'operatingHours'])->find($venueId) ?? $venues->first();
+        $venue = $this->accessibleVenues()->with(['pricingRules', 'operatingHours', 'holidays'])->find($venueId) ?? $venues->first();
         $rules = $venue ? $venue->pricingRules : collect();
         $operatingHours = $venue ? $venue->operatingHours->sortBy('day_of_week') : collect();
+        $holidays = $venue ? $venue->holidays->sortBy('holiday_date') : collect();
         $courtTypes = CourtType::all();
 
-        return view('admin.pricing', compact('venues', 'venue', 'rules', 'operatingHours', 'courtTypes'));
+        return view('admin.pricing', compact('venues', 'venue', 'rules', 'operatingHours', 'holidays', 'courtTypes'));
     }
 
     public function update(Request $request)
@@ -47,7 +49,7 @@ class AdminPricingController extends Controller
         $validated = $request->validate([
             'venue_id' => ['required', 'exists:venues,id'],
             'name' => ['required', 'string', 'max:255'],
-            'day_type' => ['required', 'in:all,weekday,weekend'],
+            'day_type' => ['required', 'in:all,weekday,weekend,holiday'],
             'start_time' => ['required'],
             'end_time' => ['required', 'after:start_time'],
             'price_per_hour' => ['required', 'numeric', 'min:0'],
@@ -118,5 +120,37 @@ class AdminPricingController extends Controller
         }
 
         return back()->with('success', 'Đã cập nhật giờ mở/đóng cửa cho cụm sân!');
+    }
+
+    public function storeHoliday(Request $request)
+    {
+        $validated = $request->validate([
+            'venue_id' => ['required', 'exists:venues,id'],
+            'holiday_date' => ['required', 'date'],
+            'name' => ['required', 'string', 'max:120'],
+        ], [
+            'holiday_date.required' => 'Vui lòng chọn ngày lễ.',
+            'name.required' => 'Vui lòng nhập tên ngày lễ.',
+        ]);
+
+        $this->authorizeVenue((int) $validated['venue_id']);
+
+        if (VenueHoliday::where('venue_id', $validated['venue_id'])
+            ->whereDate('holiday_date', $validated['holiday_date'])
+            ->exists()) {
+            return back()->withErrors(['holiday_date' => 'Ngày lễ này đã được khai báo cho cụm sân.'])->withInput();
+        }
+
+        VenueHoliday::create($validated);
+
+        return back()->with('success', 'Đã thêm ngày lễ. Bảng giá ngày lễ sẽ được áp dụng khi khách đặt sân.');
+    }
+
+    public function destroyHoliday(int $id)
+    {
+        $holiday = VenueHoliday::whereIn('venue_id', $this->accessibleVenueIds())->findOrFail($id);
+        $holiday->delete();
+
+        return back()->with('success', 'Đã xóa ngày lễ.');
     }
 }

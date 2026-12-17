@@ -340,12 +340,12 @@
                                         ? '!bg-blue-600 !text-white !border-blue-600 !shadow-lg shadow-blue-500/25 ring-2 ring-blue-400 font-bold scale-[1.02]' 
                                         : !isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}')
                                             ? unavailableSlotClass({{ $court->id }}, '{{ $slot['start_time'] }}')
-                                            : {{ $isPeak ? "'bg-amber-50/90 border-amber-300 text-amber-950 hover:bg-amber-100 hover:border-amber-400 shadow-xs'" : "'bg-white border-slate-200 text-slate-800 hover:border-emerald-500 hover:bg-emerald-50/30 shadow-xs'" }}
+                                            : {{ $isPeak ? "'bg-yellow-100 border-yellow-400 text-yellow-950 hover:bg-yellow-200 hover:border-yellow-500 shadow-sm'" : "'bg-white border-slate-200 text-slate-800 hover:border-emerald-500 hover:bg-emerald-50/30 shadow-xs'" }}
                                         "
                                     class="relative flex flex-col items-center justify-center py-2.5 px-2 rounded-xl border text-center transition-all duration-150 select-none cursor-pointer">
                                     
                                     @if($isPeak && !$isUnavailable)
-                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-extrabold uppercase leading-none tracking-wider mb-1">
+                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-yellow-500 text-yellow-950 text-[9px] font-extrabold uppercase leading-none tracking-wider mb-1">
                                             Peak
                                         </span>
                                     @endif
@@ -355,7 +355,7 @@
                                     </span>
                                     
                                     <span class="text-[11px] font-semibold mt-0.5 text-slate-500"
-                                          :class="isSlotSelected({{ $court->id }}, '{{ $slot['start_time'] }}') ? '!text-blue-100' : (!isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}') ? '!text-slate-400' : '')"
+                                          :class="isSlotSelected({{ $court->id }}, '{{ $slot['start_time'] }}') ? '!text-blue-100' : (!isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}') ? '!text-slate-400' : {{ $isPeak ? "'!text-yellow-800'" : "''" }})"
                                           x-text="slotLabel({{ $court->id }}, '{{ $slot['start_time'] }}', '{{ number_format($slot['price'], 0, ',', '.') }}đ')">
                                         {{ $isUnavailable ? ($slot['status'] === 'past' ? 'Đã qua' : ($slot['status'] === 'maintenance' ? 'Bảo trì' : ($slot['status'] === 'held' ? 'Tạm giữ' : 'Đã đặt'))) : number_format($slot['price'], 0, ',', '.') . 'đ' }}
                                     </span>
@@ -376,6 +376,7 @@
                 @endforelse
             </div>
             @error('slots')<p class="mt-3 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+            <p x-cloak x-show="selectionError" x-text="selectionError" class="mt-3 text-xs font-semibold text-rose-600"></p>
             <div x-cloak x-show="selectedTimeSlot !== 'all' && filteredCourtCount === 0" class="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-6 text-center">
                 <span class="material-symbols-outlined text-3xl text-amber-500">event_busy</span>
                 <p class="mt-2 text-sm font-bold text-amber-900">Không có sân trống trong khung giờ này.</p>
@@ -517,6 +518,9 @@ function bookingApp(slotAvailabilityByCourt) {
         selectedSlots: [],
         slotAvailabilityByCourt,
         refreshTimer: null,
+        selectionError: '',
+        slotDurationMinutes: @json((int) ($venue->slot_duration_minutes ?? 60)),
+        maxDurationHours: @json((float) config('booking.max_duration_hours', 4)),
         paymentMode: @json(old('payment_mode', 'deposit')),
         depositPercentage: @json((float) config('booking.deposit_percentage', 30)),
 
@@ -536,7 +540,14 @@ function bookingApp(slotAvailabilityByCourt) {
                     const refreshed = new Map(payload.slots.map(slot => [slot.start_time, slot]));
                     this.slotAvailabilityByCourt[courtId] = (this.slotAvailabilityByCourt[courtId] || []).map(slot => {
                         const current = refreshed.get(slot.start_time);
-                        return current ? { ...slot, status: current.status, is_available: current.is_available } : slot;
+                        return current ? {
+                            ...slot,
+                            end_time: current.end_time,
+                            display_time: current.display_time,
+                            price: Number(current.price),
+                            status: current.status,
+                            is_available: current.is_available
+                        } : slot;
                     });
                 } catch (error) {
                     // Keep the last known slot state if a temporary network error occurs.
@@ -614,7 +625,27 @@ function bookingApp(slotAvailabilityByCourt) {
             const index = this.selectedSlots.findIndex(s => s.court_id === courtId && s.start_time === startTime);
             if (index > -1) {
                 this.selectedSlots.splice(index, 1);
+                this.selectionError = '';
             } else {
+                const selectedOnCourt = this.selectedSlots.filter(slot => slot.court_id === courtId);
+                const startMinutes = this.timeToMinutes(startTime);
+                const slotDuration = this.slotDurationMinutes;
+                const maximumMinutes = Math.round(this.maxDurationHours * 60);
+
+                if (selectedOnCourt.length > 0) {
+                    const firstStart = Math.min(...selectedOnCourt.map(slot => this.timeToMinutes(slot.start_time)));
+                    const lastEnd = Math.max(...selectedOnCourt.map(slot => this.timeToMinutes(slot.end_time)));
+                    if (startMinutes !== firstStart - slotDuration && startMinutes !== lastEnd) {
+                        this.selectionError = 'Các khung giờ trên cùng một sân phải được chọn liên tiếp.';
+                        return;
+                    }
+                }
+                if ((selectedOnCourt.length + 1) * slotDuration > maximumMinutes) {
+                    this.selectionError = `Mỗi sân chỉ được đặt tối đa ${this.maxDurationHours} giờ liên tiếp trong một lần.`;
+                    return;
+                }
+
+                this.selectionError = '';
                 this.selectedSlots.push({
                     court_id: courtId,
                     court_name: courtName,
@@ -656,6 +687,11 @@ function bookingApp(slotAvailabilityByCourt) {
                 return parts[2] + '/' + parts[1] + '/' + parts[0];
             }
             return dateStr;
+        },
+
+        timeToMinutes(time) {
+            const parts = time.split(':').map(Number);
+            return (parts[0] * 60) + parts[1];
         }
     }
 }
