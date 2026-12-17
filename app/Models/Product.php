@@ -39,6 +39,11 @@ class Product extends Model
         return $this->hasMany(InventoryMovement::class);
     }
 
+    public function bookingServiceItems(): HasMany
+    {
+        return $this->hasMany(BookingServiceItem::class);
+    }
+
     public function isLowStock(): bool
     {
         return $this->stock_quantity <= $this->low_stock_threshold;

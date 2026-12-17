@@ -11,7 +11,10 @@ use RuntimeException;
 
 class VnpayService
 {
-    public function __construct(private CourtAvailabilityService $availabilityService) {}
+    public function __construct(
+        private CourtAvailabilityService $availabilityService,
+        private BookingService $bookingService
+    ) {}
 
     public function createPaymentUrl(Booking $booking, string $ipAddress, ?string $callbackUrl = null): string
     {
@@ -178,6 +181,7 @@ class VnpayService
                 && $booking->created_at->lte(now()->subMinutes((int) config('booking.payment_hold_minutes', 3)));
             if ($holdExpired) {
                 $booking->update(['status' => 'expired']);
+                $this->bookingService->releaseServiceInventory($booking);
                 $booking->statusHistories()->create([
                     'old_status' => 'pending_payment',
                     'new_status' => 'expired',
@@ -212,6 +216,7 @@ class VnpayService
                     if (! $slotsAvailable && ! $bookingCancelled && ! $alreadyFullyPaid && ! $overpayment) {
                         $oldStatus = $booking->status;
                         $booking->update(['status' => 'cancelled']);
+                        $this->bookingService->releaseServiceInventory($booking);
                         $booking->statusHistories()->create([
                             'old_status' => $oldStatus,
                             'new_status' => 'cancelled',

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Booking;
 use App\Models\PaymentTransaction;
+use App\Services\BookingService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -12,6 +13,11 @@ class ExpireUnpaidBookingHolds extends Command
     protected $signature = 'bookings:expire-unpaid-holds';
 
     protected $description = 'Giải phóng sân sau khi hết thời gian giữ đơn chưa thanh toán.';
+
+    public function __construct(private readonly BookingService $bookingService)
+    {
+        parent::__construct();
+    }
 
     public function handle(): int
     {
@@ -47,6 +53,7 @@ class ExpireUnpaidBookingHolds extends Command
                         }
 
                         $booking->update(['status' => 'expired']);
+                        $this->bookingService->releaseServiceInventory($booking);
                         $booking->statusHistories()->create([
                             'old_status' => 'pending_payment',
                             'new_status' => 'expired',

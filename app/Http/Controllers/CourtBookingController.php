@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\BookingItem;
 use App\Models\Court;
+use App\Models\Product;
 use App\Models\Venue;
 use App\Services\BookingNotifier;
 use App\Services\BookingService;
@@ -112,12 +113,17 @@ class CourtBookingController extends Controller
             : collect();
         $isFavorite = Auth::check()
             && Auth::user()->favoriteVenues()->whereKey($venue->id)->exists();
+        $products = Product::query()
+            ->where('venue_id', $venue->id)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
 
         return view('customer.venue_detail', compact(
             'venue', 'courts', 'selectedDate', 'courtSlotsData', 'timeFilters',
             'selectedTimeSlot', 'slotAvailabilityByCourt', 'savedVouchers',
             'selectedOpeningTime', 'selectedClosingTime', 'isClosedOnSelectedDate',
-            'venueRatingAverage', 'venueReviewsCount', 'approvedReviews', 'isFavorite'
+            'venueRatingAverage', 'venueReviewsCount', 'approvedReviews', 'isFavorite', 'products'
         ));
     }
 
@@ -149,6 +155,8 @@ class CourtBookingController extends Controller
             'slots.*.court_id' => ['required', 'exists:courts,id'],
             'slots.*.start_time' => ['required', 'string'],
             'slots.*.end_time' => ['required', 'string'],
+            'services' => ['nullable', 'array'],
+            'services.*' => ['nullable', 'integer', 'min:0', 'max:20'],
             'notes' => ['nullable', 'string', 'max:500'],
             'voucher_code' => ['nullable', 'string', 'max:50'],
             'payment_method' => ['required', 'in:wallet,vnpay,cash'],
@@ -172,7 +180,11 @@ class CourtBookingController extends Controller
                 $request->notes,
                 $request->voucher_code,
                 $request->payment_method,
-                $request->payment_mode
+                $request->payment_mode,
+                null,
+                null,
+                false,
+                $request->input('services', [])
             );
 
             $notifier->toVenueAdmins($booking, 'booking_created', "Đơn mới {$booking->booking_code} tại {$venue->name} ngày {$booking->booking_date->format('d/m/Y')}.");

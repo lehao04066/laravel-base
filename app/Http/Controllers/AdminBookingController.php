@@ -89,8 +89,8 @@ class AdminBookingController extends Controller
     public function show(string|int $id)
     {
         $booking = is_numeric($id)
-            ? Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds.paymentTransaction'])->findOrFail((int) $id)
-            : Booking::with(['user', 'venue', 'items.court', 'statusHistories.user', 'refunds.paymentTransaction'])->where('booking_code', $id)->firstOrFail();
+            ? Booking::with(['user', 'venue', 'items.court', 'services.product', 'statusHistories.user', 'refunds.paymentTransaction'])->findOrFail((int) $id)
+            : Booking::with(['user', 'venue', 'items.court', 'services.product', 'statusHistories.user', 'refunds.paymentTransaction'])->where('booking_code', $id)->firstOrFail();
         $this->authorizeVenue((int) $booking->venue_id);
         $courts = $booking->venue->courts()->where('is_active', true)->orderBy('court_number')->get();
         $outstanding = $booking->outstandingAmount();
