@@ -67,6 +67,10 @@ class CustomerBookingController extends Controller
             ->where('user_id', Auth::id())
             ->firstOrFail();
 
+        if ($booking->payment_status === 'paid' && ! $booking->invoice) {
+            $booking->setRelation('invoice', $this->bookingService->issueInvoice($booking));
+        }
+
         $paymentTransaction = PaymentTransaction::where('booking_id', $booking->id)
             ->where('status', 'pending')->where('gateway', 'vietqr')->latest('id')->first();
         $paidAmount = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
@@ -83,6 +87,32 @@ class CustomerBookingController extends Controller
         $cancellationPolicy = $this->bookingService->cancellationPolicy($booking);
 
         return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway', 'pendingPaymentAmount', 'pendingPaymentPhase', 'holdExpiresAt', 'holdExpired', 'cancellationPolicy'));
+    }
+
+    public function invoice(string|int $id)
+    {
+        $booking = Booking::with([
+            'user',
+            'venue',
+            'items.court',
+            'services.product',
+            'invoice.paymentTransaction',
+        ])
+            ->where(is_numeric($id) ? 'id' : 'booking_code', $id)
+            ->where('user_id', Auth::id())
+            ->firstOrFail();
+
+        if ($booking->payment_status === 'paid' && ! $booking->invoice) {
+            $booking->setRelation('invoice', $this->bookingService->issueInvoice($booking));
+        }
+
+        abort_unless($booking->payment_status === 'paid' && $booking->invoice?->status === 'paid', 404);
+
+        $paidAmount = (float) $booking->paymentTransactions()
+            ->where('status', 'succeeded')
+            ->sum('amount');
+
+        return view('customer.invoice', compact('booking', 'paidAmount'));
     }
 
     public function submitReview(Request $request, string|int $id)

@@ -253,19 +253,7 @@ class VnpayService
                     $booking->payment_method = 'vnpay';
                     if ($booking->status === 'pending_payment') $booking->status = 'confirmed';
                     $booking->save();
-                    if ($fullyPaid) DB::table('invoices')->insertOrIgnore([
-                        'invoice_code' => 'INV-'.now()->format('Ymd').'-'.strtoupper(Str::random(8)),
-                        'booking_id' => $booking->id,
-                        'payment_transaction_id' => $payment->id,
-                        'customer_name' => $booking->customer_name ?? $booking->user?->name,
-                        'customer_phone' => $booking->customer_phone ?? $booking->user?->phone,
-                        'subtotal' => $booking->total_amount,
-                        'tax_amount' => 0,
-                        'total' => $booking->final_amount,
-                        'payment_method' => 'vnpay',
-                        'status' => 'paid',
-                        'created_at' => now(), 'updated_at' => now(),
-                    ]);
+                    if ($fullyPaid) $this->bookingService->issueInvoice($booking, $payment);
                 }
             } else {
                 $payment->status = 'failed';
