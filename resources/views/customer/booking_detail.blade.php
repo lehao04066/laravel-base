@@ -170,8 +170,15 @@
             @if($booking->invoice)
                 <div class="flex justify-between text-emerald-700">
                     <span>Hóa đơn:</span>
-                    <strong>{{ $booking->invoice->invoice_code }}</strong>
+                    <a href="{{ route('my-bookings.invoice', $booking->booking_code) }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-bold text-blue-700 hover:underline">
+                        <span>{{ $booking->invoice->invoice_code }}</span>
+                        <span class="material-symbols-outlined text-sm">open_in_new</span>
+                    </a>
                 </div>
+                <a href="{{ route('my-bookings.invoice', $booking->booking_code) }}" target="_blank" rel="noopener" class="mt-2 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700">
+                    <span class="material-symbols-outlined text-base">receipt_long</span>
+                    Xem / in biên nhận điện tử
+                </a>
             @endif
             @if($remainingAmount > 0 && ! $holdExpired && ! in_array($booking->status, ['cancelled', 'expired'], true) && (!$pendingGateway || in_array($pendingGateway, ['vnpay', 'vietqr'], true)))
                 @if($pendingGateway === 'vietqr')

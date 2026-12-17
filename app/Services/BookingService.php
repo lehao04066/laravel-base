@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\Court;
+use App\Models\Invoice;
 use App\Models\PaymentTransaction;
 use App\Models\OperatingHour;
 use App\Models\Product;
@@ -22,15 +23,18 @@ class BookingService
     protected CourtAvailabilityService $availabilityService;
     protected PricingService $pricingService;
     protected VoucherService $voucherService;
+    protected InvoiceService $invoiceService;
 
     public function __construct(
         CourtAvailabilityService $availabilityService,
         PricingService $pricingService,
-        VoucherService $voucherService
+        VoucherService $voucherService,
+        InvoiceService $invoiceService
     ) {
         $this->availabilityService = $availabilityService;
         $this->pricingService = $pricingService;
         $this->voucherService = $voucherService;
+        $this->invoiceService = $invoiceService;
     }
 
     /**
@@ -248,6 +252,10 @@ class BookingService
                     : ($walkInCustomer !== null ? 'Nhân viên tạo đơn trực tiếp tại quầy'
                         : ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán đủ bằng Ví GoSport' : ($paymentMethod === 'vnpay' ? 'Đặt sân, chờ thanh toán đủ qua VNPay' : 'Đặt sân, thanh toán tiền mặt tại sân'))),
             ]);
+
+            if ($booking->payment_status === 'paid') {
+                $this->invoiceService->issueForBooking($booking, $payment);
+            }
 
             return $booking;
         });
@@ -674,8 +682,17 @@ class BookingService
                 'status' => $booking->status === 'pending_payment' ? 'confirmed' : $booking->status,
             ]);
 
+            if ($booking->payment_status === 'paid') {
+                $this->invoiceService->issueForBooking($booking, $payment);
+            }
+
             return $payment;
         });
+    }
+
+    public function issueInvoice(Booking $booking, ?PaymentTransaction $payment = null): Invoice
+    {
+        return $this->invoiceService->issueForBooking($booking, $payment);
     }
 
     public function cancellationPolicy(Booking $booking): array
