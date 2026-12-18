@@ -2,7 +2,21 @@
 
 @section('title', $venue->name . ' - Chi Tiết Sân & Chọn Giờ Đặt Sân')
 
+@push('metadata')
+    <link rel="canonical" href="{{ route('venues.show', $venue->slug) }}">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="{{ route('venues.show', $venue->slug) }}">
+    <meta property="og:title" content="{{ $venue->name }}">
+    <meta property="og:description" content="{{ $venue->description ?: $venue->address }}">
+    @if($venue->featured_image)
+        <meta property="og:image" content="{{ url($venue->featured_image) }}">
+    @endif
+@endpush
+
 @section('content')
+@if(request()->boolean('slot_conflict'))
+    <p role="alert" class="mx-auto max-w-7xl rounded border border-amber-300 bg-amber-50 p-4">Khung giờ không còn trống hoặc vừa có người đặt. Vui lòng chọn khung giờ khác.</p>
+@endif
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8" x-data="bookingApp(@js($slotAvailabilityByCourt))">
     
     <!-- Venue Header & Info Card -->
@@ -41,7 +55,7 @@
                     <span>Hotline đặt sân: <strong class="text-slate-900 font-bold">{{ $venue->phone }}</strong></span>
                 </p>
                 <p class="text-xs sm:text-sm text-slate-600 mt-3 max-w-3xl leading-relaxed">
-                    {{ $venue->description ?? 'Tổ hợp sân cầu lông cao cấp với thảm tiêu chuẩn BWF chuyên nghiệp, hệ thống đèn chống lóa Lumileds và máy lạnh trung tâm.' }}
+                    {{ $venue->description }}
                 </p>
                 @if($venue->amenities->isNotEmpty())
                     <div class="mt-4 flex flex-wrap gap-2">
@@ -112,22 +126,14 @@
                 }
             @endphp
 
-            @if(!empty($gallery) && count($gallery) >= 3)
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    @foreach(array_slice($gallery, 0, 3) as $img)
-                        <div class="h-48 sm:h-56 rounded-2xl overflow-hidden bg-slate-100 shadow-sm">
-                            <img src="{{ $img }}" alt="{{ $venue->name }}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=800&auto=format&fit=crop&q=80';" class="w-full h-full object-cover hover:scale-105 transition duration-300">
-                        </div>
+            @if($gallery)
+                <div class="grid gap-4 sm:grid-cols-2">
+                    @foreach($gallery as $img)
+                        <img src="{{ $img }}" alt="Ảnh {{ $venue->name }}" loading="lazy" class="h-56 w-full rounded-2xl bg-slate-100 object-cover">
                     @endforeach
                 </div>
-            @elseif(!empty($gallery) && count($gallery) > 0)
-                <div class="h-64 sm:h-80 rounded-2xl overflow-hidden bg-slate-100 shadow-sm">
-                    <img src="{{ $gallery[0] }}" alt="{{ $venue->name }}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80';" class="w-full h-full object-cover">
-                </div>
             @else
-                <div class="h-64 sm:h-80 rounded-2xl overflow-hidden bg-slate-100 shadow-sm">
-                    <img src="https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80" alt="{{ $venue->name }}" class="w-full h-full object-cover">
-                </div>
+                <p class="p-4 text-slate-500">Cụm sân chưa cập nhật hình ảnh.</p>
             @endif
         </div>
     </div>
@@ -324,8 +330,6 @@
                                 @php
                                     $isUnavailable = !$slot['is_available'];
                                     $isPeak = $slot['is_peak'];
-                                    $startTime = substr($slot['start_time'], 0, 5);
-                                    $endTime = substr($slot['end_time'], 0, 5);
                                 @endphp
                                 <button type="button"
                                     data-slot-button
@@ -352,7 +356,7 @@
                                     @endif
 
                                     <span class="text-xs font-bold tracking-tight" :class="isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}') ? '' : 'line-through'">
-                                        {{ $startTime }} - {{ $endTime }}
+                                        {{ $slot['display_time'] }}
                                     </span>
                                     
                                     <span class="text-[11px] font-semibold mt-0.5 text-slate-500"
@@ -466,7 +470,7 @@
             </div>
             @error('payment_mode')<p class="mb-3 text-xs text-rose-600">{{ $message }}</p>@enderror
             <h3 class="mb-3 text-sm font-bold text-slate-800">Phương thức thanh toán khoản đến hạn</h3>
-            <div class="grid gap-3 sm:grid-cols-3">
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
                     <input type="radio" name="payment_method" value="wallet" @checked(old('payment_method', 'vnpay') === 'wallet') class="mt-1 accent-blue-600">
                     <span><strong class="block text-sm text-slate-800">Ví GoSport</strong><span class="text-xs text-slate-500">Trừ đúng khoản đến hạn</span></span>
@@ -474,6 +478,14 @@
                 <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
                     <input type="radio" name="payment_method" value="vnpay" @checked(old('payment_method', 'vnpay') === 'vnpay') class="mt-1 accent-blue-600">
                     <span><strong class="block text-sm text-slate-800">VNPay</strong><span class="text-xs text-slate-500">Thanh toán trực tuyến khoản đến hạn</span></span>
+                </label>
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-pink-400 has-[:checked]:border-pink-600 has-[:checked]:bg-pink-50">
+                    <input type="radio" name="payment_method" value="momo" @checked(old('payment_method') === 'momo') class="mt-1 accent-pink-600">
+                    <span><strong class="block text-sm text-slate-800">MoMo</strong><span class="text-xs text-slate-500">Thanh toán trực tuyến bằng ví MoMo</span></span>
+                </label>
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-cyan-400 has-[:checked]:border-cyan-600 has-[:checked]:bg-cyan-50">
+                    <input type="radio" name="payment_method" value="zalopay" @checked(old('payment_method') === 'zalopay') class="mt-1 accent-cyan-600">
+                    <span><strong class="block text-sm text-slate-800">ZaloPay</strong><span class="text-xs text-slate-500">Thanh toán trực tuyến bằng ZaloPay</span></span>
                 </label>
                 <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
                     <input type="radio" name="payment_method" value="cash" :disabled="paymentMode === 'deposit'" @checked(old('payment_method') === 'cash') class="mt-1 accent-blue-600 disabled:opacity-40">
@@ -539,7 +551,7 @@
                     <li><strong>Đặt cọc:</strong> Mặc định thanh toán trước {{ rtrim(rtrim(number_format((float) config('booking.deposit_percentage', 30), 2, '.', ''), '0'), '.') }}% để giữ sân; phần còn lại thanh toán qua VNPay hoặc tại quầy.</li>
                     <li><strong>Xác nhận đơn:</strong> Thanh toán bằng Ví GoSport được xác nhận ngay; thanh toán VNPay được xác nhận sau khi cổng thanh toán phản hồi thành công.</li>
                     <li><strong>Khóa slot chống trùng:</strong> Hệ thống tự động khóa khung giờ trong giao dịch đảm bảo không ai có thể đặt trùng sân của bạn.</li>
-                    <li><strong>Hủy đơn linh hoạt:</strong> Quý khách có thể hủy đơn từ trang "Đơn đặt của tôi" nếu có thay đổi kế hoạch.</li>
+                    <li><strong>Hủy và hoàn tiền:</strong> Hủy trước giờ bắt đầu ít nhất {{ (int) ($venue->cancellation_cutoff_hours ?? $defaultCancellationCutoffHours) }} giờ được hoàn {{ rtrim(rtrim(number_format((float) ($venue->cancellation_refund_percentage ?? $defaultCancellationRefundPercentage), 2, '.', ''), '0'), '.') }}% khoản đã thanh toán; hủy muộn hơn không được hoàn tiền. Điều kiện hủy cụ thể sẽ hiển thị trước khi xác nhận.</li>
                 </ul>
             </div>
         </div>
@@ -573,7 +585,7 @@ function bookingApp(slotAvailabilityByCourt) {
             await Promise.all(courtIds.map(async courtId => {
                 try {
                     const url = `{{ url('/api/courts') }}/${courtId}/slots?date=${encodeURIComponent(this.selectedDate)}`;
-                    const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                    const response = await fetch(url, { credentials: 'omit', headers: { 'Accept': 'application/json' } });
                     if (!response.ok) return;
                     const payload = await response.json();
                     const refreshed = new Map(payload.slots.map(slot => [slot.start_time, slot]));
@@ -735,6 +747,7 @@ function bookingApp(slotAvailabilityByCourt) {
         },
 
         timeToMinutes(time) {
+            if (time.startsWith('24:00')) return 24 * 60;
             const parts = time.split(':').map(Number);
             return (parts[0] * 60) + parts[1];
         }
