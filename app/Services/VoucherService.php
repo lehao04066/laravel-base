@@ -11,6 +11,7 @@ class VoucherService
     {
         $voucher = Voucher::where('code', strtoupper(trim($code)))
             ->where('is_active', true)
+            ->lockForUpdate()
             ->first();
 
         if (! $voucher) {
@@ -30,10 +31,12 @@ class VoucherService
                 return $this->invalid('Mã ưu đãi đã hết lượt sử dụng.');
             }
 
-            return $this->invalid('Mã ưu đãi chưa đến ngày dùng hoặc đã hết hạn.');
+            return $this->invalid($voucher->end_date?->lt(today())
+                ? 'Mã ưu đãi đã hết hạn.'
+                : 'Mã ưu đãi chưa đến ngày sử dụng.');
         }
 
-        if ($userId && VoucherRedemption::where('voucher_id', $voucher->id)->where('user_id', $userId)->exists()) {
+        if ($userId && VoucherRedemption::where('voucher_id', $voucher->id)->where('user_id', $userId)->lockForUpdate()->first(['id'])) {
             return $this->invalid('Bạn đã sử dụng mã ưu đãi này rồi.');
         }
 
