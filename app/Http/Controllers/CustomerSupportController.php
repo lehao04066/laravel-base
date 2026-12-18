@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\Venue;
 use App\Models\VenueComplaint;
+use App\Models\VenueComplaintHistory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ class CustomerSupportController extends Controller
     {
         $venues = Venue::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $complaints = VenueComplaint::query()
-            ->with(['venue', 'respondedBy'])
+            ->with(['venue', 'respondedBy', 'history'])
             ->where('user_id', $request->user()->id)
             ->latest()
             ->paginate(10);
@@ -47,6 +48,13 @@ class CustomerSupportController extends Controller
                 'user_id' => $request->user()->id,
                 'venue_id' => $venue->id,
                 'status' => 'open',
+            ]);
+            VenueComplaintHistory::create([
+                'venue_complaint_id' => $complaint->id,
+                'actor_user_id' => $request->user()->id,
+                'from_status' => null,
+                'to_status' => 'open',
+                'response' => null,
             ]);
 
             $venueAdminIds = DB::table('role_user')

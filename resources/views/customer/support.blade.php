@@ -75,6 +75,20 @@
                         @if($complaint->response)
                             <div class="mt-4 border-l-4 border-blue-500 bg-blue-50 px-4 py-3 text-sm text-blue-900"><p class="text-xs font-bold">Phản hồi từ quản trị viên</p><p class="mt-1 whitespace-pre-line leading-6">{{ $complaint->response }}</p><p class="mt-2 text-[11px] text-blue-700">{{ $complaint->respondedBy?->name }} · {{ $complaint->responded_at?->format('d/m/Y H:i') }}</p></div>
                         @endif
+                        @if($complaint->history->count() > 1)
+                            <details class="mt-3 rounded-xl border border-slate-200 px-4 py-3">
+                                <summary class="cursor-pointer text-xs font-bold text-slate-700">Lịch sử xử lý ({{ $complaint->history->count() }})</summary>
+                                <ol class="mt-3 space-y-3">
+                                    @foreach($complaint->history->reverse() as $entry)
+                                        <li class="border-l-2 border-slate-200 pl-3 text-xs text-slate-600">
+                                            <p class="font-semibold text-slate-800">{{ $entry->actor?->name ?? 'Tài khoản đã xóa' }} · {{ $entry->created_at->format('d/m/Y H:i') }}</p>
+                                            <p>{{ ucfirst(str_replace('_', ' ', $entry->to_status)) }}</p>
+                                            @if($entry->response)<p class="mt-1 whitespace-pre-line">{{ $entry->response }}</p>@endif
+                                        </li>
+                                    @endforeach
+                                </ol>
+                            </details>
+                        @endif
                         <p class="mt-3 text-[11px] text-slate-400">Gửi lúc {{ $complaint->created_at->format('d/m/Y H:i') }}</p>
                     </article>
                 @empty
