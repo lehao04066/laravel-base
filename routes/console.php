@@ -11,3 +11,4 @@ Artisan::command('inspire', function () {
 Schedule::command('bookings:complete-expired')->everyMinute();
 Schedule::command('bookings:expire-unpaid-holds')->everyMinute();
 Schedule::command('venues:execute-operation-plans')->everyMinute();
+Schedule::command('bookings:remind-upcoming')->everyMinute()->withoutOverlapping(5);
