@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Booking;
+use App\Support\CourtTime;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ class CompleteExpiredBookings extends Command
         $completedCount = 0;
 
         Booking::query()
-            ->whereIn('status', ['confirmed', 'checked_in'])
+            ->where('status', 'confirmed')
             ->whereDate('booking_date', '<=', today())
             ->with('items')
             ->chunkById(100, function ($bookings) use (&$completedCount): void {
@@ -26,12 +27,12 @@ class CompleteExpiredBookings extends Command
                     $completed = DB::transaction(function () use ($booking): bool {
                         $lockedBooking = Booking::query()
                             ->whereKey($booking->id)
-                            ->whereIn('status', ['confirmed', 'checked_in'])
+                            ->where('status', 'confirmed')
                             ->lockForUpdate()
                             ->with('items')
                             ->first();
 
-                        if (! $lockedBooking || $lockedBooking->items->isEmpty()) {
+                        if (! $lockedBooking || $lockedBooking->items->isEmpty() || $lockedBooking->parentBooking?->status === 'checked_in') {
                             return false;
                         }
 
@@ -83,6 +84,6 @@ class CompleteExpiredBookings extends Command
 
     private function bookingEndAt(Booking $booking, string $endTime): Carbon
     {
-        return Carbon::parse($booking->booking_date->toDateString().' '.$endTime);
+        return CourtTime::at($booking->booking_date->toDateString(), $endTime);
     }
 }
