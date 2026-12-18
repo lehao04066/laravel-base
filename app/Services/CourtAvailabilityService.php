@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\Court;
 use App\Models\CourtMaintenance;
 use App\Models\OperatingHour;
+use App\Support\CourtTime;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -17,18 +19,21 @@ class CourtAvailabilityService
     public function isSlotAvailable(int $courtId, string $date, string $startTime, string $endTime, ?int $excludeBookingId = null, bool $allowStartAtNow = false): bool
     {
         $court = Court::with('venue')->find($courtId);
-        if (!$court || !$court->is_active || !$court->venue || !$court->venue->isVisibleToCustomers()) {
+        if (! $court || ! $court->is_active || ! $court->venue || ! $court->venue->isVisibleToCustomers()) {
             return false;
         }
         $venue = $court->venue;
 
         // Standardize time formats (e.g., "08:00" to "08:00:00")
-        $startFormatted = strlen($startTime) === 5 ? $startTime . ':00' : $startTime;
-        $endFormatted = strlen($endTime) === 5 ? $endTime . ':00' : $endTime;
+        $startFormatted = strlen($startTime) === 5 ? $startTime.':00' : $startTime;
+        $endFormatted = strlen($endTime) === 5 ? $endTime.':00' : $endTime;
+        if (CourtTime::minutes($endFormatted) <= CourtTime::minutes($startFormatted)) {
+            $endFormatted = CourtTime::normalizeEnd($startFormatted, $endFormatted);
+        }
 
         // Verify slot is in the future
-        $slotStartDatetime = Carbon::parse("$date $startFormatted");
-        if ($allowStartAtNow ? $slotStartDatetime->lt(Carbon::now()) : $slotStartDatetime->lte(Carbon::now())) {
+        $slotStartDatetime = CourtTime::at($date, $startFormatted);
+        if ($allowStartAtNow ? $slotStartDatetime->lt(Carbon::now()->startOfMinute()) : $slotStartDatetime->lte(Carbon::now())) {
             return false;
         }
 
@@ -42,17 +47,22 @@ class CourtAvailabilityService
 
         $venueOpen = $operatingHour ? $operatingHour->open_time : ($court->venue->opening_time ?? '06:00:00');
         $venueClose = $operatingHour ? $operatingHour->close_time : ($court->venue->closing_time ?? '23:00:00');
+        $openMinutes = CourtTime::minutes((string) $venueOpen);
+        $closeMinutes = CourtTime::minutes((string) $venueClose);
+        if ($closeMinutes <= $openMinutes) {
+            $closeMinutes = $closeMinutes === 0 ? 24 * 60 : $closeMinutes + 24 * 60;
+        }
 
         if ($operatingHour && $operatingHour->is_closed) {
             return false;
         }
 
-        if ($startFormatted < $venueOpen || $endFormatted > $venueClose) {
+        if (CourtTime::minutes($startFormatted) < $openMinutes || CourtTime::minutes($endFormatted) > $closeMinutes) {
             return false;
         }
 
-        $slotStartDatetime = Carbon::parse("$date $startFormatted");
-        $slotEndDatetime = Carbon::parse("$date $endFormatted");
+        $slotStartDatetime = CourtTime::at($date, $startFormatted);
+        $slotEndDatetime = CourtTime::at($date, $endFormatted);
         $hasMaintenance = CourtMaintenance::query()
             ->where('court_id', $courtId)
             ->whereIn('status', ['scheduled', 'in_progress'])
@@ -64,32 +74,42 @@ class CourtAvailabilityService
             return false;
         }
 
-        // Check conflicting active bookings
-        $hasConflict = BookingItem::where('court_id', $courtId)
-            ->whereHas('booking', function ($q) use ($date, $excludeBookingId) {
-                $q->where(function ($sub) use ($date) {
-                    $sub->where('booking_date', $date)
-                        ->orWhere('booking_date', 'like', "$date%");
-                })->reservesCourt();
+        return ! $this->hasReservation($courtId, $date, $startFormatted, $endFormatted, $excludeBookingId);
+    }
 
-                if ($excludeBookingId) {
-                    $q->where('id', '!=', $excludeBookingId);
-                }
-            })
-            ->where(function ($q) use ($startFormatted, $endFormatted) {
-                $q->where('start_time', '<', $endFormatted)
-                  ->where('end_time', '>', $startFormatted);
-            })
-            ->exists();
+    private function hasReservation(int $courtId, string $date, string $start, string $end, ?int $excludeBookingId): bool
+    {
+        $query = Booking::query()
+            ->select(['bookings.id', 'bookings.booking_date', 'booking_items.start_time', 'booking_items.end_time'])
+            ->join('booking_items', 'booking_items.booking_id', '=', 'bookings.id')
+            ->where('booking_items.court_id', $courtId)
+            ->whereDate('bookings.booking_date', '>=', Carbon::parse($date)->subDay()->toDateString())
+            ->whereDate('bookings.booking_date', '<=', Carbon::parse($date)->addDay()->toDateString())
+            ->when($excludeBookingId, fn ($query) => $query->where('bookings.id', '!=', $excludeBookingId))
+            ->reservesCourt();
+        if ($query->getConnection()->transactionLevel() > 0) {
+            // See reservations committed while waiting for the court row under InnoDB REPEATABLE READ.
+            $items = $query->sharedLock()->get();
+        } else {
+            $items = $query->get();
+        }
 
-        return !$hasConflict;
+        $requestedStart = CourtTime::at($date, $start);
+        $requestedEnd = CourtTime::at($date, $end);
+
+        return $items->contains(function ($item) use ($requestedStart, $requestedEnd): bool {
+            $existingStart = CourtTime::at((string) $item->booking_date, (string) $item->start_time);
+            $existingEnd = CourtTime::at((string) $item->booking_date, (string) $item->end_time);
+
+            return $existingStart->lt($requestedEnd) && $existingEnd->gt($requestedStart);
+        });
     }
 
     /**
      * Lock every court in a booking and verify its reserved slots still have no
      * overlapping active booking. Call this from inside a database transaction.
      */
-    public function lockBookingCourtsAndCheckAvailability(\App\Models\Booking $booking): bool
+    public function lockBookingCourtsAndCheckAvailability(Booking $booking): bool
     {
         $items = $booking->items()->orderBy('court_id')->orderBy('start_time')->get();
         if ($items->isEmpty()) {
@@ -125,7 +145,7 @@ class CourtAvailabilityService
      * customers may pay at check-in or during play.
      * Call from inside a database transaction.
      */
-    public function lockBookingCourtsAndCheckConflicts(\App\Models\Booking $booking): bool
+    public function lockBookingCourtsAndCheckConflicts(Booking $booking): bool
     {
         $items = $booking->items()->orderBy('court_id')->orderBy('start_time')->get();
         if ($items->isEmpty()) {
@@ -140,20 +160,7 @@ class CourtAvailabilityService
         }
 
         foreach ($items as $item) {
-            // Use a locking read so the check sees reservations committed while
-            // this transaction was waiting for the court lock.
-            $hasConflict = BookingItem::query()
-                ->where('court_id', $item->court_id)
-                ->whereHas('booking', function ($query) use ($booking): void {
-                    $query->whereKeyNot($booking->id)
-                        ->whereDate('booking_date', $booking->booking_date->toDateString())
-                        ->reservesCourt();
-                })
-                ->where('start_time', '<', $item->end_time)
-                ->where('end_time', '>', $item->start_time)
-                ->lockForUpdate()
-                ->get(['id'])
-                ->isNotEmpty();
+            $hasConflict = $this->hasReservation($item->court_id, $booking->booking_date->toDateString(), $item->start_time, $item->end_time, $booking->id);
 
             if ($hasConflict) {
                 return false;
@@ -182,17 +189,23 @@ class CourtAvailabilityService
         $closeTimeStr = $operatingHour ? $operatingHour->close_time : ($venue->closing_time ?? '23:00:00');
         $isDayClosed = $operatingHour ? $operatingHour->is_closed : false;
 
-        $openTime = Carbon::parse($openTimeStr);
-        $closeTime = Carbon::parse($closeTimeStr);
+        $openMinutes = CourtTime::minutes((string) $openTimeStr);
+        $closeMinutes = CourtTime::minutes((string) $closeTimeStr);
+        if ($closeMinutes <= $openMinutes) {
+            $closeMinutes = $closeMinutes === 0 ? 24 * 60 : $closeMinutes + 24 * 60;
+        }
+        $openTime = Carbon::parse($date)->startOfDay()->addMinutes($openMinutes);
+        $closeTime = Carbon::parse($date)->startOfDay()->addMinutes($closeMinutes);
 
         // Load active booking items on this court for the specified date
         $bookedItems = $court->relationLoaded('bookingItems')
             ? $court->bookingItems
             : BookingItem::where('court_id', $court->id)
                 ->whereHas('booking', function ($q) use ($date) {
-                    $q->where(function ($sub) use ($date) {
-                        $sub->where('booking_date', $date)
-                            ->orWhere('booking_date', 'like', "$date%");
+                    $previousDate = Carbon::parse($date)->subDay()->toDateString();
+                    $q->where(function ($sub) use ($date, $previousDate) {
+                        $sub->whereDate('booking_date', '>=', $previousDate)
+                            ->whereDate('booking_date', '<=', $date);
                     })->reservesCourt();
                 })
                 ->with('booking')
@@ -206,7 +219,7 @@ class CourtAvailabilityService
                 ->get();
 
         $slots = collect();
-        if ($isDayClosed || !$court->is_active || !$venue->isVisibleToCustomers()) {
+        if ($isDayClosed || ! $court->is_active || ! $venue->isVisibleToCustomers()) {
             return $slots;
         }
 
@@ -227,12 +240,14 @@ class CourtAvailabilityService
                 break;
             }
 
-            $slotStart = $current->format('H:i:s');
-            $slotEnd = $next->format('H:i:s');
-            $displayTime = $current->format('H:i') . ' - ' . $next->format('H:i');
+            $slotStartMinutes = $openMinutes + $slotIndex * $slotDurationMinutes;
+            $slotEndMinutes = $slotStartMinutes + $slotDurationMinutes;
+            $slotStart = CourtTime::format($slotStartMinutes);
+            $slotEnd = CourtTime::format($slotEndMinutes);
+            $displayTime = CourtTime::display($slotStart).' - '.CourtTime::display($slotEnd);
 
-            $slotStartDatetime = Carbon::parse("$date $slotStart");
-            $slotEndDatetime = Carbon::parse("$date $slotEnd");
+            $slotStartDatetime = CourtTime::at($date, $slotStart);
+            $slotEndDatetime = CourtTime::at($date, $slotEnd);
             $isPast = $slotStartDatetime->lte($now);
 
             $maintenance = $maintenanceWindows->first(function ($window) use ($slotStartDatetime, $slotEndDatetime) {
@@ -242,8 +257,15 @@ class CourtAvailabilityService
             });
 
             // Check if booked (overlapping intervals)
-            $overlappingItems = $bookedItems->filter(function ($item) use ($slotStart, $slotEnd) {
-                return $item->start_time < $slotEnd && $item->end_time > $slotStart;
+            $overlappingItems = $bookedItems->filter(function ($item) use ($date, $slotStartDatetime, $slotEndDatetime) {
+                $bookingDate = $item->booking?->booking_date?->toDateString();
+                if (! $bookingDate) {
+                    return false;
+                }
+                $itemStart = CourtTime::at($bookingDate, (string) $item->start_time);
+                $itemEnd = CourtTime::at($bookingDate, (string) $item->end_time);
+
+                return $itemStart->lt($slotEndDatetime) && $itemEnd->gt($slotStartDatetime);
             });
             $isBooked = $overlappingItems->isNotEmpty();
             $isHeld = $isBooked && ! $overlappingItems->contains(
@@ -269,7 +291,7 @@ class CourtAvailabilityService
                 'end_time' => $slotEnd,
                 'display_time' => $displayTime,
                 'price' => $price,
-                'formatted_price' => number_format($price, 0, ',', '.') . 'đ',
+                'formatted_price' => number_format($price, 0, ',', '.').'đ',
                 'is_peak' => $pricing['is_peak'],
                 'status' => $status,
                 'maintenance_title' => $maintenance?->title,
@@ -280,5 +302,10 @@ class CourtAvailabilityService
         }
 
         return $slots;
+    }
+
+    private function dateTimeFor(string $date, string $time): Carbon
+    {
+        return CourtTime::at($date, $time);
     }
 }

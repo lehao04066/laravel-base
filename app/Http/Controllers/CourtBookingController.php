@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\BookingItem;
 use App\Models\Court;
 use App\Models\Product;
+use App\Models\PlatformSetting;
 use App\Models\Venue;
 use App\Services\BookingNotifier;
 use App\Services\BookingService;
@@ -48,6 +49,7 @@ class CourtBookingController extends Controller
             ->limit(10)
             ->get();
 
+        $request->validate(['date' => 'sometimes|date_format:Y-m-d']);
         $selectedDate = $request->query('date', Carbon::today()->toDateString());
         if (Carbon::parse($selectedDate)->lt(Carbon::today())) {
             $selectedDate = Carbon::today()->toDateString();
@@ -70,10 +72,10 @@ class CourtBookingController extends Controller
             ->with('booking')
             ->whereIn('court_id', $courtIds)
             ->whereHas('booking', function ($query) use ($selectedDate) {
-                $query->where(function ($dateQuery) use ($selectedDate) {
-                    $dateQuery->where('booking_date', $selectedDate)
-                        ->orWhere('booking_date', 'like', "$selectedDate%");
-                })->reservesCourt();
+                $date = Carbon::parse($selectedDate);
+                $query->whereDate('booking_date', '>=', $date->copy()->subDay())
+                    ->whereDate('booking_date', '<=', $date)
+                    ->reservesCourt();
             })
             ->get()
             ->groupBy('court_id');
@@ -118,18 +120,23 @@ class CourtBookingController extends Controller
             ->where('is_active', true)
             ->orderBy('name')
             ->get();
+        $defaultCancellationCutoffHours = PlatformSetting::read('booking_cancel_cutoff_hours', (int) config('booking.cancellation.cutoff_hours', 24));
+        $defaultCancellationRefundPercentage = PlatformSetting::read('booking_refund_percentage', (float) config('booking.cancellation.refund_percentage', 100));
 
         return view('customer.venue_detail', compact(
             'venue', 'courts', 'selectedDate', 'courtSlotsData', 'timeFilters',
             'selectedTimeSlot', 'slotAvailabilityByCourt', 'savedVouchers',
             'selectedOpeningTime', 'selectedClosingTime', 'isClosedOnSelectedDate',
-            'venueRatingAverage', 'venueReviewsCount', 'approvedReviews', 'isFavorite', 'products'
+            'venueRatingAverage', 'venueReviewsCount', 'approvedReviews', 'isFavorite', 'products',
+            'defaultCancellationCutoffHours', 'defaultCancellationRefundPercentage'
         ));
     }
 
     public function getSlotsApi(int $courtId, Request $request)
     {
-        $court = Court::with('venue')->findOrFail($courtId);
+        $request->validate(['date' => 'sometimes|date_format:Y-m-d']);
+        $court = Court::with('venue')->where('is_active', true)
+            ->whereHas('venue', fn ($query) => $query->visibleToCustomers())->findOrFail($courtId);
         $date = $request->query('date', Carbon::today()->toDateString());
 
         $slots = $this->availabilityService->getCourtSlots($court, $date);
@@ -159,8 +166,8 @@ class CourtBookingController extends Controller
             'services.*' => ['nullable', 'integer', 'min:0', 'max:20'],
             'notes' => ['nullable', 'string', 'max:500'],
             'voucher_code' => ['nullable', 'string', 'max:50'],
-            'payment_method' => ['required', 'in:wallet,vnpay,cash'],
-            'payment_mode' => ['required', 'in:deposit,full'],
+            'payment_method' => ['required_with:payment_mode', 'in:wallet,vnpay,momo,zalopay,cash'],
+            'payment_mode' => ['required_with:payment_method', 'in:deposit,full'],
         ], [
             'slots.required' => 'Vui lòng chọn ít nhất một khung giờ sân để đặt.',
             'booking_date.after_or_equal' => 'Không thể đặt sân cho ngày trong quá khứ.',
@@ -179,8 +186,8 @@ class CourtBookingController extends Controller
                 $slots,
                 $request->notes,
                 $request->voucher_code,
-                $request->payment_method,
-                $request->payment_mode,
+                $request->input('payment_method', 'pay_at_venue'),
+                $request->input('payment_mode', 'full'),
                 null,
                 null,
                 false,
@@ -191,6 +198,10 @@ class CourtBookingController extends Controller
 
             return redirect()->route('my-bookings.show', $booking->booking_code)
                 ->with('success', "Đặt sân thành công! Mã đặt sân của bạn là: {$booking->booking_code}. Giảm giá: ".number_format((float) $booking->discount_amount, 0, ',', '.').'đ.');
+        } catch (\App\Exceptions\SlotUnavailable $e) {
+            return redirect()->route('venues.show', [
+                'slug' => $venue->slug, 'date' => $date, 'slot_conflict' => 1,
+            ])->withInput();
         } catch (Exception $e) {
             return back()->with('error', $e->getMessage())->withInput();
         }
