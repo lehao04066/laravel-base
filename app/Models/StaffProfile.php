@@ -36,6 +36,9 @@ class StaffProfile extends Model
 
     public function allows(string $permission): bool
     {
-        return in_array($permission, self::PERMISSIONS[$this->position] ?? [], true);
+        $role = Role::query()->where('name', $this->position)->first();
+        $permissions = $role?->permissions;
+
+        return in_array($permission, is_array($permissions) ? $permissions : (self::PERMISSIONS[$this->position] ?? []), true);
     }
 }
