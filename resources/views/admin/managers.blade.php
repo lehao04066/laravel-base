@@ -148,6 +148,32 @@
             </table>
         </div>
     </div>
+
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-100 p-6">
+            <h2 class="font-bold text-lg text-slate-900">Phạm vi tài chính của chủ sân</h2>
+            <p class="mt-1 text-xs text-slate-500">Chủ sân chỉ xem báo cáo và yêu cầu rút tiền của cụm được phân công. Quan hệ sở hữu trong venues.owner_id không tự cấp quyền.</p>
+        </div>
+        <div class="divide-y divide-slate-100">
+            @forelse($owners as $owner)
+                <form method="POST" action="{{ route('admin.managers.owner-venues', $owner) }}" class="grid gap-3 p-5 lg:grid-cols-[220px_1fr_auto] lg:items-center">
+                    @csrf @method('PUT')
+                    <div><p class="text-sm font-bold text-slate-800">{{ $owner->name }}</p><p class="text-xs text-slate-500">{{ $owner->email }}</p></div>
+                    <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                        @foreach($venues as $venue)
+                            <label class="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2 text-xs text-slate-700">
+                                <input type="checkbox" name="venue_ids[]" value="{{ $venue->id }}" @checked(in_array((int) $venue->id, $ownerAssignments[$owner->id] ?? [], true)) class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                <span>{{ $venue->name }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <button class="rounded-lg bg-slate-800 px-4 py-2 text-xs font-bold text-white hover:bg-slate-700">Lưu phạm vi</button>
+                </form>
+            @empty
+                <p class="p-6 text-sm text-slate-500">Chưa có tài khoản chủ sân. Hãy cấp vai trò owner cho tài khoản trước khi phân công cụm.</p>
+            @endforelse
+        </div>
+    </section>
 </div>
 @endsection
 

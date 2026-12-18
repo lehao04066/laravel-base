@@ -38,6 +38,9 @@ class DatabaseSeeder extends Seeder
         foreach ([
             ['name' => 'super_admin', 'display_name' => 'Quản trị viên tối cao', 'description' => 'Toàn quyền hệ thống'],
             ['name' => 'admin', 'display_name' => 'Quản lý cơ sở', 'description' => 'Quản trị cụm sân và vận hành'],
+            ['name' => 'owner', 'display_name' => 'Chủ sân', 'description' => 'Xem doanh thu và tài chính các cụm được phân công'],
+            ['name' => 'receptionist', 'display_name' => 'Lễ tân', 'description' => 'Quyền thao tác lễ tân'],
+            ['name' => 'cashier', 'display_name' => 'Thu ngân', 'description' => 'Quyền thao tác thu ngân'],
         ] as $roleData) {
             Role::firstOrCreate(['name' => $roleData['name']], $roleData);
         }
@@ -152,6 +155,20 @@ class DatabaseSeeder extends Seeder
                 ['user_id' => $areaAdmin->id, 'role_id' => $adminRole->id, 'venue_id' => $venue1->id],
                 ['created_at' => now(), 'updated_at' => now()]
             );
+        }
+
+        $owner = User::firstOrCreate(
+            ['email' => 'owner@gosport.vn'],
+            ['name' => 'Chủ sân GoSport', 'phone' => '0902000002', 'password' => $password, 'role' => 'owner']
+        );
+        $ownerRole = Role::where('name', 'owner')->first();
+        if ($ownerRole) {
+            foreach ([$venue1, $venue2, $venue3] as $ownedVenue) {
+                DB::table('role_user')->updateOrInsert(
+                    ['user_id' => $owner->id, 'role_id' => $ownerRole->id, 'venue_id' => $ownedVenue->id],
+                    ['created_at' => now(), 'updated_at' => now()]
+                );
+            }
         }
 
         // 5. Operating Hours

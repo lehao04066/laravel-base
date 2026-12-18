@@ -264,6 +264,12 @@ class GosportDataSeeder extends Seeder
             (3, 2, 'GoSport Star Thanh Xuân', 'gosport-star-thanh-xuan', 'Số 12 Khuất Duy Tiến, Thanh Xuân Bắc, Thanh Xuân', 'Thanh Xuân', 'Hà Nội', 20.99800000, 105.79900000, '024 3777 5555', 'thanhxuan@gosport.vn', 'https://images.unsplash.com/photo-1786092512109-4b80b726a8d9?w=1200&auto=format&fit=crop&q=80', '["https:\/\/images.unsplash.com\/photo-1786092512109-4b80b726a8d9?w=800&auto=format&fit=crop&q=85"]', 'Cụm 6 sân hiện đại trung tâm Thanh Xuân, giao thông thuận tiện, phục vụ cộng đồng sinh viên và dân văn phòng.', '06:00:00', '23:00:00', 1, 4.80, 74, '2026-11-09 03:07:17', '2026-11-09 03:07:17', NULL)
             SQL,
             <<<'SQL'
+            INSERT IGNORE INTO `role_user` (`user_id`, `role_id`, `venue_id`, `created_at`, `updated_at`) VALUES
+            (2, 3, 1, '2026-11-09 03:07:17', '2026-11-09 03:07:17'),
+            (2, 3, 2, '2026-11-09 03:07:17', '2026-11-09 03:07:17'),
+            (2, 3, 3, '2026-11-09 03:07:17', '2026-11-09 03:07:17')
+            SQL,
+            <<<'SQL'
             INSERT IGNORE INTO `venue_amenities` (`id`, `venue_id`, `amenity_id`, `created_at`, `updated_at`) VALUES
             (1, 1, 1, NULL, NULL),
             (2, 1, 2, NULL, NULL),

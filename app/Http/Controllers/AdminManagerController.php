@@ -20,12 +20,16 @@ class AdminManagerController extends Controller
             ->where('role', 'admin')
             ->orderBy('name')
             ->get();
+        $owners = User::query()->where('role', 'owner')->orderBy('name')->get();
         $venues = Venue::query()->orderBy('name')->get();
         $assignments = $admins->mapWithKeys(fn (User $admin) => [
             $admin->id => $admin->managedVenueIds(),
         ]);
+        $ownerAssignments = $owners->mapWithKeys(fn (User $owner) => [
+            $owner->id => $owner->managedVenueIds(),
+        ]);
 
-        return view('admin.managers', compact('admins', 'venues', 'assignments'));
+        return view('admin.managers', compact('admins', 'owners', 'venues', 'assignments', 'ownerAssignments'));
     }
 
     public function store(Request $request)
@@ -60,7 +64,7 @@ class AdminManagerController extends Controller
     public function update(Request $request, User $admin)
     {
         $this->authorizeSuperAdmin();
-        abort_if(!$admin->isAreaAdmin(), 404);
+        abort_if(! $admin->isAreaAdmin(), 404);
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -78,7 +82,7 @@ class AdminManagerController extends Controller
                 'phone' => $data['phone'] ?? null,
             ]);
 
-            if (!empty($data['password'])) {
+            if (! empty($data['password'])) {
                 $admin->update(['password' => Hash::make($data['password'])]);
             }
 
@@ -94,20 +98,40 @@ class AdminManagerController extends Controller
     public function updateVenues(Request $request, User $admin)
     {
         $this->authorizeSuperAdmin();
-        abort_if(!$admin->isAreaAdmin(), 404);
+        abort_if(! $admin->isAreaAdmin(), 404);
 
         $data = $request->validate([
             'venue_ids' => ['nullable', 'array'],
             'venue_ids.*' => ['integer', 'exists:venues,id'],
         ]);
-        $this->syncVenues($admin, $data['venue_ids'] ?? []);
+        DB::transaction(function () use ($admin, $data) {
+            User::whereKey($admin->id)->lockForUpdate()->firstOrFail();
+            $this->syncVenues($admin, $data['venue_ids'] ?? []);
+        });
 
         return back()->with('success', "Đã cập nhật cụm sân phụ trách của {$admin->name}.");
     }
 
-    private function syncVenues(User $admin, array $venueIds): void
+    public function updateOwnerVenues(Request $request, User $owner)
     {
-        $roleId = Role::query()->where('name', 'admin')->firstOrFail()->id;
+        $this->authorizeSuperAdmin();
+        abort_if($owner->role !== 'owner', 404);
+
+        $data = $request->validate([
+            'venue_ids' => ['nullable', 'array'],
+            'venue_ids.*' => ['integer', 'exists:venues,id'],
+        ]);
+        DB::transaction(function () use ($owner, $data): void {
+            User::whereKey($owner->id)->lockForUpdate()->firstOrFail();
+            $this->syncVenues($owner, $data['venue_ids'] ?? [], 'owner');
+        });
+
+        return back()->with('success', "Đã cập nhật cụm sân được phân công cho {$owner->name}.");
+    }
+
+    private function syncVenues(User $admin, array $venueIds, string $roleName = 'admin'): void
+    {
+        $roleId = Role::query()->where('name', $roleName)->firstOrFail()->id;
         $venueIds = array_values(array_unique(array_map('intval', $venueIds)));
 
         DB::table('role_user')
