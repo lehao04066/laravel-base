@@ -13,7 +13,9 @@ class EnsureActiveUser
     {
         $user = $request->user();
 
-        if ($user && Auth::viaRemember()) {
+        $lastActivity = $request->session()->get('last_activity_at');
+        $expired = $lastActivity !== null && now()->timestamp - $lastActivity >= (int) config('session.lifetime') * 60;
+        if ($user && (Auth::viaRemember() || $expired)) {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -33,6 +35,10 @@ class EnsureActiveUser
             return redirect()->route('login')->withErrors([
                 'email' => 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
             ]);
+        }
+
+        if ($user) {
+            $request->session()->put('last_activity_at', now()->timestamp);
         }
 
         return $next($request);

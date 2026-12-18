@@ -15,6 +15,8 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable, SoftDeletes;
 
+    protected $attributes = ['is_active' => true];
+
     protected $fillable = [
         'name',
         'email',
@@ -26,6 +28,8 @@ class User extends Authenticatable
         'locked_until',
         'lock_reason',
         'unlock_reason',
+        'google_id',
+        'zalo_id',
     ];
 
     protected $hidden = [
@@ -95,14 +99,14 @@ class User extends Authenticatable
             return $venueId ? [(int) $venueId] : [];
         }
 
-        if (! $this->isAreaAdmin()) {
+        if (! in_array($this->role, ['admin', 'owner'], true)) {
             return [];
         }
 
         return DB::table('role_user')
             ->join('roles', 'roles.id', '=', 'role_user.role_id')
             ->where('role_user.user_id', $this->id)
-            ->where('roles.name', 'admin')
+            ->where('roles.name', $this->role)
             ->whereNotNull('role_user.venue_id')
             ->pluck('role_user.venue_id')
             ->map(fn ($id) => (int) $id)
