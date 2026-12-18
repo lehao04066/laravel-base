@@ -5,6 +5,11 @@ use Pdo\Mysql;
 
 return [
 
+    'backup' => [
+        'mysql_dump_binary' => env('MYSQLDUMP_BINARY', 'mysqldump'),
+        'mysql_binary' => env('MYSQL_BINARY', 'mysql'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Default Database Connection Name
