@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Court;
 use App\Models\CourtMaintenance;
+use App\Models\Booking;
 use App\Models\Venue;
 use App\Services\VenueOperationService;
+use App\Support\CourtTime;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -116,6 +118,17 @@ class AdminCourtController extends Controller
         $court = Court::findOrFail($id);
         $this->authorizeVenue((int) $court->venue_id);
 
+        $hasFutureBookings = $court->bookingItems()->with('booking')
+            ->whereHas('booking', fn ($booking) => $booking->reservesCourt()->whereDate('booking_date', '>=', today()->subDay()))
+            ->get()->contains(function ($item): bool {
+                return $item->booking && CourtTime::at($item->booking->booking_date->toDateString(), (string) $item->end_time)->gt(now());
+            });
+        if ($hasFutureBookings) {
+            return back()->withErrors([
+                'court' => 'Không thể xóa sân con đang có đơn đặt trong tương lai. Hãy ngừng hoạt động sân để giữ nguyên lịch sử đơn.',
+            ]);
+        }
+
         $validated = $request->validate([
             'effective_at' => ['required', 'date_format:Y-m-d\\TH:i'],
             'reason' => ['required', 'string', 'max:1000'],
@@ -171,14 +184,37 @@ class AdminCourtController extends Controller
             return back()->withErrors(['start_datetime' => 'Thời điểm bắt đầu bảo trì phải ở tương lai.'])->withInput();
         }
 
-        CourtMaintenance::create([
+        $end = Carbon::createFromFormat('Y-m-d\\TH:i', $data['end_datetime']);
+        $maintenance = CourtMaintenance::create([
             'court_id' => $court->id,
             'title' => $data['title'],
             'reason' => $data['reason'] ?? null,
             'start_datetime' => $start,
-            'end_datetime' => Carbon::createFromFormat('Y-m-d\\TH:i', $data['end_datetime']),
+            'end_datetime' => $end,
             'status' => 'scheduled',
         ]);
+
+        $affectedBookings = Booking::query()
+            ->reservesCourt()
+            ->whereDate('booking_date', '>=', $start->copy()->subDay()->toDateString())
+            ->whereDate('booking_date', '<=', $end->toDateString())
+            ->with(['items' => fn ($items) => $items->where('court_id', $court->id)])
+            ->get()
+            ->filter(function (Booking $booking) use ($maintenance): bool {
+                return $booking->items->contains(function ($item) use ($booking, $maintenance): bool {
+                    $bookingStart = CourtTime::at($booking->booking_date->toDateString(), (string) $item->start_time);
+                    $bookingEnd = CourtTime::at($booking->booking_date->toDateString(), (string) $item->end_time);
+
+                    return $bookingStart->lt($maintenance->end_datetime) && $bookingEnd->gt($maintenance->start_datetime);
+                });
+            })
+            ->pluck('booking_code')
+            ->unique()
+            ->values();
+
+        if ($affectedBookings->isNotEmpty()) {
+            return back()->with('warning', 'Đã lưu lịch bảo trì. Cảnh báo: có '.count($affectedBookings).' đơn đang hoạt động bị trùng thời gian ('.implode(', ', $affectedBookings->all()).'); cần xử lý riêng với khách.');
+        }
 
         return back()->with('success', "Đã lập lịch bảo trì cho sân \"{$court->name}\".");
     }

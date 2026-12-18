@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Booking;
+use App\Support\CourtTime;
 use App\Models\Court;
 use App\Models\User;
 use App\Models\Venue;
@@ -230,9 +231,10 @@ class VenueOperationService
 
         return $query->get()->filter(function (Booking $booking) use ($from): bool {
             return $booking->items->contains(function ($item) use ($booking, $from): bool {
-                $startsAt = Carbon::parse($booking->booking_date->toDateString().' '.$item->start_time);
+                $startsAt = CourtTime::at($booking->booking_date->toDateString(), (string) $item->start_time);
+                $endsAt = CourtTime::at($booking->booking_date->toDateString(), (string) $item->end_time);
 
-                return $startsAt->gte($from) && $startsAt->gt(now());
+                return $startsAt->gt(now()) && $endsAt->gt($from);
             });
         });
     }
