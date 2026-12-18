@@ -2,7 +2,8 @@
 
 return [
     'deposit_percentage' => (float) env('BOOKING_DEPOSIT_PERCENT', 30),
-    'payment_hold_minutes' => 3,
+    'reminder_minutes' => (int) env('BOOKING_REMINDER_MINUTES', 60),
+    'payment_hold_minutes' => (int) env('BOOKING_PAYMENT_HOLD_MINUTES', 3),
 
     // Số giờ liên tiếp tối đa trên một sân trong một lần đặt.
     'max_duration_hours' => (float) env('BOOKING_MAX_DURATION_HOURS', 4),

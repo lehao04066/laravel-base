@@ -6,13 +6,15 @@ use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\Court;
 use App\Models\Invoice;
-use App\Models\PaymentTransaction;
 use App\Models\OperatingHour;
+use App\Models\PaymentTransaction;
+use App\Models\PlatformSetting;
 use App\Models\Product;
 use App\Models\User;
-use App\Models\WalletAccount;
-use App\Models\VoucherRedemption;
 use App\Models\Venue;
+use App\Models\VoucherRedemption;
+use App\Models\WalletAccount;
+use App\Support\CourtTime;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -21,8 +23,11 @@ use Illuminate\Support\Str;
 class BookingService
 {
     protected CourtAvailabilityService $availabilityService;
+
     protected PricingService $pricingService;
+
     protected VoucherService $voucherService;
+
     protected InvoiceService $invoiceService;
 
     public function __construct(
@@ -48,14 +53,14 @@ class BookingService
         ?string $notes = null,
         ?string $voucherCode = null,
         string $paymentMethod = 'cash',
-        string $paymentMode = 'deposit',
+        string $paymentMode = 'full',
         ?array $walkInCustomer = null,
         ?int $parentBookingId = null,
         bool $allowStartAtNow = false,
         ?array $serviceItems = null
     ): Booking {
         if (empty($slots)) {
-            throw new Exception("Vui lòng chọn ít nhất một khung giờ đặt sân.");
+            throw new Exception('Vui lòng chọn ít nhất một khung giờ đặt sân.');
         }
 
         // Normalize and validate the complete selection before opening the
@@ -68,16 +73,17 @@ class BookingService
             if ($a['court_id'] === $b['court_id']) {
                 return strcmp($a['start_time'], $b['start_time']);
             }
+
             return $a['court_id'] <=> $b['court_id'];
         });
 
-        if (! in_array($paymentMethod, ['wallet', 'vnpay', 'cash'], true)) {
+        if (! in_array($paymentMethod, ['wallet', 'vnpay', 'momo', 'zalopay', 'cash', 'pay_at_venue'], true)) {
             throw new Exception('Phương thức thanh toán không hợp lệ.');
         }
         if (! in_array($paymentMode, ['deposit', 'full'], true)) {
             throw new Exception('Hình thức thanh toán không hợp lệ.');
         }
-        if ($paymentMode === 'deposit' && $paymentMethod === 'cash') {
+        if ($paymentMode === 'deposit' && in_array($paymentMethod, ['cash', 'pay_at_venue'], true)) {
             throw new Exception('Đặt cọc cần thanh toán bằng Ví GoSport hoặc VNPay.');
         }
         if ($walkInCustomer !== null && ($paymentMethod !== 'cash' || $paymentMode !== 'full')) {
@@ -88,20 +94,25 @@ class BookingService
         }
 
         return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod, $paymentMode, $walkInCustomer, $parentBookingId, $allowStartAtNow, $serviceItems) {
+            $courtIds = array_unique(array_column($slots, 'court_id'));
+            $courts = Court::whereIn('id', $courtIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            if ($courts->count() !== count($courtIds)) {
+                throw new Exception('Sân đã chọn không còn tồn tại.');
+            }
+
             $totalAmount = 0.00;
             $itemsData = [];
 
             foreach ($slots as $slot) {
-                $courtId = (int)$slot['court_id'];
-                $startTime = strlen($slot['start_time']) === 5 ? $slot['start_time'] . ':00' : $slot['start_time'];
-                $endTime = strlen($slot['end_time']) === 5 ? $slot['end_time'] . ':00' : $slot['end_time'];
+                $courtId = (int) $slot['court_id'];
+                $startTime = strlen($slot['start_time']) === 5 ? $slot['start_time'].':00' : $slot['start_time'];
+                $endTime = strlen($slot['end_time']) === 5 ? $slot['end_time'].':00' : $slot['end_time'];
 
-                // 1. Lock court row to prevent race conditions / double bookings
-                $court = Court::where('id', $courtId)->lockForUpdate()->firstOrFail();
+                $court = $courts->get($courtId);
 
                 // 2. Strict backend availability check
-                if (!$this->availabilityService->isSlotAvailable($courtId, $date, $startTime, $endTime, null, $allowStartAtNow)) {
-                    throw new Exception("Sân {$court->name} vào khung giờ {$startTime} - {$endTime} không khả dụng hoặc vừa có người đặt.");
+                if (! $this->availabilityService->isSlotAvailable($courtId, $date, $startTime, $endTime, null, $allowStartAtNow)) {
+                    throw new \App\Exceptions\SlotUnavailable("Sân {$court->name} vào khung giờ {$startTime} - {$endTime} không khả dụng hoặc vừa có người đặt.");
                 }
 
                 // 3. Calculate price per slot on the server
@@ -135,8 +146,8 @@ class BookingService
             }
 
             // 5. Generate unique booking code & check-in token
-            $bookingCode = 'GS-' . date('Ymd') . '-' . strtoupper(Str::random(6));
-            $checkInToken = 'GSCK-' . Str::uuid()->toString();
+            $bookingCode = 'GS-'.date('Ymd').'-'.strtoupper(Str::random(6));
+            $checkInToken = 'GSCK-'.Str::uuid()->toString();
 
             $finalAmount = max(0.00, $totalAmount - $discountAmount);
             $depositPercentage = min(100, max(1, (float) config('booking.deposit_percentage', 30)));
@@ -171,7 +182,7 @@ class BookingService
                 'final_amount' => $finalAmount,
                 'deposit_percentage' => $depositPercentage,
                 'deposit_amount' => $depositAmount,
-                'status' => $paymentMethod === 'vnpay' && $amountDueNow > 0 ? 'pending_payment' : 'confirmed',
+                'status' => in_array($paymentMethod, ['vnpay', 'momo', 'zalopay'], true) && $amountDueNow > 0 ? 'pending_payment' : 'confirmed',
                 'payment_status' => $isPaidImmediately ? 'paid' : ($isPartiallyPaidImmediately ? 'partially_paid' : 'unpaid'),
                 'payment_method' => $paymentMethod,
                 'check_in_token' => $checkInToken,
@@ -182,7 +193,7 @@ class BookingService
                 'transaction_code' => 'GS'.$booking->id.'-'.Str::upper(Str::random(12)),
                 'booking_id' => $booking->id,
                 'user_id' => $user->id,
-                'gateway' => $paymentMethod,
+                'gateway' => $paymentMethod === 'pay_at_venue' ? 'cash' : $paymentMethod,
                 'payment_phase' => $paymentMode === 'deposit' && ! $isFullyPaidAtCreation ? 'deposit' : 'full',
                 'amount' => $amountDueNow,
                 'currency' => 'VND',
@@ -222,25 +233,7 @@ class BookingService
 
             // 8. Reserve selected service inventory and keep a price snapshot
             // on the booking so later product price changes do not alter it.
-            foreach ($bookingServices as $service) {
-                /** @var Product $product */
-                $product = $service['product'];
-                $product->decrement('stock_quantity', $service['quantity']);
-                $booking->services()->create([
-                    'product_id' => $product->id,
-                    'product_name' => $service['product_name'],
-                    'quantity' => $service['quantity'],
-                    'unit_price' => $service['unit_price'],
-                    'total_price' => $service['total_price'],
-                ]);
-                $product->movements()->create([
-                    'type' => 'out_booking',
-                    'quantity' => -$service['quantity'],
-                    'reference_id' => $booking->booking_code,
-                    'note' => 'Dịch vụ kèm đơn đặt sân',
-                    'created_by_user_id' => $user->id,
-                ]);
-            }
+            $this->reserveServices($booking, $bookingServices, $user);
 
             // 9. Record initial status history
             $booking->statusHistories()->create([
@@ -248,9 +241,9 @@ class BookingService
                 'new_status' => $booking->status,
                 'changed_by_user_id' => $user->id,
                 'reason' => $paymentMode === 'deposit'
-                    ? ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán cọc bằng Ví GoSport' : 'Đặt sân, chờ thanh toán cọc VNPay')
+                    ? ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán cọc bằng Ví GoSport' : 'Đặt sân, chờ thanh toán cọc qua '.$this->gatewayLabel($paymentMethod))
                     : ($walkInCustomer !== null ? 'Nhân viên tạo đơn trực tiếp tại quầy'
-                        : ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán đủ bằng Ví GoSport' : ($paymentMethod === 'vnpay' ? 'Đặt sân, chờ thanh toán đủ qua VNPay' : 'Đặt sân, thanh toán tiền mặt tại sân'))),
+                        : ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán đủ bằng Ví GoSport' : (in_array($paymentMethod, ['vnpay', 'momo', 'zalopay'], true) ? 'Đặt sân, chờ thanh toán đủ qua '.$this->gatewayLabel($paymentMethod) : 'Đặt sân, thanh toán tiền mặt tại sân'))),
             ]);
 
             if ($booking->payment_status === 'paid') {
@@ -258,6 +251,61 @@ class BookingService
             }
 
             return $booking;
+        });
+    }
+
+    private function gatewayLabel(string $gateway): string
+    {
+        return match ($gateway) {
+            'momo' => 'MoMo',
+            'zalopay' => 'ZaloPay',
+            default => 'VNPay',
+        };
+    }
+
+    private function reserveServices(Booking $booking, array $bookingServices, User $user, ?string $requestId = null): void
+    {
+        foreach ($bookingServices as $service) {
+            /** @var Product $product */
+            $product = $service['product'];
+            $product->decrement('stock_quantity', $service['quantity']);
+            $booking->services()->create([
+                'desk_request_id' => $requestId,
+                'added_by_user_id' => $user->id,
+                'product_id' => $product->id,
+                'product_name' => $service['product_name'],
+                'quantity' => $service['quantity'],
+                'unit_price' => $service['unit_price'],
+                'total_price' => $service['total_price'],
+            ]);
+            $product->movements()->create([
+                'type' => 'out_booking',
+                'quantity' => -$service['quantity'],
+                'reference_id' => $booking->booking_code,
+                'note' => 'Dịch vụ kèm đơn đặt sân',
+                'created_by_user_id' => $user->id,
+            ]);
+        }
+    }
+
+    public function addDeskService(Booking $booking, User $staff, int $productId, int $quantity, string $requestId): void
+    {
+        DB::transaction(function () use ($booking, $staff, $productId, $quantity, $requestId) {
+            $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if ($booking->services()->where('desk_request_id', $requestId)->exists()) {
+                return;
+            }
+            if ($booking->status !== 'checked_in' || $booking->parent_booking_id) {
+                throw new Exception('Chỉ ghi dịch vụ trên đơn gốc đang chơi.');
+            }
+            $services = $this->prepareBookingServices($booking->venue, [$productId => $quantity]);
+            $this->reserveServices($booking, $services, $staff, $requestId);
+            $amount = $services[0]['total_price'];
+            $booking->total_amount += $amount;
+            $booking->final_amount += $amount;
+            $paid = $booking->paidAmount();
+            $booking->payment_status = $paid >= $booking->final_amount ? 'paid' : ($paid > 0 ? 'partially_paid' : 'unpaid');
+            $booking->save();
         });
     }
 
@@ -356,6 +404,10 @@ class BookingService
         if ($bookingDate->lt(Carbon::today())) {
             throw new Exception('Không thể đặt sân cho ngày trong quá khứ.');
         }
+        if (! $allowStartAtNow && $venue->maximum_advance_days !== null
+            && $bookingDate->gt(Carbon::today()->addDays((int) $venue->maximum_advance_days))) {
+            throw new Exception('Cụm sân chỉ nhận đặt trước tối đa '.(int) $venue->maximum_advance_days.' ngày.');
+        }
 
         $dayOfWeek = $bookingDate->dayOfWeek;
         $operatingHour = OperatingHour::query()
@@ -373,6 +425,9 @@ class BookingService
         $slotDuration = in_array($slotDuration, [30, 60], true) ? $slotDuration : 60;
         $openMinutes = $this->timeToMinutes($this->normalizeTime($openTime));
         $closeMinutes = $this->timeToMinutes($this->normalizeTime($closeTime));
+        if ($closeMinutes <= $openMinutes) {
+            $closeMinutes = $closeMinutes === 0 ? 24 * 60 : $closeMinutes + 24 * 60;
+        }
         $maximumMinutes = max($slotDuration, (int) round((float) config('booking.max_duration_hours', 4) * 60));
 
         $normalized = [];
@@ -400,23 +455,27 @@ class BookingService
 
             $startMinutes = $this->timeToMinutes($startTime);
             $endMinutes = $this->timeToMinutes($endTime);
+            if ($endMinutes <= $startMinutes) {
+                $endTime = CourtTime::normalizeEnd($startTime, $endTime);
+                $endMinutes = CourtTime::minutes($endTime);
+            }
             $durationMinutes = $endMinutes - $startMinutes;
-            if ($durationMinutes !== $slotDuration) {
+            if ($allowStartAtNow ? ($durationMinutes < 30 || $durationMinutes % 30 !== 0) : $durationMinutes !== $slotDuration) {
                 throw new Exception("Mỗi khung giờ phải kéo dài đúng {$slotDuration} phút.");
             }
             if ($startMinutes < $openMinutes || $endMinutes > $closeMinutes) {
                 throw new Exception("Khung giờ {$startTime} - {$endTime} nằm ngoài giờ mở cửa.");
             }
-            if (($startMinutes - $openMinutes) % $slotDuration !== 0) {
+            if (($startMinutes - $openMinutes) % ($allowStartAtNow ? 30 : $slotDuration) !== 0) {
                 throw new Exception("Khung giờ phải bắt đầu theo bước {$slotDuration} phút của cụm sân.");
             }
 
-            $slotStart = Carbon::createFromFormat('Y-m-d H:i:s', "{$date} {$startTime}");
-            if ($allowStartAtNow ? $slotStart->lt(Carbon::now()) : $slotStart->lte(Carbon::now())) {
+            $slotStart = CourtTime::at($date, $startTime);
+            if ($allowStartAtNow ? $slotStart->lt(Carbon::now()->startOfMinute()) : $slotStart->lte(Carbon::now())) {
                 throw new Exception('Không thể chọn khung giờ đã qua.');
             }
 
-            $key = $courtId . ':' . $startTime;
+            $key = $courtId.':'.$startTime;
             if (isset($seen[$key])) {
                 throw new Exception('Bạn đang chọn trùng một khung giờ trên cùng sân.');
             }
@@ -444,6 +503,10 @@ class BookingService
                 $maximumHours = rtrim(rtrim(number_format($maximumMinutes / 60, 1, '.', ''), '0'), '.');
                 throw new Exception("Mỗi sân chỉ được đặt tối đa {$maximumHours} giờ liên tiếp trong một lần.");
             }
+            $minimumMinutes = max($slotDuration, (int) ($venue->minimum_booking_minutes ?? $slotDuration));
+            if (! $allowStartAtNow && $totalMinutes < $minimumMinutes) {
+                throw new Exception("Thời lượng đặt tối thiểu của cụm sân là {$minimumMinutes} phút.");
+            }
         }
 
         return $normalized;
@@ -451,24 +514,18 @@ class BookingService
 
     private function normalizeTime(string $time): string
     {
-        if (! preg_match('/^\d{2}:\d{2}(?::\d{2})?$/', $time)) {
+        try {
+            $minutes = CourtTime::minutes($time);
+        } catch (\InvalidArgumentException) {
             throw new Exception('Thời gian không hợp lệ.');
         }
 
-        $format = strlen($time) === 5 ? 'H:i' : 'H:i:s';
-        $parsed = Carbon::createFromFormat($format, $time);
-        if (! $parsed || $parsed->format($format) !== $time) {
-            throw new Exception('Thời gian không hợp lệ.');
-        }
-
-        return $parsed->format('H:i:s');
+        return CourtTime::format($minutes);
     }
 
     private function timeToMinutes(string $time): int
     {
-        [$hours, $minutes] = array_map('intval', explode(':', $time));
-
-        return ($hours * 60) + $minutes;
+        return CourtTime::minutes($time);
     }
 
     public function createWalkInBooking(
@@ -482,55 +539,107 @@ class BookingService
         string $customerPhone,
         ?string $notes = null
     ): Booking {
-        return $this->createBooking(
-            $staff,
-            $venue,
-            $date,
-            [['court_id' => $court->id, 'start_time' => $startTime, 'end_time' => $endTime]],
-            $notes,
-            null,
-            'cash',
-            'full',
-            ['name' => trim($customerName), 'phone' => trim($customerPhone)]
-        );
+        return DB::transaction(function () use ($staff, $venue, $court, $date, $startTime, $endTime, $customerName, $customerPhone, $notes) {
+            $phone = trim($customerPhone);
+            $name = trim($customerName);
+            $booking = $this->createBooking($staff, $venue, $date, [
+                ['court_id' => $court->id, 'start_time' => $startTime, 'end_time' => $endTime],
+            ], $notes, null, 'cash', 'full', ['name' => $name, 'phone' => $phone], null, true);
+            DB::table('venue_guest_contacts')->upsert([
+                'venue_id' => $venue->id, 'phone' => $phone, 'name' => $name,
+                'created_at' => now(), 'updated_at' => now(),
+            ], ['venue_id', 'phone'], ['name', 'updated_at']);
+
+            return $booking;
+        });
     }
 
-    public function createExtensionBooking(User $staff, BookingItem $sourceItem, int $additionalMinutes): Booking
+    private function extensionInterval(Booking $sourceBooking, BookingItem $lockedItem, int $additionalMinutes): array
+    {
+        $lastReservedEnd = (string) $sourceBooking->items()->where('court_id', $lockedItem->court_id)->max('end_time');
+        $activeExtensionEnd = DB::table('booking_items as extension_items')
+            ->join('bookings as extension_bookings', 'extension_bookings.id', '=', 'extension_items.booking_id')
+            ->where('extension_bookings.parent_booking_id', $sourceBooking->id)
+            ->whereRaw('COALESCE(extension_bookings.extension_source_court_id, extension_items.court_id) = ?', [$lockedItem->court_id])
+            ->whereIn('extension_bookings.status', ['pending_payment', 'confirmed', 'checked_in'])
+            ->max('extension_items.end_time');
+        if ($activeExtensionEnd && $activeExtensionEnd > $lastReservedEnd) {
+            $lastReservedEnd = (string) $activeExtensionEnd;
+        }
+
+        $date = $sourceBooking->booking_date->toDateString();
+        $startAt = CourtTime::at($date, $lastReservedEnd);
+        if ($startAt->lte(now())) {
+            $startAt = now()->copy()->startOfMinute();
+            $remainder = $startAt->minute % 30;
+            $startAt->addMinutes($remainder === 0 ? 30 : 30 - $remainder)->second(0);
+        }
+        $endAt = $startAt->copy()->addMinutes($additionalMinutes);
+
+        return [$date, $startAt, $endAt];
+    }
+
+    public function canExtendToday(Booking $booking): bool
+    {
+        if ($booking->status !== 'checked_in') {
+            return false;
+        }
+        if ($booking->booking_date->isToday()) {
+            return true;
+        }
+        if ($booking->booking_date->isFuture()) {
+            return false;
+        }
+
+        $endTimes = $booking->items->map(fn ($item) => CourtTime::at(
+            $booking->booking_date->toDateString(), (string) $item->end_time
+        ));
+        $extensionEnds = Booking::query()->where('parent_booking_id', $booking->id)
+            ->whereIn('status', ['pending_payment', 'confirmed', 'checked_in'])
+            ->with('items')->get()->flatMap(fn (Booking $extension) => $extension->items->map(fn ($item) => CourtTime::at(
+                $extension->booking_date->toDateString(), (string) $item->end_time
+            )));
+        $lastEnd = $endTimes->merge($extensionEnds)->max();
+
+        return $lastEnd?->isToday() && $lastEnd->gt(now());
+    }
+
+    public function alternativeCourts(BookingItem $source, int $minutes): array
+    {
+        [$date, $start, $end] = $this->extensionInterval($source->booking, $source, $minutes);
+        $from = $start->format('H:i');
+        $to = $end->format('H:i');
+        $dayStart = Carbon::parse($date)->startOfDay();
+        $fromOffset = CourtTime::format((int) $dayStart->diffInMinutes($start));
+        $toOffset = CourtTime::format((int) $dayStart->diffInMinutes($end));
+        $available = fn ($id) => $this->availabilityService->isSlotAvailable($id, $date, $fromOffset, $toOffset, null, true);
+        if ($available($source->court_id)) {
+            return [];
+        }
+        $courts = $source->booking->venue->courts()->where('is_active', true)->where('id', '!=', $source->court_id)
+            ->orderBy('court_number')->get()->filter(fn ($court) => $available($court->id))->pluck('name', 'id')->all();
+
+        return $courts ? ['courts' => $courts, 'from' => $from, 'to' => $to, 'minutes' => $minutes, 'item' => $source->id] : [];
+    }
+
+    public function createExtensionBooking(User $staff, BookingItem $sourceItem, int $additionalMinutes, ?int $targetCourt = null, ?string $expectedStart = null): Booking
     {
         if (! in_array($additionalMinutes, [30, 60, 90, 120], true)) {
             throw new Exception('Thời lượng gia hạn không hợp lệ.');
         }
 
-        return DB::transaction(function () use ($staff, $sourceItem, $additionalMinutes) {
+        return DB::transaction(function () use ($staff, $sourceItem, $additionalMinutes, $targetCourt, $expectedStart) {
             $sourceBooking = Booking::with(['user', 'venue'])->whereKey($sourceItem->booking_id)->lockForUpdate()->firstOrFail();
             $lockedItem = BookingItem::whereKey($sourceItem->id)
                 ->where('booking_id', $sourceBooking->id)->lockForUpdate()->firstOrFail();
 
-            if ($sourceBooking->status !== 'checked_in' || ! $sourceBooking->booking_date->isToday()) {
-                throw new Exception('Chỉ có thể gia hạn đơn đang check-in trong ngày hôm nay.');
+            if ($sourceBooking->parent_booking_id || ! $this->canExtendToday($sourceBooking->load('items'))) {
+                throw new Exception('Chỉ có thể gia hạn lượt chơi đang được check-in hôm nay.');
             }
 
-            $lastReservedEnd = (string) $lockedItem->end_time;
-            $activeExtensionEnd = DB::table('booking_items as extension_items')
-                ->join('bookings as extension_bookings', 'extension_bookings.id', '=', 'extension_items.booking_id')
-                ->where('extension_bookings.parent_booking_id', $sourceBooking->id)
-                ->where('extension_items.court_id', $lockedItem->court_id)
-                ->whereIn('extension_bookings.status', ['pending_payment', 'confirmed', 'checked_in'])
-                ->max('extension_items.end_time');
-            if ($activeExtensionEnd && $activeExtensionEnd > $lastReservedEnd) {
-                $lastReservedEnd = (string) $activeExtensionEnd;
-            }
-
-            $date = $sourceBooking->booking_date->toDateString();
-            $startAt = Carbon::parse($date.' '.$lastReservedEnd);
-            if ($startAt->lte(now())) {
-                $startAt = now()->copy()->startOfMinute();
-                $remainder = $startAt->minute % 30;
-                $startAt->addMinutes($remainder === 0 ? 30 : 30 - $remainder)->second(0);
-            }
-            $endAt = $startAt->copy()->addMinutes($additionalMinutes);
-            if ($endAt->toDateString() !== $date) {
-                throw new Exception('Không thể gia hạn vượt quá ngày hoạt động hiện tại.');
+            [$date, $startAt, $endAt] = $this->extensionInterval($sourceBooking, $lockedItem, $additionalMinutes);
+            if ($expectedStart && $expectedStart !== $startAt->format('H:i')) {
+                throw new Exception('Giờ gia hạn đã thay đổi. Vui lòng chọn lại.');
             }
 
             $customerName = $sourceBooking->customer_name ?? $sourceBooking->user?->name ?? 'Khách đặt tại quầy';
@@ -540,9 +649,9 @@ class BookingService
                 $sourceBooking->venue,
                 $date,
                 [[
-                    'court_id' => $lockedItem->court_id,
-                    'start_time' => $startAt->format('H:i'),
-                    'end_time' => $endAt->format('H:i'),
+                    'court_id' => $targetCourt ?? $lockedItem->court_id,
+                    'start_time' => CourtTime::format((int) Carbon::parse($date)->startOfDay()->diffInMinutes($startAt)),
+                    'end_time' => CourtTime::format((int) Carbon::parse($date)->startOfDay()->diffInMinutes($endAt)),
                 ]],
                 'Gia hạn từ đơn '.$sourceBooking->booking_code,
                 null,
@@ -553,7 +662,7 @@ class BookingService
                 true
             );
 
-            $extension->update(['user_id' => $sourceBooking->user_id]);
+            $extension->forceFill(['user_id' => $sourceBooking->user_id, 'extension_source_court_id' => $lockedItem->court_id])->save();
             $extension->statusHistories()->latest('id')->update([
                 'reason' => 'Nhân viên gia hạn từ đơn '.$sourceBooking->booking_code,
             ]);
@@ -586,19 +695,18 @@ class BookingService
             $item = $items->first();
             $start = Carbon::parse("{$date} {$startTime}");
             $end = $start->copy()->addMinutes((int) $item->duration_minutes);
-            if (! $end->isSameDay($start)) {
-                throw new Exception('Khung giờ mới vượt quá ngày đã chọn.');
-            }
+            $dayStart = Carbon::parse($date)->startOfDay();
+            $endTime = CourtTime::format((int) $dayStart->diffInMinutes($end));
 
-            if (! $this->availabilityService->isSlotAvailable($court->id, $date, $start->format('H:i:s'), $end->format('H:i:s'), $booking->id)) {
-                throw new Exception("Sân {$court->name} không trống vào {$start->format('H:i')} - {$end->format('H:i')} ngày {$start->format('d/m/Y')}.");
+            if (! $this->availabilityService->isSlotAvailable($court->id, $date, $start->format('H:i:s'), $endTime, $booking->id)) {
+                throw new Exception("Sân {$court->name} không trống vào {$start->format('H:i')} - ".CourtTime::display($endTime)." ngày {$start->format('d/m/Y')}.");
             }
 
             $oldSlot = $booking->booking_date->format('d/m/Y').' '.substr($item->start_time, 0, 5).'-'.substr($item->end_time, 0, 5);
             $item->update([
                 'court_id' => $court->id,
                 'start_time' => $start->format('H:i:s'),
-                'end_time' => $end->format('H:i:s'),
+                'end_time' => $endTime,
             ]);
             $booking->update([
                 'booking_date' => $date,
@@ -608,7 +716,7 @@ class BookingService
                 'old_status' => $booking->status,
                 'new_status' => $booking->status,
                 'changed_by_user_id' => $admin->id,
-                'reason' => "Đổi lịch từ {$oldSlot} sang {$court->name} {$start->format('d/m/Y H:i')}-{$end->format('H:i')}".($note ? " | {$note}" : ''),
+                'reason' => "Đổi lịch từ {$oldSlot} sang {$court->name} {$start->format('d/m/Y H:i')}-".CourtTime::display($endTime).($note ? " | {$note}" : ''),
             ]);
 
             return $booking->fresh(['items.court', 'user', 'venue']);
@@ -620,40 +728,46 @@ class BookingService
      */
     public function markNoShow(Booking $booking, User $admin): Booking
     {
-        $startsAt = $this->cancellationPolicy($booking)['starts_at'];
-        if ($booking->status !== 'confirmed') {
-            throw new Exception('Chỉ đánh dấu không đến cho đơn đã xác nhận và chưa check-in.');
-        }
-        if (! $startsAt || $startsAt->isFuture()) {
-            throw new Exception('Chưa đến giờ chơi nên chưa thể đánh dấu khách không đến.');
-        }
+        return DB::transaction(function () use ($booking, $admin) {
+            $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            $startsAt = $this->cancellationPolicy($booking)['starts_at'];
+            if ($booking->status !== 'confirmed') {
+                throw new Exception('Chỉ đánh dấu không đến cho đơn đã xác nhận và chưa check-in.');
+            }
+            if (! $startsAt || $startsAt->isFuture()) {
+                throw new Exception('Chưa đến giờ chơi nên chưa thể đánh dấu khách không đến.');
+            }
 
-        $booking->update(['status' => 'no_show']);
-        $booking->statusHistories()->create([
-            'old_status' => 'confirmed',
-            'new_status' => 'no_show',
-            'changed_by_user_id' => $admin->id,
-            'reason' => 'Khách không đến sân',
-        ]);
+            $booking->update(['status' => 'no_show']);
+            $booking->statusHistories()->create([
+                'old_status' => 'confirmed',
+                'new_status' => 'no_show',
+                'changed_by_user_id' => $admin->id,
+                'reason' => 'Khách không đến sân',
+            ]);
 
-        return $booking;
+            return $booking;
+        });
     }
 
     /**
      * Ghi nhận một khoản khách trả tại sân (tiền mặt hoặc chuyển khoản), cập nhật công nợ ngay.
      */
-    public function recordPayment(Booking $booking, User $staff, float $amount, string $method): PaymentTransaction
+    public function recordPayment(Booking $booking, User $staff, float $amount, string $method, ?string $requestId = null): PaymentTransaction
     {
         if (! in_array($method, ['cash', 'transfer'], true)) {
             throw new Exception('Phương thức thu tiền không hợp lệ.');
         }
 
-        return DB::transaction(function () use ($booking, $staff, $amount, $method) {
+        return DB::transaction(function () use ($booking, $staff, $amount, $method, $requestId) {
             $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
             if (in_array($booking->status, ['cancelled', 'expired'], true)) {
                 throw new Exception('Không thể thu tiền cho đơn đã hủy hoặc hết hạn.');
             }
 
+            if ($requestId && ($existing = $booking->paymentTransactions()->where('desk_request_id', $requestId)->first())) {
+                return $existing;
+            }
             $outstanding = $booking->outstandingAmount();
             if ($amount <= 0 || $amount > $outstanding) {
                 throw new Exception('Số tiền thu phải lớn hơn 0 và không vượt quá số còn nợ ('.number_format($outstanding, 0, ',', '.').' đ).');
@@ -666,6 +780,8 @@ class BookingService
                 ->update(['status' => 'cancelled']);
 
             $payment = PaymentTransaction::create([
+                'received_by_user_id' => $staff->id,
+                'desk_request_id' => $requestId,
                 'transaction_code' => 'GS'.$booking->id.'-'.Str::upper(Str::random(12)),
                 'booking_id' => $booking->id,
                 'user_id' => $booking->user_id ?? $staff->id,
@@ -699,14 +815,17 @@ class BookingService
     {
         $items = $booking->relationLoaded('items') ? $booking->items : $booking->items()->get();
         $startsAt = $items
-            ->map(fn ($item) => Carbon::parse($booking->booking_date->toDateString().' '.$item->start_time))
+            ->map(fn ($item) => CourtTime::at($booking->booking_date->toDateString(), (string) $item->start_time))
             ->sort()
             ->first();
 
-        $cutoffHours = max(0, (int) config('booking.cancellation.cutoff_hours', 24));
-        $refundPercentage = min(100, max(0, (float) config('booking.cancellation.refund_percentage', 100)));
+        $venue = $booking->relationLoaded('venue') ? $booking->venue : $booking->venue()->first();
+        $defaultCutoffHours = PlatformSetting::read('booking_cancel_cutoff_hours', (int) config('booking.cancellation.cutoff_hours', 24));
+        $defaultRefundPercentage = PlatformSetting::read('booking_refund_percentage', (float) config('booking.cancellation.refund_percentage', 100));
+        $cutoffHours = max(0, (int) ($venue?->cancellation_cutoff_hours ?? $defaultCutoffHours));
+        $refundPercentage = min(100, max(0, (float) ($venue?->cancellation_refund_percentage ?? $defaultRefundPercentage)));
 
-        if (!$startsAt) {
+        if (! $startsAt) {
             return [
                 'can_cancel' => false,
                 'refund_eligible' => false,
@@ -727,10 +846,10 @@ class BookingService
             'refund_percentage' => $refundEligible ? $refundPercentage : 0,
             'cutoff_hours' => $cutoffHours,
             'starts_at' => $startsAt,
-            'message' => !$canCancel
+            'message' => ! $canCancel
                 ? 'Không thể hủy sau khi khung giờ đã bắt đầu.'
                 : ($refundEligible
-                    ? "Nếu hủy ngay, khoản đã thanh toán sẽ được hoàn {$refundPercentage}%.":
+                    ? "Nếu hủy ngay, khoản đã thanh toán sẽ được hoàn {$refundPercentage}%." :
                     "Có thể hủy, nhưng do hủy trong vòng {$cutoffHours} giờ trước giờ bắt đầu nên không được hoàn tiền."),
         ];
     }
@@ -755,7 +874,7 @@ class BookingService
             }
 
             $policy = $this->cancellationPolicy($booking);
-            if (!$policy['can_cancel']) {
+            if (! $policy['can_cancel']) {
                 return ['success' => false, 'message' => $policy['message']];
             }
 
@@ -768,6 +887,7 @@ class BookingService
             foreach ($payments as $payment) {
                 if (in_array($payment->status, ['pending', 'processing'], true)) {
                     $payment->update(['status' => 'cancelled']);
+
                     continue;
                 }
 
@@ -775,7 +895,7 @@ class BookingService
                     continue;
                 }
 
-                if (!$policy['refund_eligible']) {
+                if (! $policy['refund_eligible']) {
                     continue;
                 }
 
@@ -825,7 +945,7 @@ class BookingService
             $message = 'Đã hủy đơn đặt sân. Khung giờ đã được giải phóng.';
             if ($refundTotal > 0) {
                 $message .= ' Yêu cầu hoàn '.number_format($refundTotal, 0, ',', '.').' đ đã được tạo và đang chờ admin xử lý.';
-            } elseif (!$policy['refund_eligible']) {
+            } elseif (! $policy['refund_eligible']) {
                 $message .= ' Theo chính sách, đơn hủy trong vòng '.$policy['cutoff_hours'].' giờ trước giờ bắt đầu không được hoàn tiền.';
             } else {
                 $message .= ' Đơn chưa phát sinh khoản thanh toán thành công nên không có khoản hoàn tiền.';
@@ -862,7 +982,9 @@ class BookingService
                 return ['success' => false, 'message' => 'Đơn không có khung giờ để hủy.'];
             }
 
-            $refundPercentage = min(100, max(0, (float) config('booking.cancellation.refund_percentage', 100)));
+            $venue = $booking->relationLoaded('venue') ? $booking->venue : $booking->venue()->first();
+            $defaultRefundPercentage = PlatformSetting::read('booking_refund_percentage', (float) config('booking.cancellation.refund_percentage', 100));
+            $refundPercentage = min(100, max(0, (float) ($venue?->cancellation_refund_percentage ?? $defaultRefundPercentage)));
             $payments = PaymentTransaction::where('booking_id', $booking->id)
                 ->orderBy('id')
                 ->lockForUpdate()
@@ -872,6 +994,7 @@ class BookingService
             foreach ($payments as $payment) {
                 if (in_array($payment->status, ['pending', 'processing'], true)) {
                     $payment->update(['status' => 'cancelled']);
+
                     continue;
                 }
 

@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -38,12 +38,23 @@ class Booking extends Model
 
     protected $casts = [
         'booking_date' => 'date',
+        'confirmation_sms_sent_at' => 'datetime',
+        'reminded_sms_for_start' => 'datetime',
         'total_amount' => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'final_amount' => 'decimal:2',
         'deposit_percentage' => 'decimal:2',
         'deposit_amount' => 'decimal:2',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $booking) {
+            if ($booking->isDirty('status')) {
+                $booking->confirmation_email_pending = $booking->status === 'confirmed' && $booking->user_id !== null;
+            }
+        });
+    }
 
     public function scopeReservesCourt(Builder $query): Builder
     {
@@ -53,7 +64,7 @@ class Booking extends Model
             $activeBookings->whereIn('status', ['confirmed', 'checked_in'])
                 ->orWhere(function (Builder $pendingPayment) use ($holdCutoff): void {
                     $pendingPayment->where('status', 'pending_payment')
-                        ->where('created_at', '>', $holdCutoff);
+                        ->where('bookings.created_at', '>', $holdCutoff);
                 });
         });
     }
@@ -71,6 +82,11 @@ class Booking extends Model
     public function items(): HasMany
     {
         return $this->hasMany(BookingItem::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_staff_id')->withTrashed();
     }
 
     public function services(): HasMany

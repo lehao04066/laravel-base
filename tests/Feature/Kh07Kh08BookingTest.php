@@ -186,6 +186,40 @@ class Kh07Kh08BookingTest extends TestCase
         );
     }
 
+    public function test_venue_minimum_duration_policy_is_enforced(): void
+    {
+        $this->venue->update(['minimum_booking_minutes' => 120]);
+
+        $this->expectExceptionMessage('tối thiểu của cụm sân là 120 phút');
+        app(BookingService::class)->createBooking(
+            $this->customer,
+            $this->venue->fresh(),
+            '2026-12-18',
+            [['court_id' => $this->court1->id, 'start_time' => '11:00', 'end_time' => '12:00']],
+            null,
+            null,
+            'cash',
+            'full'
+        );
+    }
+
+    public function test_venue_maximum_advance_policy_is_enforced(): void
+    {
+        $this->venue->update(['maximum_advance_days' => 1]);
+
+        $this->expectExceptionMessage('chỉ nhận đặt trước tối đa 1 ngày');
+        app(BookingService::class)->createBooking(
+            $this->customer,
+            $this->venue->fresh(),
+            '2026-12-19',
+            [['court_id' => $this->court1->id, 'start_time' => '11:00', 'end_time' => '12:00']],
+            null,
+            null,
+            'cash',
+            'full'
+        );
+    }
+
     public function test_kh07_rejects_past_and_outside_operating_hours(): void
     {
         $service = app(BookingService::class);
