@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('title', 'Lịch Sân - GoSport Admin')
-@section('page_title', 'Lưới Lịch Sân Theo Ngày')
+@section('page_title', 'Lịch đặt sân')
 
 @php
     $stateStyles = [
@@ -33,7 +33,8 @@
                 <option value="{{ $item->id }}" @selected($venue?->id === $item->id)>{{ $item->name }}</option>
             @endforeach
         </select>
-        <input type="date" name="date" value="{{ $date->toDateString() }}" class="rounded-xl border-slate-200 text-sm">
+        <select aria-label="Kiểu lịch" name="period"><option value="day">Theo ngày</option><option value="week" @selected($weekly)>Theo tuần</option></select>
+        <input type="date"  name="date" value="{{ $date->toDateString() }}" class="rounded-xl border-slate-200 text-sm">
         <button class="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white">Xem lịch</button>
         <div class="ml-auto flex flex-wrap gap-2 text-[11px] font-bold">
             @foreach($stateLabels as $state => $label)
@@ -49,7 +50,7 @@
                 @foreach($alerts as $item)
                     <li>
                         <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $stateStyles[$item->state] }}">{{ $stateLabels[$item->state] }}</span>
-                        {{ $item->court->name }} · {{ substr($item->start_time, 0, 5) }}-{{ substr($item->end_time, 0, 5) }} ·
+                        {{ $item->court->name }} · {{ \App\Support\CourtTime::display($item->start_time) }}-{{ \App\Support\CourtTime::display($item->end_time) }} ·
                         <a href="{{ route('admin.bookings.show', $item->booking_id) }}" class="font-mono font-bold text-blue-700">{{ $item->booking->booking_code }}</a>
                     </li>
                 @endforeach
@@ -57,13 +58,15 @@
         </div>
     @endif
 
+    @foreach($days as $day)
+    <h2 class="font-bold">{{ $day->format('d/m/Y') }}</h2>
     <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
         <table class="min-w-full text-xs">
             <thead class="bg-slate-50 text-slate-500">
                 <tr>
                     <th class="px-3 py-2 text-left">Sân</th>
                     @foreach($hours as $hour)
-                        <th class="px-2 py-2">{{ sprintf('%02d:00', $hour) }}</th>
+                        <th class="px-2 py-2">{{ $hour >= 24 ? sprintf('%02d:00 (+%d ngày)', $hour % 24, intdiv($hour, 24)) : sprintf('%02d:00', $hour) }}</th>
                     @endforeach
                 </tr>
             </thead>
@@ -73,16 +76,21 @@
                         <td class="whitespace-nowrap px-3 py-2 font-bold text-slate-700">{{ $court->name }}</td>
                         @foreach($hours as $hour)
                             @php
-                                $slotStart = sprintf('%02d:00:00', $hour);
-                                $slotEnd = sprintf('%02d:00:00', $hour + 1);
-                                $item = $court->scheduleItems->first(fn ($item) => $item->start_time < $slotEnd && $item->end_time > $slotStart);
+                                $slotStart = $day->copy()->startOfDay()->addHours($hour);
+                                $slotEnd = $slotStart->copy()->addHour();
+                                $matches = $court->scheduleItems->filter(function ($item) use ($slotStart, $slotEnd) {
+                                    $bookingDate = $item->booking->booking_date->toDateString();
+                                    $itemStart = \App\Support\CourtTime::at($bookingDate, (string) $item->start_time);
+                                    $itemEnd = \App\Support\CourtTime::at($bookingDate, (string) $item->end_time);
+                                    return $itemStart->lt($slotEnd) && $itemEnd->gt($slotStart);
+                                });
                             @endphp
                             <td class="px-1 py-1 text-center">
-                                @if($item)
+                                @foreach($matches as $item)
                                     <a href="{{ route('admin.bookings.show', $item->booking_id) }}" title="{{ $stateLabels[$item->state] }}" class="block rounded-lg px-1 py-2 font-bold {{ $stateStyles[$item->state] }}">
                                         {{ $item->booking->customer_name ?? $item->booking->user?->name ?? $item->booking->booking_code }}
                                     </a>
-                                @endif
+                                @endforeach
                             </td>
                         @endforeach
                     </tr>
@@ -92,5 +100,6 @@
             </tbody>
         </table>
     </div>
+    @endforeach
 </div>
 @endsection

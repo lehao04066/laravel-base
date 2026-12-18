@@ -178,10 +178,10 @@
                                     {{ $item->court->name ?? 'Sân' }}
                                 </td>
                                 <td class="px-4 py-3 text-xs font-semibold text-slate-800">
-                                    {{ substr($item->start_time, 0, 5) }}
+                                    {{ \App\Support\CourtTime::display($item->start_time) }}
                                 </td>
                                 <td class="px-4 py-3 text-xs font-semibold text-slate-800">
-                                    {{ substr($item->end_time, 0, 5) }}
+                                    {{ \App\Support\CourtTime::display($item->end_time) }}
                                 </td>
                                 <td class="px-4 py-3 text-xs">
                                     {{ $item->duration_minutes }} phút

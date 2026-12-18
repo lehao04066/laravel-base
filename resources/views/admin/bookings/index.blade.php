@@ -124,8 +124,8 @@
                         <tr class="hover:bg-slate-50/70 transition">
                             <td class="px-5 py-4">
                                 <div class="font-bold text-slate-900 font-mono text-xs">{{ $b->booking_code }}</div>
-                                <div class="text-xs text-slate-600 font-semibold mt-0.5">{{ $b->user->name ?? 'N/A' }}</div>
-                                <div class="text-[11px] text-slate-400">{{ $b->user->phone ?? '' }}</div>
+                                <div class="text-xs text-slate-600 font-semibold mt-0.5">{{ $b->customer_name ?? $b->user?->name ?? 'Khách vãng lai' }}</div>
+                                <div class="text-[11px] text-slate-400">{{ $b->customer_phone ?? $b->user?->phone ?? '' }}</div>
                             </td>
                             <td class="px-5 py-4 text-xs font-semibold text-slate-800">
                                 {{ $b->venue->name ?? 'N/A' }}
@@ -135,7 +135,7 @@
                                     <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 font-medium text-slate-800 mb-1 mr-1">
                                         <span class="font-bold text-blue-600">{{ $item->court->name ?? 'Sân' }}</span>
                                         <span class="text-slate-400">|</span>
-                                        <span>{{ substr($item->start_time, 0, 5) }} - {{ substr($item->end_time, 0, 5) }}</span>
+                                        <span>{{ \App\Support\CourtTime::display($item->start_time) }} - {{ \App\Support\CourtTime::display($item->end_time) }}</span>
                                     </div>
                                 @endforeach
                             </td>

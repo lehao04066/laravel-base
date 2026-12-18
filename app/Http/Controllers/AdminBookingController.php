@@ -3,9 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
-use App\Models\Venue;
+use App\Models\ActivityLog;
 use App\Models\PaymentTransaction;
 use App\Models\Refund;
+use App\Models\Venue;
 use App\Models\WalletAccount;
 use App\Services\BookingNotifier;
 use App\Services\BookingService;
@@ -13,22 +14,23 @@ use App\Services\CheckInService;
 use App\Services\CourtAvailabilityService;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Http\Request;
 
 class AdminBookingController extends Controller
 {
     protected BookingService $bookingService;
+
     protected CourtAvailabilityService $availabilityService;
+
     protected CheckInService $checkInService;
 
     public function __construct(
         BookingService $bookingService,
         CourtAvailabilityService $availabilityService,
         CheckInService $checkInService
-    )
-    {
+    ) {
         $this->bookingService = $bookingService;
         $this->availabilityService = $availabilityService;
         $this->checkInService = $checkInService;
@@ -59,10 +61,12 @@ class AdminBookingController extends Controller
             $q = $request->q;
             $query->where(function ($sub) use ($q) {
                 $sub->where('booking_code', 'like', "%{$q}%")
+                    ->orWhere('customer_name', 'like', "%{$q}%")
+                    ->orWhere('customer_phone', 'like', "%{$q}%")
                     ->orWhereHas('user', function ($u) use ($q) {
                         $u->where('name', 'like', "%{$q}%")
-                          ->orWhere('phone', 'like', "%{$q}%")
-                          ->orWhere('email', 'like', "%{$q}%");
+                            ->orWhere('phone', 'like', "%{$q}%")
+                            ->orWhere('email', 'like', "%{$q}%");
                     });
             });
         }
@@ -112,6 +116,14 @@ class AdminBookingController extends Controller
             'booking_date.after_or_equal' => 'Không thể đổi sang ngày trong quá khứ.',
         ]);
 
+        $oldItem = $booking->items()->with('court')->first();
+        $beforeSchedule = [
+            'booking_date' => $booking->booking_date->toDateString(),
+            'court' => $oldItem?->court?->name,
+            'start_time' => $oldItem?->start_time,
+            'end_time' => $oldItem?->end_time,
+        ];
+
         try {
             $booking = $this->bookingService->reschedule(
                 $booking,
@@ -124,6 +136,15 @@ class AdminBookingController extends Controller
         } catch (Exception $exception) {
             return back()->with('error', $exception->getMessage());
         }
+
+        $newItem = $booking->items->first();
+        ActivityLog::record($request->user(), (int) $booking->venue_id, 'booking.rescheduled', $booking,
+            "Đổi lịch đơn {$booking->booking_code}.", $beforeSchedule, [
+                'booking_date' => $booking->booking_date->toDateString(),
+                'court' => $newItem?->court?->name,
+                'start_time' => $newItem?->start_time,
+                'end_time' => $newItem?->end_time,
+            ]);
 
         $item = $booking->items->first();
         $notifier->toCustomer($booking, 'booking_rescheduled', "Đơn {$booking->booking_code} đã được đổi sang {$item->court->name}, "
@@ -163,12 +184,13 @@ class AdminBookingController extends Controller
         $this->authorizeVenue((int) $booking->venue_id);
 
         $data = $request->validate([
+            'request_id' => ['nullable', 'uuid'],
             'amount' => ['required', 'numeric', 'min:1'],
             'method' => ['required', 'in:cash,transfer'],
         ]);
 
         try {
-            $this->bookingService->recordPayment($booking, $request->user(), (float) $data['amount'], $data['method']);
+            $this->bookingService->recordPayment($booking, $request->user(), (float) $data['amount'], $data['method'], $data['request_id'] ?? null);
         } catch (Exception $exception) {
             return back()->with('error', $exception->getMessage());
         }
@@ -194,8 +216,8 @@ class AdminBookingController extends Controller
 
     public function cancel(Request $request, string|int $id, BookingNotifier $notifier)
     {
-        $booking = is_numeric($id) 
-            ? Booking::findOrFail((int) $id) 
+        $booking = is_numeric($id)
+            ? Booking::findOrFail((int) $id)
             : Booking::where('booking_code', $id)->firstOrFail();
         $this->authorizeVenue((int) $booking->venue_id);
 
@@ -204,14 +226,19 @@ class AdminBookingController extends Controller
         ]);
 
         $reason = $request->input('reason') ?: $request->input('cancellation_reason') ?: 'Quản trị viên hủy đơn';
+        $before = ['status' => $booking->status, 'payment_status' => $booking->payment_status];
 
         $result = $this->bookingService->cancelBooking(
             $booking,
             auth()->user(),
-            'Admin hủy: ' . $reason
+            'Admin hủy: '.$reason
         );
 
         if ($result['success']) {
+            $booking->refresh();
+            ActivityLog::record($request->user(), (int) $booking->venue_id, 'booking.cancelled', $booking,
+                "Hủy đơn {$booking->booking_code}: {$reason}.", $before,
+                ['status' => $booking->status, 'payment_status' => $booking->payment_status]);
             $notifier->toCustomer($booking, 'booking_cancelled', "Đơn {$booking->booking_code} đã bị cụm sân hủy. Lý do: {$reason}");
 
             return back()->with('success', $result['message']);
@@ -225,11 +252,7 @@ class AdminBookingController extends Controller
         $refund->load('booking');
         $this->authorizeVenue((int) $refund->booking->venue_id);
 
-        if ($refund->status !== 'pending') {
-            return back()->with('error', 'Chỉ có thể duyệt yêu cầu hoàn tiền đang chờ xử lý.');
-        }
-
-        $refund->update([
+        $changed = Refund::whereKey($refund->id)->where('status', 'pending')->update([
             'status' => 'approved',
             'approved_by_user_id' => auth()->id(),
             'approved_at' => now(),
@@ -237,6 +260,11 @@ class AdminBookingController extends Controller
             'rejected_at' => null,
             'rejection_reason' => null,
         ]);
+        if (! $changed) {
+            return back()->with('error', 'Chỉ có thể duyệt yêu cầu hoàn tiền đang chờ xử lý.');
+        }
+        ActivityLog::record(auth()->user(), (int) $refund->booking->venue_id, 'refund.approved', $refund,
+            "Duyệt yêu cầu hoàn tiền #{$refund->id} cho đơn {$refund->booking->booking_code}.", ['status' => 'pending'], ['status' => 'approved', 'amount' => (float) $refund->amount]);
 
         return back()->with('success', 'Đã duyệt yêu cầu hoàn tiền.');
     }
@@ -252,16 +280,17 @@ class AdminBookingController extends Controller
             'reason.required' => 'Vui lòng nhập lý do từ chối hoàn tiền.',
         ]);
 
-        if ($refund->status !== 'pending') {
-            return back()->with('error', 'Chỉ có thể từ chối yêu cầu hoàn tiền đang chờ xử lý.');
-        }
-
-        $refund->update([
+        $changed = Refund::whereKey($refund->id)->where('status', 'pending')->update([
             'status' => 'rejected',
             'rejected_by_user_id' => auth()->id(),
             'rejected_at' => now(),
             'rejection_reason' => $data['reason'],
         ]);
+        if (! $changed) {
+            return back()->with('error', 'Chỉ có thể từ chối yêu cầu hoàn tiền đang chờ xử lý.');
+        }
+        ActivityLog::record($request->user(), (int) $refund->booking->venue_id, 'refund.rejected', $refund,
+            "Từ chối yêu cầu hoàn tiền #{$refund->id} cho đơn {$refund->booking->booking_code}.", ['status' => 'pending'], ['status' => 'rejected', 'reason' => $data['reason']]);
 
         return back()->with('success', 'Đã từ chối yêu cầu hoàn tiền.');
     }
@@ -284,7 +313,7 @@ class AdminBookingController extends Controller
             $payment = $lockedRefund->paymentTransaction;
             if ($payment?->gateway === 'wallet') {
                 $wallet = WalletAccount::where('user_id', $payment->user_id)->lockForUpdate()->first();
-                if (!$wallet) {
+                if (! $wallet) {
                     abort(422, 'Không tìm thấy ví GoSport để hoàn tiền.');
                 }
 
@@ -304,6 +333,9 @@ class AdminBookingController extends Controller
                 'processed_by_user_id' => auth()->id(),
                 'processed_at' => now(),
             ]);
+            ActivityLog::record(auth()->user(), (int) $lockedRefund->booking->venue_id, 'refund.processed', $lockedRefund,
+                "Xử lý hoàn tiền #{$lockedRefund->id} cho đơn {$lockedRefund->booking->booking_code}.",
+                ['status' => 'approved'], ['status' => 'processed', 'amount' => (float) $lockedRefund->amount]);
         });
 
         return back()->with('success', 'Đã đánh dấu hoàn tiền thành công.');
@@ -314,8 +346,10 @@ class AdminBookingController extends Controller
         $confirmed = DB::transaction(function () use ($id, $request) {
             $booking = Booking::whereKey($id)->lockForUpdate()->firstOrFail();
             $this->authorizeVenue((int) $booking->venue_id);
-            if ($booking->payment_status === 'paid') return true;
-            if ($booking->status === 'cancelled' || ! in_array($booking->payment_method, ['vietqr', 'cash'], true)) {
+            if ($booking->payment_status === 'paid') {
+                return true;
+            }
+            if ($booking->status === 'cancelled' || ! in_array($booking->payment_method, ['vietqr', 'cash', 'pay_at_venue'], true)) {
                 abort(422, 'Đơn không đủ điều kiện xác nhận thanh toán.');
             }
 
@@ -328,12 +362,14 @@ class AdminBookingController extends Controller
             if (! $payment) {
                 $paidSoFar = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
                 $remaining = max(0, (float) $booking->final_amount - $paidSoFar);
-                if ($remaining <= 0) abort(422, 'Đơn đã thanh toán đủ.');
+                if ($remaining <= 0) {
+                    abort(422, 'Đơn đã thanh toán đủ.');
+                }
                 $payment = PaymentTransaction::create([
                     'transaction_code' => 'GS'.$booking->id.'-'.Str::upper(Str::random(12)),
                     'booking_id' => $booking->id,
                     'user_id' => $booking->user_id ?? $request->user()->id,
-                    'gateway' => $booking->payment_method,
+                    'gateway' => $booking->payment_method === 'pay_at_venue' ? 'cash' : $booking->payment_method,
                     'payment_phase' => 'balance',
                     'amount' => $remaining,
                     'currency' => 'VND',
@@ -343,12 +379,14 @@ class AdminBookingController extends Controller
             PaymentTransaction::where('booking_id', $booking->id)
                 ->where('gateway', 'vnpay')->where('status', 'pending')
                 ->update(['status' => 'cancelled']);
-            $payment->update(['status' => 'succeeded', 'paid_at' => now()]);
+            $payment->update(['status' => 'succeeded', 'received_by_user_id' => $request->user()->id, 'paid_at' => now()]);
             $paidTotal = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
             $fullyPaid = $paidTotal >= (float) $booking->final_amount;
-            $booking->update(['payment_status' => $fullyPaid ? 'paid' : 'partially_paid', 'status' => 'confirmed']);
+            $booking->update(['payment_status' => $fullyPaid ? 'paid' : 'partially_paid', 'status' => $booking->status === 'pending_payment' ? 'confirmed' : $booking->status]);
 
-            if ($fullyPaid) $this->bookingService->issueInvoice($booking, $payment);
+            if ($fullyPaid) {
+                $this->bookingService->issueInvoice($booking, $payment);
+            }
 
             return true;
         });
@@ -359,5 +397,4 @@ class AdminBookingController extends Controller
 
         return back()->with('success', 'Đã xác nhận khoản thanh toán.');
     }
-
 }

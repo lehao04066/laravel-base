@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\BookingItem;
+use App\Support\CourtTime;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -10,9 +11,13 @@ class AdminScheduleController extends Controller
 {
     public function index(Request $request)
     {
+        $request->validate(['date' => 'nullable|date_format:Y-m-d', 'period' => 'nullable|in:day,week']);
+        $weekly = $request->query('period') === 'week';
         $venues = $this->accessibleVenues()->orderBy('name')->get();
         $venue = $venues->firstWhere('id', $request->integer('venue_id')) ?? $venues->first();
         $date = Carbon::parse($request->query('date', today()->toDateString()))->startOfDay();
+        $firstDay = $weekly ? $date->copy()->startOfWeek(Carbon::MONDAY) : $date->copy();
+        $days = collect(range(0, $weekly ? 6 : 0))->map(fn ($offset) => $firstDay->copy()->addDays($offset));
         $warningMinutes = (int) config('booking.end_warning_minutes', 10);
 
         $courts = collect();
@@ -22,39 +27,54 @@ class AdminScheduleController extends Controller
         if ($venue) {
             $this->authorizeVenue($venue->id);
             $courts = $venue->courts()->orderBy('court_number')->get();
-            $hours = range((int) substr($venue->opening_time ?? '06:00', 0, 2), (int) substr($venue->closing_time ?? '23:00', 0, 2) - 1);
+            $closeHour = (int) substr($venue->closing_time ?? '23:00', 0, 2);
+            $openHour = (int) substr($venue->opening_time ?? '06:00', 0, 2);
+            if ($closeHour <= $openHour) {
+                $closeHour = $closeHour === 0 ? 24 : $closeHour + 24;
+            }
+            $hours = range($openHour, $closeHour - 1);
 
-            $items = BookingItem::with(['booking.user', 'court'])
+            $items = BookingItem::with(['booking.user', 'booking.parentBooking', 'court'])
                 ->whereIn('court_id', $courts->pluck('id'))
                 ->whereHas('booking', fn ($query) => $query
-                    ->whereDate('booking_date', $date)
+                    ->whereDate('booking_date', '>=', $firstDay->copy()->subDay())->whereDate('booking_date', '<=', $days->last())
                     ->whereIn('status', ['pending_payment', 'confirmed', 'checked_in', 'completed']))
-                ->get()
-                ->each(fn (BookingItem $item) => $item->setAttribute('state', $this->itemState($item, $date, $warningMinutes)));
+                ->get();
+
+            // Consecutive slots and extensions share the same original playing session.
+            $sessions = $items->groupBy(fn ($item) => ($item->booking->parent_booking_id ?? $item->booking_id)
+                .'-'.($item->booking->extension_source_court_id ?? $item->court_id));
+            foreach ($sessions as $sessionItems) {
+                $lastEnd = $sessionItems->max('end_time');
+                foreach ($sessionItems as $item) {
+                    $item->setAttribute('state', $this->itemState($item, $item->booking->booking_date, $warningMinutes, $lastEnd));
+                }
+            }
 
             $courts->each(fn ($court) => $court->setRelation('scheduleItems', $items->where('court_id', $court->id)->values()));
             $alerts = $items->whereIn('state', ['ending_soon', 'overdue'])->values();
         }
 
-        return view('admin.schedule', compact('venues', 'venue', 'date', 'courts', 'hours', 'alerts', 'warningMinutes'));
+        return view('admin.schedule', compact('venues', 'venue', 'date', 'courts', 'hours', 'alerts', 'warningMinutes', 'days', 'weekly'));
     }
 
     /**
      * Trạng thái hiển thị của một khung giờ trên lưới lịch.
      */
-    private function itemState(BookingItem $item, Carbon $date, int $warningMinutes): string
+    private function itemState(BookingItem $item, Carbon $date, int $warningMinutes, string $lastEnd): string
     {
         $now = now();
-        $start = $date->copy()->setTimeFromTimeString($item->start_time);
-        $end = $date->copy()->setTimeFromTimeString($item->end_time);
+        $start = CourtTime::at($date->toDateString(), (string) $item->start_time);
+        $end = CourtTime::at($date->toDateString(), (string) $item->end_time);
         $status = $item->booking->status;
 
-        if ($status === 'checked_in' && $now->gte($end)) {
-            return 'overdue';
+        $playing = $status === 'checked_in' || ($status === 'confirmed' && $item->booking->parentBooking?->status === 'checked_in');
+        if ($playing && $now->gte($end)) {
+            return $item->end_time === $lastEnd ? 'overdue' : 'done';
         }
-
-        if (in_array($status, ['confirmed', 'checked_in'], true) && $now->gte($start) && $now->lt($end)) {
-            return $now->diffInMinutes($end) <= $warningMinutes ? 'ending_soon' : 'playing';
+        if ($playing && $now->gte($start) && $now->lt($end)) {
+            $sessionEnd = CourtTime::at($date->toDateString(), $lastEnd);
+            return $now->diffInMinutes($sessionEnd) <= $warningMinutes ? 'ending_soon' : 'playing';
         }
 
         return $status === 'completed' ? 'done' : 'booked';
