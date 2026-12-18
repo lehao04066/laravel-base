@@ -85,7 +85,14 @@ class RecurringBookingController extends Controller
             'day_of_week' => ['nullable', 'integer', 'between:0,6', 'required_if:frequency,weekly'],
             'day_of_month' => ['nullable', 'integer', 'between:1,31', 'required_if:frequency,monthly'],
             'start_time' => ['required', 'date_format:H:i'],
-            'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
+            'end_time' => ['required', 'date_format:H:i', function ($attribute, $value, $fail) use ($request): void {
+                if (! is_string($value) || ! preg_match('/^\d{2}:\d{2}$/', $value)) {
+                    return;
+                }
+                if ($value === (string) $request->input('start_time')) {
+                    $fail('Giờ kết thúc phải khác giờ bắt đầu.');
+                }
+            }],
             'start_date' => ['required', 'date', 'after_or_equal:today'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'weekly_amount' => ['nullable', 'numeric', 'min:0'],
@@ -107,7 +114,6 @@ class RecurringBookingController extends Controller
             'start_time.date_format' => 'Giờ bắt đầu không đúng định dạng.',
             'end_time.required' => 'Vui lòng chọn giờ kết thúc.',
             'end_time.date_format' => 'Giờ kết thúc không đúng định dạng.',
-            'end_time.after' => 'Giờ kết thúc phải sau giờ bắt đầu.',
             'start_date.required' => 'Vui lòng chọn ngày bắt đầu.',
             'start_date.date' => 'Ngày bắt đầu không hợp lệ.',
             'start_date.after_or_equal' => 'Ngày bắt đầu không được ở quá khứ.',

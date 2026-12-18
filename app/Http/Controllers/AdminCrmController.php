@@ -93,9 +93,9 @@ class AdminCrmController extends Controller
             'weekly_amount' => ['required', 'numeric', 'min:0'], 'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        if ($data['end_time'] <= $data['start_time']) {
+        if ($data['end_time'] === $data['start_time']) {
             return back()
-                ->withErrors(['end_time' => 'Giờ kết thúc phải sau giờ bắt đầu.'])
+                ->withErrors(['end_time' => 'Giờ kết thúc phải khác giờ bắt đầu.'])
                 ->withInput();
         }
 
@@ -139,7 +139,11 @@ class AdminCrmController extends Controller
             'day_of_week' => ['nullable', 'integer', 'between:0,6', 'required_if:frequency,weekly'],
             'day_of_month' => ['nullable', 'integer', 'between:1,31', 'required_if:frequency,monthly'],
             'start_time' => ['required', 'date_format:H:i'],
-            'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
+            'end_time' => ['required', 'date_format:H:i', function ($attribute, $value, $fail) use ($request): void {
+                if ($value === $request->input('start_time')) {
+                    $fail('Giờ kết thúc phải khác giờ bắt đầu.');
+                }
+            }],
         ]);
         abort_unless(Court::whereKey($data['court_id'])->where('venue_id', $contract->venue_id)->exists(), 422, 'Sân con không thuộc cụm sân của hợp đồng.');
 
