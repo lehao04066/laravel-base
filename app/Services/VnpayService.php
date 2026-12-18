@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Booking;
 use App\Models\PaymentTransaction;
-use App\Services\CourtAvailabilityService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -125,6 +124,7 @@ class VnpayService
         $signature = hash_hmac('sha512', $query, $secret);
 
         $transaction->update(['gateway_response' => ['request' => $params]]);
+
         return rtrim((string) config('services.vnpay.url'), '?').'?'.$query.'&vnp_SecureHash='.$signature;
     }
 
@@ -134,6 +134,7 @@ class VnpayService
             && ! in_array($key, ['vnp_SecureHash', 'vnp_SecureHashType'], true))
             ->all();
         ksort($params);
+
         return $params;
     }
 
@@ -141,8 +142,11 @@ class VnpayService
     {
         $secret = (string) config('services.vnpay.hash_secret');
         $received = (string) ($input['vnp_SecureHash'] ?? '');
-        if ($secret === '' || $received === '') return false;
+        if ($secret === '' || $received === '') {
+            return false;
+        }
         $query = $this->canonicalQuery($this->signedParams($input));
+
         return hash_equals(hash_hmac('sha512', $query, $secret), strtolower($received));
     }
 
@@ -156,11 +160,17 @@ class VnpayService
     /** Process a verified callback exactly once; return VNPay's response code. */
     public function processCallback(array $input, string $eventType, ?string $ipAddress): string
     {
-        if (! $this->verifySignature($input)) return '97';
-        $transaction = PaymentTransaction::where('transaction_code', (string) ($input['vnp_TxnRef'] ?? ''))->first();
-        if (! $transaction) return '01';
+        if (! $this->verifySignature($input)) {
+            return '97';
+        }
+        $transaction = PaymentTransaction::where('gateway', 'vnpay')->where('transaction_code', (string) ($input['vnp_TxnRef'] ?? ''))->first();
+        if (! $transaction) {
+            return '01';
+        }
         $expectedAmount = (int) round((float) $transaction->amount) * 100;
-        if ((int) ($input['vnp_Amount'] ?? -1) !== $expectedAmount) return '04';
+        if ((int) ($input['vnp_Amount'] ?? -1) !== $expectedAmount) {
+            return '04';
+        }
 
         return DB::transaction(function () use ($transaction, $input, $eventType, $ipAddress) {
             $payment = PaymentTransaction::whereKey($transaction->id)->lockForUpdate()->first();
@@ -172,8 +182,12 @@ class VnpayService
                 'ip_address' => $ipAddress,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
-            if (! $booking) return '01';
-            if ($payment->status === 'succeeded') return '02';
+            if (! $booking) {
+                return '01';
+            }
+            if ($payment->status === 'succeeded') {
+                return '02';
+            }
 
             $success = ($input['vnp_ResponseCode'] ?? '') === '00'
                 && ($input['vnp_TransactionStatus'] ?? '') === '00';
@@ -188,6 +202,9 @@ class VnpayService
                     'changed_by_user_id' => null,
                     'reason' => 'Hết thời gian giữ sân trước khi VNPay phản hồi.',
                 ]);
+            }
+            if (! $success && $payment->status === 'failed') {
+                return '02';
             }
             $payment->gateway_transaction_id = isset($input['vnp_TransactionNo']) ? (string) $input['vnp_TransactionNo'] : null;
             $payment->gateway_response = $input;
@@ -207,7 +224,7 @@ class VnpayService
 
                 if ($bookingCancelled || $bookingExpired || $alreadyFullyPaid || $overpayment || ! $slotsAvailable) {
                     $reason = match (true) {
-                        $bookingExpired => 'VNPay xác nhận thanh toán sau khi thời gian giữ sân 3 phút đã hết.',
+                        $bookingExpired => 'VNPay xác nhận thanh toán sau khi thời gian giữ sân đã hết.',
                         $bookingCancelled => 'VNPay xác nhận thanh toán sau khi đơn đã bị hủy.',
                         $alreadyFullyPaid => 'VNPay xác nhận thanh toán khi đơn đã được thanh toán đủ.',
                         $overpayment => 'VNPay ghi nhận khoản thanh toán vượt số dư còn phải trả.',
@@ -251,14 +268,19 @@ class VnpayService
                     $fullyPaid = $paidTotal >= (float) $booking->final_amount;
                     $booking->payment_status = $fullyPaid ? 'paid' : 'partially_paid';
                     $booking->payment_method = 'vnpay';
-                    if ($booking->status === 'pending_payment') $booking->status = 'confirmed';
+                    if ($booking->status === 'pending_payment') {
+                        $booking->status = 'confirmed';
+                    }
                     $booking->save();
-                    if ($fullyPaid) $this->bookingService->issueInvoice($booking, $payment);
+                    if ($fullyPaid) {
+                        $this->bookingService->issueInvoice($booking, $payment);
+                    }
                 }
             } else {
                 $payment->status = 'failed';
             }
             $payment->save();
+
             return '00';
         });
     }

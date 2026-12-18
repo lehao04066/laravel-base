@@ -52,6 +52,16 @@ return [
         ],
     ],
 
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+    ],
+
+    'zalo' => [
+        'client_id' => env('ZALO_APP_ID'),
+        'client_secret' => env('ZALO_APP_SECRET'),
+    ],
+
     'vnpay' => [
         'tmn_code' => env('VNPAY_TMN_CODE'),
         'hash_secret' => env('VNPAY_HASH_SECRET'),
@@ -62,6 +72,33 @@ return [
         'curr_code' => 'VND',
         'locale' => 'vn',
         'order_type' => 'other',
+    ],
+
+    'momo' => [
+        'partner_code' => env('MOMO_PARTNER_CODE'),
+        'partner_name' => env('MOMO_PARTNER_NAME', 'GoSport'),
+        'store_id' => env('MOMO_STORE_ID'),
+        'access_key' => env('MOMO_ACCESS_KEY'),
+        'secret_key' => env('MOMO_SECRET_KEY'),
+        'endpoint' => env('MOMO_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/create'),
+        'return_url' => env('MOMO_RETURN_URL'),
+        'ipn_url' => env('MOMO_IPN_URL'),
+    ],
+
+    'zalopay' => [
+        'app_id' => env('ZALOPAY_APP_ID'),
+        'key1' => env('ZALOPAY_KEY1'),
+        'key2' => env('ZALOPAY_KEY2'),
+        'base_url' => env('ZALOPAY_BASE_URL', 'https://sb-openapi.zalopay.vn'),
+    ],
+
+    'twilio' => [
+        'enabled' => (bool) env('SMS_ENABLED', false),
+        'account_sid' => env('TWILIO_ACCOUNT_SID'),
+        'auth_token' => env('TWILIO_AUTH_TOKEN'),
+        'from' => env('TWILIO_FROM'),
+        'messaging_service_sid' => env('TWILIO_MESSAGING_SERVICE_SID'),
+        'base_url' => 'https://api.twilio.com/2010-04-01',
     ],
 
     'vietqr' => [
