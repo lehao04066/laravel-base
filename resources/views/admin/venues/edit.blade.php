@@ -9,6 +9,10 @@
 @endpush
 
 <div class="space-y-8 max-w-6xl mx-auto" x-data="venueOperationManager()" @if(($errors->has('reason') || $errors->has('locked_until') || $errors->has('effective_at')) && old('operation_id')) x-init="restoreOperation({ target: @js(old('operation_target', 'court')), id: @js(old('operation_id')), name: @js(old('operation_name')), action: @js(old('operation_action', 'deactivate')), effectiveAt: @js(old('effective_at', '')), lockedUntil: @js(old('locked_until', '')), reason: @js(old('reason', '')) })" @endif>
+    @if($errors->has('court'))
+        <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800" role="alert">{{ $errors->first('court') }}</div>
+    @endif
+
     <!-- Top Action Ribbon -->
     <div class="flex items-center justify-between">
         <a href="{{ route('admin.venues.index') }}" class="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-800 transition">
@@ -79,13 +83,13 @@
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Quận / Huyện *</label>
-                    <input type="text" name="district" value="{{ old('district', $venue->district) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="district" list="venue-district-options" value="{{ old('district', $venue->district) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
                     @error('district')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tỉnh / Thành phố</label>
-                    <input type="text" name="city" value="{{ old('city', $venue->city) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="city" list="venue-city-options" value="{{ old('city', $venue->city) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
                     @error('city')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
@@ -110,7 +114,34 @@
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Giờ đóng cửa mặc định *</label>
                     <input type="time" name="closing_time" value="{{ old('closing_time', substr($venue->closing_time, 0, 5)) }}" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <p class="mt-1 text-[11px] text-slate-500">Nhập 00:00 nếu sân đóng cửa đúng nửa đêm.</p>
                     @error('closing_time')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+                </div>
+
+                <div class="sm:col-span-2 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+                    <h3 class="mb-3 text-xs font-extrabold uppercase tracking-wide text-slate-800">Chính sách đặt và hủy</h3>
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="mb-1 block text-xs font-bold text-slate-700">Thời lượng tối thiểu (phút)</label>
+                            <input type="number" min="30" max="240" step="30" name="minimum_booking_minutes" value="{{ old('minimum_booking_minutes', $venue->minimum_booking_minutes ?? $venue->slot_duration_minutes ?? 60) }}" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                            @error('minimum_booking_minutes')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-bold text-slate-700">Đặt trước tối đa (ngày, để trống là không giới hạn)</label>
+                            <input type="number" min="1" max="730" name="maximum_advance_days" value="{{ old('maximum_advance_days', $venue->maximum_advance_days) }}" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                            @error('maximum_advance_days')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-bold text-slate-700">Mốc hoàn tiền đủ trước giờ chơi (giờ)</label>
+                            <input type="number" min="0" max="8760" name="cancellation_cutoff_hours" value="{{ old('cancellation_cutoff_hours', $venue->cancellation_cutoff_hours ?? config('booking.cancellation.cutoff_hours', 24)) }}" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                            @error('cancellation_cutoff_hours')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-bold text-slate-700">Tỷ lệ hoàn tiền đủ điều kiện (%)</label>
+                            <input type="number" min="0" max="100" step="0.01" name="cancellation_refund_percentage" value="{{ old('cancellation_refund_percentage', $venue->cancellation_refund_percentage ?? config('booking.cancellation.refund_percentage', 100)) }}" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                            @error('cancellation_refund_percentage')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
                 </div>
 
                 <div class="sm:col-span-2">
@@ -160,6 +191,9 @@
                     @error('house_rules')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
             </div>
+
+            <datalist id="venue-district-options">@foreach($locations->pluck('district')->unique()->sort() as $district)<option value="{{ $district }}">@endforeach</datalist>
+            <datalist id="venue-city-options">@foreach($locations->pluck('city')->unique()->sort() as $city)<option value="{{ $city }}">@endforeach</datalist>
 
             <div class="flex justify-end pt-4 border-t border-slate-100">
                 <button type="submit" class="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-md shadow-blue-500/20 transition">

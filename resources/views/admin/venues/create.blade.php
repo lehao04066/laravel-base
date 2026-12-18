@@ -36,13 +36,13 @@
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Quận / Huyện *</label>
-                    <input type="text" name="district" value="{{ old('district') }}" aria-invalid="{{ $errors->has('district') ? 'true' : 'false' }}" placeholder="Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('district') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="district" list="venue-district-options" value="{{ old('district') }}" aria-invalid="{{ $errors->has('district') ? 'true' : 'false' }}" placeholder="Hoàng Mai" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('district') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
                     @error('district')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tỉnh / Thành phố</label>
-                    <input type="text" name="city" value="{{ old('city', 'Hà Nội') }}" maxlength="100" aria-invalid="{{ $errors->has('city') ? 'true' : 'false' }}" placeholder="Hà Nội" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('city') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <input type="text" name="city" list="venue-city-options" value="{{ old('city', 'Hà Nội') }}" maxlength="100" aria-invalid="{{ $errors->has('city') ? 'true' : 'false' }}" placeholder="Hà Nội" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('city') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
                     @error('city')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
@@ -67,6 +67,7 @@
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Giờ đóng cửa *</label>
                     <input type="time" name="closing_time" value="{{ old('closing_time') }}" aria-invalid="{{ $errors->has('closing_time') ? 'true' : 'false' }}" class="w-full px-4 py-3 bg-slate-50 border {{ $errors->has('closing_time') ? 'border-red-400' : 'border-slate-200' }} rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white">
+                    <p class="mt-1 text-[11px] text-slate-500">Nhập 00:00 nếu sân đóng cửa đúng nửa đêm.</p>
                     @error('closing_time')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
 
@@ -88,6 +89,9 @@
                     @error('description')<p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
             </div>
+
+            <datalist id="venue-district-options">@foreach($locations->pluck('district')->unique()->sort() as $district)<option value="{{ $district }}">@endforeach</datalist>
+            <datalist id="venue-city-options">@foreach($locations->pluck('city')->unique()->sort() as $city)<option value="{{ $city }}">@endforeach</datalist>
 
             <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
                 <a href="{{ route('admin.venues.index') }}" class="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50 transition">

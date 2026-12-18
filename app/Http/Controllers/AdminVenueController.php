@@ -8,6 +8,7 @@ use App\Models\CourtType;
 use App\Models\OperatingHour;
 use App\Models\Role;
 use App\Models\Venue;
+use App\Models\VenueLocation;
 use App\Services\VenueOperationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -46,7 +47,9 @@ class AdminVenueController extends Controller
 
     public function create()
     {
-        return view('admin.venues.create');
+        $locations = VenueLocation::query()->orderBy('city')->orderBy('district')->get();
+
+        return view('admin.venues.create', compact('locations'));
     }
 
     public function store(Request $request)
@@ -63,7 +66,14 @@ class AdminVenueController extends Controller
             'featured_image' => ['nullable', 'url', 'max:500'],
             'description' => ['nullable', 'string', 'max:2000'],
             'opening_time' => ['required', 'date_format:H:i'],
-            'closing_time' => ['required', 'date_format:H:i', 'after:opening_time'],
+            'closing_time' => ['required', 'date_format:H:i', function ($attribute, $value, $fail) use ($request): void {
+                if (! is_string($value) || ! preg_match('/^\d{2}:\d{2}$/', $value)) {
+                    return;
+                }
+                if ($value !== '00:00' && $value <= (string) $request->input('opening_time')) {
+                    $fail('Giờ đóng cửa phải sau giờ mở cửa; 00:00 được hiểu là hết ngày.');
+                }
+            }],
             'initial_courts_count' => ['nullable', 'integer', 'min:1', 'max:30'],
         ], [
             'name.required' => 'Vui lòng nhập tên cụm sân.',
@@ -85,7 +95,6 @@ class AdminVenueController extends Controller
             'opening_time.date_format' => 'Giờ mở cửa phải đúng định dạng giờ và phút.',
             'closing_time.required' => 'Vui lòng nhập giờ đóng cửa.',
             'closing_time.date_format' => 'Giờ đóng cửa phải đúng định dạng giờ và phút.',
-            'closing_time.after' => 'Giờ đóng cửa phải sau giờ mở cửa.',
         ]);
 
         $initialCourts = (int) ($validated['initial_courts_count'] ?? 4);
@@ -112,6 +121,10 @@ class AdminVenueController extends Controller
                 'closing_time' => $validated['closing_time'].':00',
                 'is_active' => true,
                 'approval_status' => $isSuperAdmin ? 'approved' : 'pending',
+            ]);
+            VenueLocation::firstOrCreate([
+                'city' => $validated['city'] ?? 'Hà Nội',
+                'district' => $validated['district'],
             ]);
 
             if (! $isSuperAdmin) {
@@ -162,8 +175,9 @@ class AdminVenueController extends Controller
             ->findOrFail($id);
         $courtTypes = CourtType::all();
         $amenities = Amenity::query()->orderBy('name')->get();
+        $locations = VenueLocation::query()->orderBy('city')->orderBy('district')->get();
 
-        return view('admin.venues.edit', compact('venue', 'courtTypes', 'amenities'));
+        return view('admin.venues.edit', compact('venue', 'courtTypes', 'amenities', 'locations'));
     }
 
     public function update(Request $request, int $id)
@@ -181,7 +195,18 @@ class AdminVenueController extends Controller
             'description' => ['nullable', 'string', 'max:2000'],
             'house_rules' => ['nullable', 'string', 'max:5000'],
             'opening_time' => ['required', 'date_format:H:i'],
-            'closing_time' => ['required', 'date_format:H:i', 'after:opening_time'],
+            'closing_time' => ['required', 'date_format:H:i', function ($attribute, $value, $fail) use ($request): void {
+                if (! is_string($value) || ! preg_match('/^\d{2}:\d{2}$/', $value)) {
+                    return;
+                }
+                if ($value !== '00:00' && $value <= (string) $request->input('opening_time')) {
+                    $fail('Giờ đóng cửa phải sau giờ mở cửa; 00:00 được hiểu là hết ngày.');
+                }
+            }],
+            'minimum_booking_minutes' => ['sometimes', 'required', 'integer', 'min:30', 'max:240', 'multiple_of:30'],
+            'maximum_advance_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:730'],
+            'cancellation_cutoff_hours' => ['sometimes', 'required', 'integer', 'min:0', 'max:8760'],
+            'cancellation_refund_percentage' => ['sometimes', 'required', 'numeric', 'min:0', 'max:100'],
             'amenity_ids' => ['nullable', 'array'],
             'amenity_ids.*' => ['integer', 'distinct', 'exists:amenities,id'],
         ], [
@@ -190,7 +215,6 @@ class AdminVenueController extends Controller
             'featured_image.mimes' => 'Ảnh chỉ nhận định dạng JPG, JPEG, PNG hoặc WEBP.',
             'featured_image.max' => 'Ảnh không được vượt quá 5MB.',
             'phone.regex' => 'Số điện thoại chưa đúng định dạng Việt Nam.',
-            'closing_time.after' => 'Giờ đóng cửa phải sau giờ mở cửa.',
             'amenity_ids.*.exists' => 'Tiện ích được chọn không tồn tại.',
         ]);
 
@@ -234,6 +258,14 @@ class AdminVenueController extends Controller
                 'house_rules' => $validated['house_rules'] ?? null,
                 'opening_time' => $openingTime,
                 'closing_time' => $closingTime,
+                'minimum_booking_minutes' => $validated['minimum_booking_minutes'] ?? $venue->minimum_booking_minutes ?? $venue->slot_duration_minutes ?? 60,
+                'maximum_advance_days' => array_key_exists('maximum_advance_days', $validated) ? $validated['maximum_advance_days'] : $venue->maximum_advance_days,
+                'cancellation_cutoff_hours' => $validated['cancellation_cutoff_hours'] ?? $venue->cancellation_cutoff_hours ?? config('booking.cancellation.cutoff_hours', 24),
+                'cancellation_refund_percentage' => $validated['cancellation_refund_percentage'] ?? $venue->cancellation_refund_percentage ?? config('booking.cancellation.refund_percentage', 100),
+            ]);
+            VenueLocation::firstOrCreate([
+                'city' => $venue->city ?: 'Hà Nội',
+                'district' => $venue->district,
             ]);
 
             $venue->amenities()->sync($validated['amenity_ids'] ?? []);
