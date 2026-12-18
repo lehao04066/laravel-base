@@ -42,6 +42,9 @@
                     @endforeach
                 </select>
             </label>
+            <div><button type="button" id="desk-now" class="rounded border px-3 py-2">Tìm sân trống ngay</button>
+                <span id="desk-now-result" role="status"></span>
+            </div>
             <label class="text-xs font-bold text-slate-700">Ngày chơi
                 <input type="date" name="booking_date" required min="{{ now()->toDateString() }}" value="{{ old('booking_date', $date ?: now()->toDateString()) }}" class="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
             </label>
@@ -57,6 +60,9 @@
             <label class="text-xs font-bold text-slate-700">Số điện thoại
                 <input name="customer_phone" required maxlength="30" value="{{ old('customer_phone') }}" placeholder="09xxxxxxxx" class="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
             </label>
+            <div><button id="desk-contact" type="button" class="rounded border px-3 py-2">Tìm khách theo SĐT</button>
+                <span role="status" id="desk-contact-result"></span>
+            </div>
             <label class="text-xs font-bold text-slate-700 md:col-span-2">Ghi chú (không bắt buộc)
                 <input name="notes" maxlength="500" value="{{ old('notes') }}" placeholder="Yêu cầu của khách" class="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
             </label>
@@ -75,6 +81,27 @@
         const venueSelect = document.getElementById('walk-in-venue');
         const courtSelect = document.getElementById('walk-in-court');
         if (!venueSelect || !courtSelect) return;
+        const form = venueSelect.form;
+        const lookup = form.querySelector('#desk-contact');
+        const result = form.querySelector('#desk-contact-result');
+        lookup.addEventListener('click', async () => {
+            const phone = form.elements.customer_phone.value.trim();
+            const venue = venueSelect.value;
+            if (!venue || !phone) { result.textContent = 'Chọn cụm sân và nhập số điện thoại.'; return; }
+            lookup.disabled = true;
+            result.textContent = 'Đang tìm khách…';
+            try {
+                const url = new URL(@js(route('staff.contacts.show')));
+                url.search = new URLSearchParams({ venue_id: venue, phone });
+                const response = await fetch(url, { headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error();
+                const { name } = await response.json();
+                if (venue !== venueSelect.value || phone !== form.elements.customer_phone.value.trim()) { result.textContent = ''; return; }
+                if (name) form.elements.customer_name.value = name;
+                result.textContent = name ? 'Đã tìm thấy khách.' : 'Khách mới. Nhập tên để lưu khi tạo đơn.';
+            } catch { result.textContent = 'Không tra được khách. Vui lòng thử lại.'; }
+            finally { lookup.disabled = false; }
+        });
         const allCourts = Array.from(courtSelect.options)
             .filter(option => option.value !== '')
             .map(option => ({
@@ -97,6 +124,32 @@
             }
         };
 
+        const quick = form.querySelector('#desk-now');
+        const quickResult = form.querySelector('#desk-now-result');
+        quick.addEventListener('click', async () => {
+            const venue = venueSelect.value;
+            if (!venue) { quickResult.textContent = 'Chọn cụm sân trước.'; return; }
+            quick.disabled = true;
+            quickResult.textContent = 'Đang kiểm tra lịch…';
+            try {
+                const url = new URL(@js(route('staff.available-now')));
+                url.searchParams.set('venue_id', venue);
+                const response = await fetch(url, { headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                if (venueSelect.value !== venue) return;
+                form.elements.booking_date.value = data.date;
+                form.elements.start_time.value = data.start;
+                form.elements.end_time.value = data.end;
+                courtSelect.replaceChildren(...data.courts.map(court => new Option(court.name, court.id)));
+                courtSelect.disabled = false;
+                quickResult.textContent = data.courts.length ? 'Chọn sân để tạo đơn.' : 'Không có sân trống cho lượt này.';
+            } catch { quickResult.textContent = 'Không tải được lịch trống.'; }
+            finally { quick.disabled = false; }
+        });
+        for (const name of ['start_time','end_time','booking_date']) {
+            form.elements[name].addEventListener('change', () => { filterCourts(); quickResult.textContent = ''; });
+        }
         venueSelect.addEventListener('change', () => filterCourts(true));
         filterCourts(false);
     });
@@ -111,6 +164,18 @@
                 <p class="mt-1 text-xs text-slate-500">Dùng cho khách đặt online hoặc tại quầy sau khi đã check-in. Chọn lượt chơi và thời lượng muốn nối thêm; hệ thống kiểm tra giờ kế tiếp còn trống rồi tạo đơn gia hạn riêng.</p>
             </div>
         </div>
+        @if($choice = session('alternatives'))
+            <form method="POST" action="{{ route('staff.bookings.extend') }}" class="mb-5 space-y-2 rounded border p-3">
+                @csrf
+                <input type="hidden" name="booking_item_id" value="{{ $choice['item'] }}">
+                <input type="hidden" name="additional_minutes" value="{{ $choice['minutes'] }}">
+                <input type="hidden" name="expected_start" value="{{ $choice['from'] }}">
+                <label>Sân còn trống từ {{ $choice['from'] }} đến {{ $choice['to'] }}
+                    <select name="target_court_id" required>@foreach($choice['courts'] as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select>
+                </label>
+                <button class="rounded border px-3 py-2">Gia hạn trên sân đã chọn</button>
+            </form>
+        @endif
         @if($extendableItems->isNotEmpty())
             <form method="POST" action="{{ route('staff.bookings.extend') }}" class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 @csrf
@@ -121,7 +186,7 @@
                             @php($sourceBooking = $item->booking)
                             @php($bookingSource = $sourceBooking->parent_booking_id ? 'Gia hạn' : ($sourceBooking->created_by_staff_id ? 'Tại quầy' : 'Online'))
                             <option value="{{ $item->id }}" @selected(old('booking_item_id') == $item->id)>
-                                {{ $bookingSource }} · {{ $sourceBooking->booking_code }} · {{ $sourceBooking->customer_name ?? $sourceBooking->user?->name ?? 'Khách tại quầy' }} · {{ $sourceBooking->venue->name ?? '' }} · {{ $item->court->name ?? 'Sân' }} · đến {{ substr($item->end_time, 0, 5) }}
+                                {{ $bookingSource }} · {{ $sourceBooking->booking_code }} · {{ $sourceBooking->customer_name ?? $sourceBooking->user?->name ?? 'Khách tại quầy' }} · {{ $sourceBooking->venue->name ?? '' }} · {{ $item->court->name ?? 'Sân' }} · đến {{ \App\Support\CourtTime::display($item->end_time) }}
                             </option>
                         @endforeach
                     </select>
@@ -146,7 +211,7 @@
         @endif
     </section>
 
-    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-col gap-3 border-b border-slate-100 p-6 md:flex-row md:items-center md:justify-between"><div><h2 class="font-headline text-lg font-bold text-slate-900">Danh sách lịch sân{{ $date ? ' theo ngày đã chọn' : '' }}</h2><p class="text-xs text-slate-500">Toàn bộ lượt đặt sân cần điều phối và đón khách.</p></div><form method="GET" class="flex gap-2"><input type="hidden" name="date" value="{{ $date }}"><input name="search" value="{{ $search }}" placeholder="Mã đơn, tên, SĐT" class="h-10 w-56 rounded-xl border border-slate-300 px-3 text-xs"><button class="rounded-xl bg-slate-900 px-4 text-xs font-bold text-white">Tìm</button></form></div><div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-600"><thead class="border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase text-slate-400"><tr><th class="px-6 py-3">Mã Booking</th><th class="px-6 py-3">Khách hàng</th><th class="px-6 py-3">Sân / giờ</th><th class="px-6 py-3 text-right">Tổng tiền</th><th class="px-6 py-3 text-center">Trạng thái</th><th class="px-6 py-3 text-right">Tác vụ</th></tr></thead><tbody class="divide-y divide-slate-100">@forelse($bookings as $booking)<tr class="hover:bg-slate-50"><td class="px-6 py-4 font-mono font-bold text-blue-600">{{ $booking->booking_code }}@if($booking->parent_booking_id)<span class="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">Gia hạn từ {{ $booking->parentBooking?->booking_code }}</span>@endif</td><td class="px-6 py-4"><b class="block text-slate-900">{{ $booking->customer_name ?? $booking->user?->name ?? 'Khách hàng' }}</b><span class="text-[11px] text-slate-400">{{ $booking->customer_phone ?? $booking->user?->phone ?? '' }}</span></td><td class="px-6 py-4">@foreach($booking->items as $item)<span class="mb-1 block"><b>{{ $item->court->name ?? 'Sân' }}</b> · {{ substr($item->start_time, 0, 5) }} - {{ substr($item->end_time, 0, 5) }}</span>@endforeach</td><td class="px-6 py-4 text-right font-mono font-bold text-slate-900">{{ number_format($booking->final_amount, 0, ',', '.') }}đ<span class="mt-1 block font-sans text-[10px] {{ $booking->payment_status === 'paid' ? 'text-emerald-600' : 'text-amber-600' }}">{{ $booking->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán' }}</span></td><td class="px-6 py-4 text-center">@if($booking->status === 'checked_in')<span class="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-700">ĐÃ VÀO SÂN</span>@elseif($booking->status === 'confirmed')<span class="rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-bold text-blue-700">ĐÃ XÁC NHẬN</span>@else<span class="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">{{ strtoupper($booking->status) }}</span>@endif</td><td class="px-6 py-4 text-right">@if($booking->status === 'confirmed' && $booking->payment_status === 'paid')<form method="POST" action="{{ route('staff.check-in') }}">@csrf<input type="hidden" name="ticket_code" value="{{ $booking->booking_code }}"><button class="rounded-xl bg-emerald-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-emerald-700">Check-in</button></form>@elseif($booking->status === 'checked_in')<span class="font-bold text-slate-400">Đã vào sân</span>@endif @if($booking->payment_status !== 'paid' && in_array($booking->payment_method, ['vietqr', 'cash'], true) && $booking->status !== 'cancelled')<form method="POST" action="{{ route('staff.confirm-payment', $booking->id) }}" class="mt-2">@csrf<button class="rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-blue-700">Xác nhận tiền</button></form>@endif</td></tr>@empty<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">Không có lịch đặt nào.</td></tr>@endforelse</tbody></table></div><div class="p-4">{{ $bookings->links() }}</div></section>
+    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-col gap-3 border-b border-slate-100 p-6 md:flex-row md:items-center md:justify-between"><div><h2 class="font-headline text-lg font-bold text-slate-900">Danh sách lịch sân{{ $date ? ' theo ngày đã chọn' : '' }}</h2><p class="text-xs text-slate-500">Toàn bộ lượt đặt sân cần điều phối và đón khách.</p></div><form method="GET" class="flex gap-2"><input type="hidden" name="date" value="{{ $date }}"><input name="search" value="{{ $search }}" placeholder="Mã đơn, tên, SĐT" class="h-10 w-56 rounded-xl border border-slate-300 px-3 text-xs"><button class="rounded-xl bg-slate-900 px-4 text-xs font-bold text-white">Tìm</button></form></div><div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-600"><thead class="border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase text-slate-400"><tr><th class="px-6 py-3">Mã Booking</th><th class="px-6 py-3">Khách hàng</th><th class="px-6 py-3">Sân / giờ</th><th class="px-6 py-3 text-right">Tổng tiền</th><th class="px-6 py-3 text-center">Trạng thái</th><th class="px-6 py-3 text-right">Tác vụ</th></tr></thead><tbody class="divide-y divide-slate-100">@forelse($bookings as $booking)<tr class="hover:bg-slate-50"><td class="px-6 py-4 font-mono font-bold text-blue-600">{{ $booking->booking_code }}@if($booking->parent_booking_id)<span class="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">Gia hạn từ {{ $booking->parentBooking?->booking_code }}</span>@endif</td><td class="px-6 py-4"><b class="block text-slate-900">{{ $booking->customer_name ?? $booking->user?->name ?? 'Khách hàng' }}</b><span class="text-[11px] text-slate-400">{{ $booking->customer_phone ?? $booking->user?->phone ?? '' }}</span></td><td class="px-6 py-4">@foreach($booking->items as $item)<span class="mb-1 block"><b>{{ $item->court->name ?? 'Sân' }}</b> · {{ \App\Support\CourtTime::display($item->start_time) }} - {{ \App\Support\CourtTime::display($item->end_time) }}</span>@endforeach</td><td class="px-6 py-4 text-right font-mono font-bold text-slate-900">{{ number_format($booking->final_amount, 0, ',', '.') }}đ<span class="mt-1 block font-sans text-[10px] {{ $booking->payment_status === 'paid' ? 'text-emerald-600' : 'text-amber-600' }}">{{ $booking->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán' }}</span></td><td class="px-6 py-4 text-center">@if($booking->status === 'checked_in')<span class="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-700">ĐÃ VÀO SÂN</span>@elseif($booking->status === 'confirmed')<span class="rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-bold text-blue-700">ĐÃ XÁC NHẬN</span>@else<span class="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">{{ strtoupper($booking->status) }}</span>@endif</td><td class="px-6 py-4 text-right"><a class="block font-bold text-blue-700" href="{{ route('staff.bookings.bill', $booking->parent_booking_id ?? $booking->id) }}">Chi tiết và thu tiền</a>@if($booking->status === 'confirmed' && $booking->payment_status === 'paid')<form method="POST" action="{{ route('staff.check-in') }}">@csrf<input type="hidden" name="ticket_code" value="{{ $booking->booking_code }}"><button class="rounded-xl bg-emerald-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-emerald-700">Check-in</button></form>@elseif($booking->status === 'checked_in')<span class="font-bold text-slate-400">Đã vào sân</span>@endif @if(auth()->user()->hasStaffPermission('payment') && $booking->status === 'confirmed' && $booking->payment_status !== 'paid' && in_array($booking->payment_method, ['vietqr', 'cash'], true) && $booking->status !== 'cancelled')<form method="POST" action="{{ route('staff.confirm-payment', $booking->id) }}" class="mt-2">@csrf<button class="rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-blue-700">Xác nhận tiền</button></form>@endif</td></tr>@empty<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">Không có lịch đặt nào.</td></tr>@endforelse</tbody></table></div><div class="p-4">{{ $bookings->links() }}</div></section>
 </div>
 @push('scripts')
 <script>
@@ -218,16 +283,19 @@ document.addEventListener('submit', event => {
     const modal = document.createElement('div');
     modal.className = 'fixed inset-0 z-[60] grid place-items-center bg-slate-950/70 p-4';
     modal.innerHTML = `<div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-        <h3 class="text-lg font-black text-slate-900">Bạn có chắc chắn muốn check-in đơn đặt sân #${code}</h3>
+        <h3 class="text-lg font-black text-slate-900">Bạn có chắc chắn muốn check-in đơn đặt sân #<span data-code></span></h3>
         <div class="mt-4 space-y-2 rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
-            <p><b>Sân:</b> ${courtTime}</p>
-            <p><b>Khách hàng:</b> ${customer}</p>
+            <p><b>Sân:</b> <span data-court></span></p>
+            <p><b>Khách hàng:</b> <span data-customer></span></p>
         </div>
         <div class="mt-6 flex justify-end gap-3">
             <button type="button" class="cancel-check-in rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Hủy</button>
             <button type="button" class="confirm-check-in rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700">Xác nhận check-in</button>
         </div>
     </div>`;
+    modal.querySelector('[data-code]').textContent = code;
+    modal.querySelector('[data-court]').textContent = courtTime;
+    modal.querySelector('[data-customer]').textContent = customer;
     document.body.appendChild(modal);
     const close = () => modal.remove();
     modal.querySelector('.cancel-check-in').addEventListener('click', close);

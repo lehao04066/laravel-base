@@ -15,6 +15,8 @@ class BookingServiceItem extends Model
         'unit_price',
         'total_price',
         'inventory_released_at',
+        'added_by_user_id',
+        'desk_request_id',
     ];
 
     protected $casts = [
@@ -27,6 +29,11 @@ class BookingServiceItem extends Model
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    public function operator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'added_by_user_id')->withTrashed();
     }
 
     public function product(): BelongsTo
