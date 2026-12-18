@@ -48,6 +48,24 @@
             </table>
         </section>
 
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
+            <h3 class="mb-1 font-bold">So sánh hiệu quả cụm sân</h3>
+            <p class="mb-3 text-xs text-slate-500">Xếp hạng theo doanh thu đã thanh toán đủ; tỷ lệ lấp đầy đã trừ thời gian bảo trì.</p>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="text-xs text-slate-500"><tr><th class="text-left">Cụm sân</th><th class="text-right">Đơn đã thanh toán</th><th class="text-right">Doanh thu</th><th class="text-right">Lấp đầy</th></tr></thead>
+                    <tbody>
+                        @forelse($venueComparison as $row)
+                            <tr class="border-t border-slate-100"><td class="py-2 font-semibold">{{ $row['venue'] }}</td><td class="text-right">{{ $row['paid_bookings'] }}</td><td class="text-right font-bold">{{ number_format($row['revenue'], 0, ',', '.') }} đ</td><td class="text-right">{{ number_format($row['occupancy'], 1) }}%</td></tr>
+                        @empty
+                            <tr><td colspan="4" class="py-4 text-center text-slate-400">Chưa có dữ liệu cụm sân.</td></tr>
+                        @endforelse
+                    </tbody>
+                    <tfoot class="border-t font-black"><tr><td>Tổng các cụm</td><td class="text-right">{{ $venueComparison->sum('paid_bookings') }}</td><td class="text-right">{{ number_format($venueComparison->sum('revenue'), 0, ',', '.') }} đ</td><td class="text-right">—</td></tr></tfoot>
+                </table>
+            </div>
+        </section>
+
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div class="mb-3 flex items-center justify-between">
                 <h3 class="font-bold">Doanh thu theo sân con</h3>

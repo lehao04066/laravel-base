@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ExcelReport;
 use App\Services\ReportService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AdminReportController extends Controller
 {
@@ -17,10 +18,11 @@ class AdminReportController extends Controller
     }
 
     /**
-     * Xuất báo cáo đang xem ra CSV (UTF-8 có BOM để Excel mở đúng tiếng Việt).
+     * Xuất báo cáo đang xem ra Excel.
      */
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request, ExcelReport $excel): BinaryFileResponse
     {
+        $request->validate(['type' => ['nullable', 'in:revenue,court,occupancy']]);
         $data = $this->reportData($request);
         $type = $request->query('type', 'revenue');
 
@@ -30,17 +32,18 @@ class AdminReportController extends Controller
             default => [['Kỳ', 'Số đơn', 'Doanh thu'], $data['revenue']->map(fn ($row) => [$row['period'], $row['bookings'], $row['revenue']])],
         };
 
-        $fileName = "bao-cao-{$type}-{$data['from']->format('Ymd')}-{$data['to']->format('Ymd')}.csv";
+        $fileName = "bao-cao-{$type}-{$data['from']->format('Ymd')}-{$data['to']->format('Ymd')}.xlsx";
+        $path = tempnam(sys_get_temp_dir(), 'gosport-report-');
+        try {
+            $excel->write($path, $header, $rows);
 
-        return response()->streamDownload(function () use ($header, $rows) {
-            $output = fopen('php://output', 'w');
-            fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, $header);
-            foreach ($rows as $row) {
-                fputcsv($output, $row);
-            }
-            fclose($output);
-        }, $fileName, ['Content-Type' => 'text/csv; charset=UTF-8']);
+            return response()->download($path, $fileName, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ])->deleteFileAfterSend(true);
+        } catch (\Throwable $error) {
+            unlink($path);
+            throw $error;
+        }
     }
 
     private function reportData(Request $request): array
@@ -64,6 +67,7 @@ class AdminReportController extends Controller
             'to' => $to,
             'group' => $group,
             'venues' => $venues,
+            'venueComparison' => $this->reportService->compareVenues($venues, $from, $to),
             'venue' => $venue,
             'occupancyVenue' => $occupancyVenue,
             'revenue' => $this->reportService->revenue($venueIds, $from, $to, $group),
