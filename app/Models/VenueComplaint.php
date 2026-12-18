@@ -46,4 +46,9 @@ class VenueComplaint extends Model
     {
         return $this->hasMany(VenueComplaintRecipient::class);
     }
+
+    public function history(): HasMany
+    {
+        return $this->hasMany(VenueComplaintHistory::class)->with('actor')->latest();
+    }
 }
