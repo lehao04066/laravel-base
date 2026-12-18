@@ -29,7 +29,7 @@ class OwnerDashboardController extends Controller
             'to' => ['nullable', 'date'],
         ]);
 
-        $venues = Venue::where('owner_id', Auth::id())
+        $venues = Venue::whereIn('id', Auth::user()->managedVenueIds())
             ->withCount(['courts' => fn ($query) => $query->where('is_active', true)])
             ->orderBy('name')->get();
         $ownedVenueIds = $venues->modelKeys();
@@ -149,7 +149,7 @@ class OwnerDashboardController extends Controller
 
     public function showVenue(int $venueId): View
     {
-        $venue = Venue::where('owner_id', Auth::id())
+        $venue = Venue::whereIn('id', Auth::user()->managedVenueIds())
             ->with(['courts' => fn ($query) => $query->orderBy('court_number')])->findOrFail($venueId);
         $venueIds = [$venue->id];
         $bookings = Booking::where('venue_id', $venue->id)->whereIn('status', self::BOOKED_STATUSES);
@@ -182,7 +182,7 @@ class OwnerDashboardController extends Controller
         $end = Carbon::parse($data['period_end'])->endOfDay();
 
         $statement = DB::transaction(function () use ($data, $start, $end) {
-            $venue = Venue::where('owner_id', Auth::id())->whereKey($data['venue_id'])
+            $venue = Venue::whereIn('id', Auth::user()->managedVenueIds())->whereKey($data['venue_id'])
                 ->lockForUpdate()->firstOrFail();
             $existing = VenueFinancialStatement::where('venue_id', $venue->id)
                 ->whereDate('period_start', $start)->whereDate('period_end', $end)->first();
@@ -206,7 +206,7 @@ class OwnerDashboardController extends Controller
 
             $gross = (float) (clone $payments)->sum('pt.amount');
             $refundTotal = (float) (clone $refunds)->sum('r.amount');
-            $feeRate = 5.00;
+            $feeRate = min(100, max(0, (float) config('platform.fee_rate_percent', 5)));
             $feeBase = max(0, $gross - $refundTotal);
             $platformFee = round($feeBase * $feeRate / 100, 0);
             $ownerNet = $gross - $refundTotal - $platformFee;
@@ -233,9 +233,11 @@ class OwnerDashboardController extends Controller
             return back()->with('error', 'Khoảng ngày này chồng lấn với bảng kê đã tạo cho cụm sân. Không tạo bảng kê để tránh tính trùng doanh thu.');
         }
 
+        $configuredFeeRate = min(100, max(0, (float) config('platform.fee_rate_percent', 5)));
+
         return redirect()->route('owner.dashboard')->with(
             'success', $statement['created']
-                ? 'Đã tạo bảng kê đối soát. Phí vận hành nền tảng 5% đã được khấu trừ.'
+                ? 'Đã tạo bảng kê đối soát. Phí vận hành nền tảng '.rtrim(rtrim(number_format($configuredFeeRate, 2, '.', ''), '0'), '.').'% đã được khấu trừ.'
                 : 'Bảng kê cho cụm sân và kỳ này đã tồn tại; hệ thống không tạo trùng.'
         );
     }
@@ -250,7 +252,7 @@ class OwnerDashboardController extends Controller
 
         $result = DB::transaction(function () use ($statement, $data) {
             $locked = VenueFinancialStatement::whereKey($statement->id)
-                ->whereHas('venue', fn ($query) => $query->where('owner_id', Auth::id()))
+                ->whereHas('venue', fn ($query) => $query->whereIn('venues.id', Auth::user()->managedVenueIds()))
                 ->lockForUpdate()->firstOrFail();
             $existing = VenueWithdrawal::where('venue_financial_statement_id', $locked->id)->first();
             if ($existing) return ['created' => false, 'withdrawal' => $existing];

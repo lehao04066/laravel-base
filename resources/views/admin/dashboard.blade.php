@@ -32,13 +32,13 @@
     </div>
 
     <!-- 4 Core Executive Metric Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-5">
         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
             <div class="flex items-start justify-between">
                 <div>
-                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Tổng Doanh Thu Đặt Sân</span>
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Doanh Thu Đã Thu (Sau Hoàn)</span>
                     <h3 class="font-headline text-2xl font-extrabold text-slate-900 mt-1">{{ number_format($totalRevenue, 0, ',', '.') }} <span class="text-sm text-blue-600 font-bold">đ</span></h3>
-                    <p class="text-xs text-slate-400 mt-0.5">Từ các đơn đặt đã xác nhận</p>
+                    <p class="text-xs text-slate-400 mt-0.5">Cộng giao dịch thành công, trừ tiền đã hoàn</p>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
                     <span class="material-symbols-outlined">payments</span>
@@ -105,6 +105,17 @@
                 <span class="text-slate-400">Thảm thi đấu</span>
             </div>
         </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+            <div class="flex items-start justify-between">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Khách Hàng Mới 30 Ngày</span>
+                    <h3 class="font-headline text-2xl font-extrabold text-violet-600 mt-1">{{ $newCustomersCount }} <span class="text-sm font-bold">khách</span></h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Tài khoản khách đăng ký gần đây</p>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center text-violet-600"><span class="material-symbols-outlined">person_add</span></div>
+            </div>
+            <div class="mt-4 border-t border-slate-100 pt-3 text-xs font-bold text-violet-700">Chỉ tính tài khoản khách hàng</div>
+        </div>
     </div>
 
     <!-- Facility Matrix -->
@@ -129,6 +140,7 @@
                         <th class="py-3 px-6">Tên Cụm Sân</th>
                         <th class="py-3 px-6">Địa Chỉ</th>
                         <th class="py-3 px-6 text-center">Quy Mô Sân Con</th>
+                        <th class="py-3 px-6 text-right">Doanh Thu Đã Thu</th>
                         <th class="py-3 px-6 text-center">Giờ Mở Cửa</th>
                         <th class="py-3 px-6 text-center">Trạng Thái</th>
                         <th class="py-3 px-6 text-right">Quản Lý</th>
@@ -147,6 +159,7 @@
                             <td class="py-3.5 px-6 text-center">
                                 <span class="px-2.5 py-1 rounded-full font-bold bg-blue-50 text-blue-700">{{ $v->courts_count }} Sân</span>
                             </td>
+                            <td class="py-3.5 px-6 text-right font-bold text-emerald-700">{{ number_format((float) $v->paid_revenue, 0, ',', '.') }} đ</td>
                             <td class="py-3.5 px-6 text-center font-mono">{{ substr($v->opening_time, 0, 5) }} - {{ substr($v->closing_time, 0, 5) }}</td>
                             <td class="py-3.5 px-6 text-center">
                                 @if($v->is_active)
@@ -165,7 +178,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="py-8 text-center text-slate-400">Chưa có cụm sân nào.</td>
+                            <td colspan="7" class="py-8 text-center text-slate-400">Chưa có cụm sân nào.</td>
                         </tr>
                     @endforelse
                 </tbody>
