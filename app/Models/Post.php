@@ -7,8 +7,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Post extends Model
 {
+    public const KINDS = ['news' => 'Tin tức', 'banner' => 'Banner', 'about' => 'Giới thiệu', 'faq' => 'FAQ', 'terms' => 'Điều khoản sử dụng'];
+
+    public function scopePublished($query)
+    {
+        return $query->where('is_published', true)->where(fn ($dates) => $dates->whereNull('published_at')->orWhere('published_at', '<=', now()));
+    }
+
     protected $fillable = [
-        'title', 'slug', 'post_category_id', 'summary', 'content',
+        'kind', 'title', 'slug', 'post_category_id', 'summary', 'content',
         'thumbnail', 'is_published', 'published_at',
     ];
 

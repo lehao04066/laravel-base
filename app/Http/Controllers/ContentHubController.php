@@ -11,10 +11,8 @@ class ContentHubController extends Controller
     public function index(Request $request)
     {
         $query = Post::with('category')
-            ->where('is_published', true)
-            ->where(function ($builder) {
-                $builder->whereNull('published_at')->orWhere('published_at', '<=', now());
-            })
+            ->published()
+            ->where('kind', '!=', 'terms')
             ->latest('published_at');
 
         if ($request->filled('q')) {
@@ -31,7 +29,7 @@ class ContentHubController extends Controller
         }
 
         $posts = $query->paginate(6)->withQueryString();
-        $categories = PostCategory::withCount(['posts' => fn ($post) => $post->where('is_published', true)])
+        $categories = PostCategory::withCount(['posts' => fn ($post) => $post->published()])
             ->orderBy('name')->get();
 
         return view('customer.hub', compact('posts', 'categories'));
@@ -43,11 +41,19 @@ class ContentHubController extends Controller
         $post->load('category');
 
         $relatedPosts = Post::with('category')
-            ->where('is_published', true)
+            ->published()
+            ->where('kind', '!=', 'terms')
             ->whereKeyNot($post->id)
             ->when($post->post_category_id, fn ($query) => $query->where('post_category_id', $post->post_category_id))
             ->latest('published_at')->take(3)->get();
 
         return view('customer.hub_detail', compact('post', 'relatedPosts'));
+    }
+
+    public function terms()
+    {
+        $terms = Post::query()->published()->where('kind', 'terms')->latest('published_at')->latest('id')->first();
+
+        return view('customer.terms', compact('terms'));
     }
 }
