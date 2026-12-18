@@ -12,6 +12,9 @@ return [
 
     'cancellation' => [
         'cutoff_hours' => (int) env('BOOKING_CANCEL_CUTOFF_HOURS', 24),
+        // Hủy trước mốc trên được hoàn theo refund_percentage; hủy sau mốc
+        // có thể hoàn một phần hoặc 0% tùy chính sách của hệ thống.
+        'late_refund_percentage' => (float) env('BOOKING_LATE_REFUND_PERCENT', 0),
         'refund_percentage' => (float) env('BOOKING_REFUND_PERCENT', 100),
     ],
 ];

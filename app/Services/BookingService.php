@@ -704,7 +704,8 @@ class BookingService
             ->first();
 
         $cutoffHours = max(0, (int) config('booking.cancellation.cutoff_hours', 24));
-        $refundPercentage = min(100, max(0, (float) config('booking.cancellation.refund_percentage', 100)));
+        $fullRefundPercentage = min(100, max(0, (float) config('booking.cancellation.refund_percentage', 100)));
+        $lateRefundPercentage = min(100, max(0, (float) config('booking.cancellation.late_refund_percentage', 0)));
 
         if (!$startsAt) {
             return [
@@ -712,6 +713,8 @@ class BookingService
                 'refund_eligible' => false,
                 'refund_percentage' => 0,
                 'cutoff_hours' => $cutoffHours,
+                'full_refund_percentage' => $fullRefundPercentage,
+                'late_refund_percentage' => $lateRefundPercentage,
                 'starts_at' => null,
                 'message' => 'Không thể xác định khung giờ để kiểm tra điều kiện hủy.',
             ];
@@ -719,19 +722,25 @@ class BookingService
 
         $now = now();
         $canCancel = $startsAt->gt($now);
-        $refundEligible = $canCancel && $startsAt->gte($now->copy()->addHours($cutoffHours));
+        $fullRefundEligible = $canCancel && $startsAt->gte($now->copy()->addHours($cutoffHours));
+        $refundPercentage = $fullRefundEligible ? $fullRefundPercentage : $lateRefundPercentage;
+        $refundEligible = $canCancel && $refundPercentage > 0;
 
         return [
             'can_cancel' => $canCancel,
             'refund_eligible' => $refundEligible,
             'refund_percentage' => $refundEligible ? $refundPercentage : 0,
             'cutoff_hours' => $cutoffHours,
+            'full_refund_percentage' => $fullRefundPercentage,
+            'late_refund_percentage' => $lateRefundPercentage,
             'starts_at' => $startsAt,
             'message' => !$canCancel
                 ? 'Không thể hủy sau khi khung giờ đã bắt đầu.'
-                : ($refundEligible
-                    ? "Nếu hủy ngay, khoản đã thanh toán sẽ được hoàn {$refundPercentage}%.":
-                    "Có thể hủy, nhưng do hủy trong vòng {$cutoffHours} giờ trước giờ bắt đầu nên không được hoàn tiền."),
+                : ($fullRefundEligible
+                    ? "Nếu hủy trước {$cutoffHours} giờ, khoản đã thanh toán sẽ được hoàn {$fullRefundPercentage}%."
+                    : ($lateRefundPercentage > 0
+                        ? "Có thể hủy, nhưng do hủy trong vòng {$cutoffHours} giờ trước giờ bắt đầu nên chỉ được hoàn {$lateRefundPercentage}%."
+                        : "Có thể hủy, nhưng do hủy trong vòng {$cutoffHours} giờ trước giờ bắt đầu nên không được hoàn tiền.")),
         ];
     }
 
