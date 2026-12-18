@@ -72,7 +72,7 @@
                     @foreach($booking->items as $item)
                         <tr>
                             <td>{{ $item->court?->name ?? 'Sân con' }}</td>
-                            <td>{{ substr($item->start_time, 0, 5) }} – {{ substr($item->end_time, 0, 5) }}</td>
+                            <td>{{ \App\Support\CourtTime::display($item->start_time) }} – {{ \App\Support\CourtTime::display($item->end_time) }}</td>
                             <td class="right">{{ $item->duration_minutes }} phút</td>
                             <td class="right">{{ number_format((float) $item->amount, 0, ',', '.') }} đ</td>
                         </tr>

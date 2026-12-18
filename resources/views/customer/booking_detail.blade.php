@@ -68,7 +68,7 @@
                     @foreach($booking->items as $item)
                         <div class="text-xs text-slate-700 flex justify-between">
                             <span>{{ $item->court->name ?? 'Sân' }}:</span>
-                            <strong>{{ substr($item->start_time, 0, 5) }} - {{ substr($item->end_time, 0, 5) }}</strong>
+                            <strong>{{ \App\Support\CourtTime::display($item->start_time) }} - {{ \App\Support\CourtTime::display($item->end_time) }}</strong>
                         </div>
                     @endforeach
                 </div>
@@ -180,10 +180,15 @@
                     Xem / in biên nhận điện tử
                 </a>
             @endif
-            @if($remainingAmount > 0 && ! $holdExpired && ! in_array($booking->status, ['cancelled', 'expired'], true) && (!$pendingGateway || in_array($pendingGateway, ['vnpay', 'vietqr'], true)))
+            @if($remainingAmount > 0 && ! $holdExpired && ! in_array($booking->status, ['cancelled', 'expired'], true) && (!$pendingGateway || in_array($pendingGateway, ['vnpay', 'vietqr', 'momo', 'zalopay'], true)))
                 @if($pendingGateway === 'vietqr')
                     <p class="pt-3 text-xs text-amber-700">Chuyển sang VNPay sẽ hủy hiệu lực giao dịch VietQR đang chờ. Nếu bạn đã chuyển khoản, vui lòng chờ đối soát và không thanh toán lại.</p>
                 @endif
+                @if($pendingGateway === 'momo')
+                    <form method="POST" action="{{ route('my-bookings.momo', $booking->booking_code) }}" class="pt-3">@csrf<button class="w-full rounded-xl bg-pink-600 px-5 py-3 text-sm font-bold text-white hover:bg-pink-700">Tiếp tục thanh toán qua MoMo · {{ number_format($pendingPaymentAmount ?: $remainingAmount, 0, ',', '.') }} đ</button></form>
+                @elseif($pendingGateway === 'zalopay')
+                    <form method="POST" action="{{ route('my-bookings.zalopay', $booking->booking_code) }}" class="pt-3">@csrf<button class="w-full rounded-xl bg-cyan-700 px-5 py-3 text-sm font-bold text-white hover:bg-cyan-800">Tiếp tục thanh toán qua ZaloPay · {{ number_format($pendingPaymentAmount ?: $remainingAmount, 0, ',', '.') }} đ</button></form>
+                @else
                 <form id="booking-vnpay-form" method="POST" action="{{ route('my-bookings.vnpay', $booking->booking_code) }}" class="pt-3">
                     @csrf
                     @php
@@ -196,6 +201,13 @@
                     @endphp
                     <button class="w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">{{ $vnpayLabel }} · {{ number_format($vnpayAmount, 0, ',', '.') }} đ</button>
                 </form>
+                    @if(! $pendingGateway)
+                        <div class="grid gap-2 pt-2 sm:grid-cols-2">
+                            <form method="POST" action="{{ route('my-bookings.momo', $booking->booking_code) }}">@csrf<button class="w-full rounded-xl bg-pink-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-pink-700">Thanh toán bằng MoMo</button></form>
+                            <form method="POST" action="{{ route('my-bookings.zalopay', $booking->booking_code) }}">@csrf<button class="w-full rounded-xl bg-cyan-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-cyan-800">Thanh toán bằng ZaloPay</button></form>
+                        </div>
+                    @endif
+                @endif
             @endif
             <div class="pt-2 border-t border-slate-200 flex justify-between text-sm">
                 <strong class="text-slate-900">Tổng thanh toán:</strong>
@@ -219,11 +231,11 @@
             </div>
         @endif
 
-        @if(in_array($booking->status, ['checked_in', 'completed']))
+        @if($booking->status === 'completed')
             <div class="rounded-2xl border border-amber-200 bg-amber-50 p-6">
                 <h3 class="font-bold text-amber-900">Đánh giá trải nghiệm sân</h3>
                 @if($booking->review)
-                    <p class="mt-2 text-sm text-amber-800">Bạn đã đánh giá {{ $booking->review->rating }}/5 sao. Đánh giá đang {{ $booking->review->is_approved ? 'được hiển thị' : 'chờ duyệt' }}.</p>
+                    <p class="mt-2 text-sm text-amber-800">Bạn đã đánh giá {{ $booking->review->rating }}/5 sao. Đánh giá đang {{ $booking->review->is_approved ? 'được hiển thị' : ($booking->review->hidden_at ? 'được ẩn' : 'chờ duyệt') }}.</p>
                 @else
                     <form method="POST" action="{{ route('my-bookings.review', $booking->booking_code) }}" class="mt-4 space-y-3" novalidate>
                         @csrf

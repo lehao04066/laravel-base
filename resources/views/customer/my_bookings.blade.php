@@ -117,7 +117,7 @@
                                     <span class="material-symbols-outlined text-sm text-blue-600">check_circle</span>
                                     <div>
                                         <strong class="text-slate-800">{{ $item->court->name ?? 'Sân con' }}</strong>
-                                        <span class="text-slate-500 block">{{ substr($item->start_time, 0, 5) }} - {{ substr($item->end_time, 0, 5) }} ({{ $item->duration_minutes }} phút)</span>
+                                        <span class="text-slate-500 block">{{ \App\Support\CourtTime::display($item->start_time) }} - {{ \App\Support\CourtTime::display($item->end_time) }} ({{ $item->duration_minutes }} phút)</span>
                                     </div>
                                 </div>
                                 <span class="font-bold text-slate-800">{{ number_format($item->amount, 0, ',', '.') }} đ</span>

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Booking;
 use App\Models\CheckIn;
+use App\Support\CourtTime;
 use Illuminate\Support\Facades\DB;
 
 class CheckInService
@@ -14,38 +15,48 @@ class CheckInService
     public function verifyAndCheckIn(string $ticketCode, ?int $staffId = null, string $method = 'staff_manual', ?array $venueIds = null): array
     {
         $ticketCode = trim($ticketCode);
-        $booking = Booking::with(['items', 'user', 'venue'])
-            ->when($venueIds !== null, fn ($query) => $query->whereIn('venue_id', $venueIds))
-            ->where(function ($query) use ($ticketCode) {
-                $query->where('booking_code', strtoupper($ticketCode))
-                    ->orWhere('check_in_token', $ticketCode);
-            })
-            ->first();
 
-        if (! $booking) {
-            return ['success' => false, 'message' => 'Mã vé hoặc mã QR không tồn tại.'];
-        }
+        return DB::transaction(function () use ($ticketCode, $staffId, $method, $venueIds) {
+            $booking = Booking::with(['items', 'user', 'venue'])
+                ->when($venueIds !== null, fn ($query) => $query->whereIn('venue_id', $venueIds))
+                ->where(function ($query) use ($ticketCode) {
+                    $query->where('booking_code', strtoupper($ticketCode))
+                        ->orWhere('check_in_token', $ticketCode);
+                })
+                ->lockForUpdate()
+                ->first();
 
-        if ($booking->payment_status !== 'paid') {
-            return ['success' => false, 'message' => 'Đơn cần được thanh toán đủ trước khi check-in.', 'booking' => $booking];
-        }
+            if (! $booking) {
+                return ['success' => false, 'message' => 'Mã vé hoặc mã QR không tồn tại.'];
+            }
 
-        if ($booking->status === 'checked_in') {
-            $checkIn = CheckIn::where('booking_id', $booking->id)->latest('check_in_time')->first();
+            if ($booking->payment_status !== 'paid') {
+                return ['success' => false, 'message' => 'Đơn cần được thanh toán đủ trước khi check-in.', 'booking' => $booking];
+            }
 
-            return [
-                'success' => false,
-                'message' => 'Đơn này đã được check-in trước đó.',
-                'booking' => $booking,
-                'check_in' => $checkIn,
-            ];
-        }
+            if ($booking->status === 'checked_in') {
+                $checkIn = CheckIn::where('booking_id', $booking->id)->latest('check_in_time')->first();
 
-        if ($booking->status !== 'confirmed') {
-            return ['success' => false, 'message' => 'Đơn phải ở trạng thái Đã xác nhận mới được check-in.', 'booking' => $booking];
-        }
+                return [
+                    'success' => false,
+                    'message' => 'Đơn này đã được check-in trước đó.',
+                    'booking' => $booking,
+                    'check_in' => $checkIn,
+                ];
+            }
 
-        return DB::transaction(function () use ($booking, $staffId, $method) {
+            if ($booking->status !== 'confirmed') {
+                return ['success' => false, 'message' => 'Đơn phải ở trạng thái Đã xác nhận mới được check-in.', 'booking' => $booking];
+            }
+
+            $firstItem = $booking->items->sortBy('start_time')->first();
+            $startsToday = $firstItem && CourtTime::at(
+                $booking->booking_date->toDateString(), (string) $firstItem->start_time
+            )->isToday();
+            if (! $startsToday) {
+                return ['success' => false, 'message' => 'Chỉ được check-in vào ngày đặt sân.', 'booking' => $booking];
+            }
+
             $checkIns = [];
             foreach ($booking->items as $item) {
                 $checkIns[] = CheckIn::updateOrCreate(

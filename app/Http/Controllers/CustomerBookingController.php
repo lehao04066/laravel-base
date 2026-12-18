@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
-use App\Models\Review;
 use App\Models\PaymentTransaction;
 use App\Services\BookingNotifier;
 use App\Services\BookingService;
@@ -11,6 +10,7 @@ use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class CustomerBookingController extends Controller
 {
@@ -117,15 +117,6 @@ class CustomerBookingController extends Controller
 
     public function submitReview(Request $request, string|int $id)
     {
-        $booking = Booking::with('venue')
-            ->where(is_numeric($id) ? 'id' : 'booking_code', $id)
-            ->where('user_id', Auth::id())
-            ->firstOrFail();
-
-        if (! in_array($booking->status, ['checked_in', 'completed'], true)) {
-            return back()->with('error', 'Bạn chỉ có thể đánh giá sau khi đã chơi xong.');
-        }
-
         $data = $request->validate([
             'rating' => ['required', 'integer', 'between:1,5'],
             'comment' => ['required', 'string', 'min:5', 'max:1000'],
@@ -136,12 +127,20 @@ class CustomerBookingController extends Controller
             'comment.max' => 'Nội dung đánh giá không được vượt quá 1.000 ký tự.',
         ]);
 
-        Review::updateOrCreate(
-            ['booking_id' => $booking->id, 'user_id' => Auth::id()],
-            ['venue_id' => $booking->venue_id, 'rating' => $data['rating'], 'comment' => $data['comment'], 'is_approved' => false]
-        );
+        return DB::transaction(function () use ($id, $data) {
+            $booking = Booking::where(is_numeric($id) ? 'id' : 'booking_code', $id)
+                ->where('user_id', Auth::id())->lockForUpdate()->firstOrFail();
+            if ($booking->status !== 'completed') {
+                return back()->with('error', 'Bạn chỉ có thể đánh giá sau khi đã chơi xong.');
+            }
+            if ($booking->review()->exists()) {
+                return back()->with('error', 'Đơn này đã được đánh giá.');
+            }
+            $booking->review()->create(['user_id' => Auth::id(), 'venue_id' => $booking->venue_id,
+                'rating' => $data['rating'], 'comment' => $data['comment'], 'is_approved' => false]);
 
-        return back()->with('success', 'Đã gửi đánh giá. Đánh giá sẽ hiển thị sau khi được duyệt.');
+            return back()->with('success', 'Đã gửi đánh giá. Đánh giá sẽ hiển thị sau khi được duyệt.');
+        });
     }
 
     public function qr(string|int $id)
@@ -153,7 +152,7 @@ class CustomerBookingController extends Controller
             ->whereNotNull('check_in_token')
             ->firstOrFail();
 
-        $result = (new PngWriter())->write(new QrCode(
+        $result = (new PngWriter)->write(new QrCode(
             data: $booking->check_in_token,
             size: 260,
             margin: 12,
@@ -177,7 +176,7 @@ class CustomerBookingController extends Controller
             'reason.required' => 'Vui lòng nhập lý do hủy đặt sân.',
         ]);
 
-        $result = $this->bookingService->cancelBooking($booking, Auth::user(), 'Khách hàng hủy: ' . $request->reason);
+        $result = $this->bookingService->cancelBooking($booking, Auth::user(), 'Khách hàng hủy: '.$request->reason);
 
         if ($result['success']) {
             $notifier->toVenueAdmins($booking, 'booking_cancelled', "Khách đã hủy đơn {$booking->booking_code}: {$request->reason}");
