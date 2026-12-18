@@ -3,6 +3,12 @@
 @section('title', 'Khám Phá Cụm Sân Cầu Lông GoSport - Đặt Sân Trực Tuyến')
 
 @section('content')
+@foreach($banners as $banner)
+    <a href="{{ route('hub.show', $banner->slug) }}" class="relative block min-h-40 overflow-hidden bg-slate-900">
+        <img src="{{ $banner->thumbnail }}" alt="" class="h-40 w-full object-cover opacity-70">
+        <span class="absolute bottom-4 left-6 rounded bg-slate-900/80 px-3 py-1 text-lg font-bold text-white">{{ $banner->title }}</span>
+    </a>
+@endforeach
 <section class="relative isolate overflow-hidden px-4 py-14 text-white sm:px-6 sm:py-16 lg:px-8">
     <img src="https://images.unsplash.com/photo-1775993167393-f2add1f8eec2?w=2200&auto=format&fit=crop&q=85" alt="Sân cầu lông trong nhà" class="absolute inset-0 -z-20 h-full w-full object-cover object-center">
     <div class="absolute inset-0 -z-10 bg-gradient-to-b from-slate-950/80 via-blue-950/85 to-slate-950/95"></div>
@@ -44,6 +50,13 @@
                     </label>
                 </div>
 
+                @if($amenities->isNotEmpty())
+                    <fieldset><legend class="text-sm font-semibold text-slate-700">Tiện ích cần có</legend>
+                        @foreach($amenities as $amenity)
+                            <label class="mr-3 text-sm text-slate-700"><input type="checkbox" name="amenities[]" value="{{ $amenity->id }}" @checked(in_array($amenity->id, (array)request('amenities', [])))> {{ $amenity->name }}</label>
+                        @endforeach
+                    </fieldset>
+                @endif
                 <div class="grid gap-3 rounded-2xl bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto_auto] lg:items-end">
                     <label class="text-xs font-semibold text-slate-600">Ngày chơi
                         <input type="date" name="date" value="{{ request('date') }}" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
@@ -75,6 +88,17 @@
 
     @if($venues->isEmpty())
         <div class="rounded-3xl border border-slate-200 bg-white p-12 text-center"><span class="material-symbols-outlined mb-3 text-5xl text-slate-300">{{ $favoritesOnly ? 'favorite' : 'search_off' }}</span><h3 class="text-lg font-bold text-slate-800">{{ $favoritesOnly ? 'Bạn chưa lưu cụm sân nào' : 'Không tìm thấy cụm sân phù hợp' }}</h3><p class="mt-1 text-xs text-slate-500">{{ $favoritesOnly ? 'Mở danh sách sân và bấm biểu tượng trái tim để lưu.' : 'Thử đổi khu vực, giá hoặc khung giờ khác.' }}</p><a href="{{ $favoritesOnly ? route('explore') : route('explore') }}" class="mt-4 inline-block rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white">{{ $favoritesOnly ? 'Khám phá sân' : 'Xóa bộ lọc' }}</a></div>
+        @foreach(['Khung giờ gần nhất cùng ngày' => $suggestions, 'Cụm sân gần nhất còn trống đúng giờ' => $nearbySuggestions] as $heading => $offers)
+            @if($offers->isNotEmpty())
+                <h3 class="mt-5 font-bold">{{ $heading }}</h3>
+                @foreach($offers as $offer)
+                    <a class="block py-2 text-blue-700" href="{{ route('venues.show', ['slug' => $offer['venue']->slug, 'date' => request('date')]) }}">
+                        {{ $offer['venue']->name }} · {{ $offer['from'] }}–{{ $offer['to'] }} · {{ number_format($offer['rate'], 0, ',', '.') }} đ/giờ
+                        @isset($offer['km']) · {{ number_format($offer['km'], 1) }} km @endisset
+                    </a>
+                @endforeach
+            @endif
+        @endforeach
     @else
         <div class="grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
             @foreach($venues as $venue)
@@ -101,6 +125,9 @@
                     </div>
                     <div class="flex flex-1 flex-col justify-between p-6"><div><h3 class="font-headline text-xl font-bold text-slate-900 transition group-hover:text-blue-600"><a href="{{ route('venues.show', $venue->slug) }}">{{ $venue->name }}</a></h3><p class="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{{ $venue->description ?? $venue->address }}</p><p class="mt-2 flex items-center gap-1 text-[11px] text-slate-400"><span class="material-symbols-outlined text-xs">pin_drop</span>{{ $venue->address }}</p>
                         @if(request('date') && request('start_time') && request('end_time'))<p class="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">Có {{ $venue->courts->count() }} sân trống · {{ request('date') }} · {{ request('start_time') }}–{{ request('end_time') }}</p>@endif
+                        @if($venue->latitude !== null && $venue->longitude !== null)
+                            <a class="text-sm text-blue-700" href="https://www.google.com/maps/search/?api=1&amp;query={{ $venue->latitude }},{{ $venue->longitude }}" target="_blank" rel="noopener">Xem vị trí trên bản đồ</a>
+                        @endif
                     </div><div class="mt-6 flex items-center justify-between border-t border-slate-100 pt-4"><div><span class="block text-[11px] font-medium text-slate-400">Giá thấp nhất</span><div class="flex items-baseline gap-1"><span class="font-headline text-lg font-extrabold text-blue-600">{{ number_format($venue->min_hourly_price ?? 150000, 0, ',', '.') }}đ</span><span class="text-[11px] text-slate-500">/giờ</span></div></div><a href="{{ route('venues.show', ['slug' => $venue->slug, 'date' => request('date')]) }}" class="flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-500/20 transition hover:bg-blue-700"><span>Chọn giờ sân</span><span class="material-symbols-outlined text-sm">chevron_right</span></a></div></div>
                 </article>
             @endforeach
