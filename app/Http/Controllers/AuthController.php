@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Models\PendingRegistration;
+use App\Services\RegistrationOtpDelivery;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -107,36 +110,144 @@ class AuthController extends Controller
         return view('auth.register');
     }
 
-    public function register(Request $request)
+    public function register(Request $request, RegistrationOtpDelivery $otpDelivery)
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
-            'phone' => ['required', 'string', 'regex:/^[0-9]{10,11}$/', 'unique:users'],
-            'password' => ['required', 'confirmed', Password::min(6)],
+            'email' => ['nullable', 'required_without:phone', 'string', 'email', 'max:255', 'unique:users,email'],
+            'phone' => ['nullable', 'required_without:email', 'string', 'regex:/^[0-9]{10,11}$/', 'unique:users,phone'],
+            'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()->symbols()],
         ], [
             'name.required' => 'Vui lòng nhập họ và tên.',
-            'email.required' => 'Vui lòng nhập email.',
+            'email.required_without' => 'Vui lòng nhập email hoặc số điện thoại.',
             'email.unique' => 'Email này đã được đăng ký tài khoản.',
-            'phone.required' => 'Vui lòng nhập số điện thoại.',
+            'phone.required_without' => 'Vui lòng nhập email hoặc số điện thoại.',
             'phone.unique' => 'Số điện thoại này đã được sử dụng.',
             'phone.regex' => 'Số điện thoại không đúng định dạng (10-11 chữ số).',
             'password.required' => 'Vui lòng nhập mật khẩu.',
-            'password.min' => 'Mật khẩu phải từ 6 ký tự trở lên.',
+            'password.min' => 'Mật khẩu phải có ít nhất 8 ký tự.',
+            'password.mixed' => 'Mật khẩu phải có cả chữ hoa và chữ thường.',
+            'password.numbers' => 'Mật khẩu phải có ít nhất một chữ số.',
+            'password.symbols' => 'Mật khẩu phải có ít nhất một ký tự đặc biệt.',
             'password.confirmed' => 'Xác nhận mật khẩu không trùng khớp.',
         ]);
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'phone' => $validated['phone'],
-            'password' => Hash::make($validated['password']),
-            'role' => 'client',
+        $channel = ! empty($validated['email']) ? 'email' : 'sms';
+        $destination = $channel === 'email'
+            ? Str::lower(trim($validated['email']))
+            : trim($validated['phone']);
+        $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $pending = PendingRegistration::updateOrCreate(
+            ['destination' => $destination],
+            [
+                'channel' => $channel,
+                'name' => $validated['name'],
+                'email' => $validated['email'] ?? null,
+                'phone' => $validated['phone'] ?? null,
+                'password_hash' => Hash::make($validated['password']),
+                'otp_hash' => Hash::make($otp),
+                'attempts' => 0,
+                'expires_at' => now()->addMinutes(max(1, (int) config('auth.registration_otp.expire_minutes', 3))),
+            ]
+        );
+
+        try {
+            $otpDelivery->send($channel, $destination, $otp);
+        } catch (\Throwable $exception) {
+            $pending->delete();
+            report($exception);
+
+            return back()->withErrors([
+                $channel === 'email' ? 'email' : 'phone' => $exception->getMessage(),
+            ])->withInput($request->except(['password', 'password_confirmation']));
+        }
+
+        $request->session()->put('pending_registration_id', $pending->id);
+
+        return redirect()->route('register.otp.form')->with('status', 'Mã xác thực đã được gửi. Hãy nhập mã trong vòng 3 phút.');
+    }
+
+    public function showRegistrationOtp(Request $request)
+    {
+        $pending = PendingRegistration::find($request->session()->get('pending_registration_id'));
+        if (! $pending) {
+            return redirect()->route('register')->withErrors(['email' => 'Vui lòng đăng ký lại để nhận mã xác thực mới.']);
+        }
+
+        $destination = $pending->channel === 'email'
+            ? preg_replace('/(^.).*(@.*$)/', '$1***$2', $pending->destination)
+            : substr($pending->destination, 0, 3).'****'.substr($pending->destination, -3);
+
+        return view('auth.verify-registration-otp', compact('pending', 'destination'));
+    }
+
+    public function verifyRegistrationOtp(Request $request)
+    {
+        $request->validate(['otp' => ['required', 'digits:6']], [
+            'otp.required' => 'Vui lòng nhập mã OTP.',
+            'otp.digits' => 'Mã OTP phải gồm đúng 6 chữ số.',
         ]);
 
-        Auth::login($user);
+        $pendingId = $request->session()->get('pending_registration_id');
+        $result = DB::transaction(function () use ($pendingId, $request) {
+            $pending = PendingRegistration::whereKey($pendingId)->lockForUpdate()->first();
+            if (! $pending) return ['error' => 'Không tìm thấy yêu cầu đăng ký. Vui lòng đăng ký lại.'];
+            if ($pending->expires_at->isPast()) return ['error' => 'Mã OTP đã hết hạn. Hãy yêu cầu gửi mã mới.'];
+            $maxAttempts = max(1, (int) config('auth.registration_otp.max_attempts', 5));
+            if ($pending->attempts >= $maxAttempts) return ['error' => 'Bạn đã nhập sai quá số lần cho phép. Hãy gửi lại mã OTP.'];
+            if (! Hash::check($request->otp, $pending->otp_hash)) {
+                $pending->increment('attempts');
+                return ['error' => 'Mã OTP không đúng.'];
+            }
 
-        return redirect()->route('home')->with('success', 'Đăng ký tài khoản thành viên GoSport thành công!');
+            if (($pending->email && User::where('email', $pending->email)->exists()) || ($pending->phone && User::where('phone', $pending->phone)->exists())) {
+                $pending->delete();
+                return ['error' => 'Email hoặc số điện thoại này vừa được đăng ký. Vui lòng đăng nhập.'];
+            }
+
+            $user = User::create([
+                'name' => $pending->name,
+                'email' => $pending->email,
+                'phone' => $pending->phone,
+                'password' => $pending->password_hash,
+                'role' => 'client',
+                'email_verified_at' => $pending->channel === 'email' ? now() : null,
+            ]);
+            $pending->delete();
+            return ['user' => $user];
+        });
+
+        if (isset($result['error'])) {
+            return back()->withErrors(['otp' => $result['error']]);
+        }
+
+        $request->session()->forget('pending_registration_id');
+        Auth::login($result['user']);
+        $request->session()->regenerate();
+
+        return redirect()->route('home')->with('success', 'Xác thực thành công. Tài khoản GoSport đã được tạo.');
+    }
+
+    public function resendRegistrationOtp(Request $request, RegistrationOtpDelivery $otpDelivery)
+    {
+        $pending = PendingRegistration::find($request->session()->get('pending_registration_id'));
+        if (! $pending) return redirect()->route('register')->withErrors(['email' => 'Vui lòng đăng ký lại để nhận mã OTP.']);
+
+        $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $pending->forceFill([
+            'otp_hash' => Hash::make($otp),
+            'attempts' => 0,
+            'expires_at' => now()->addMinutes(max(1, (int) config('auth.registration_otp.expire_minutes', 3))),
+        ])->save();
+
+        try {
+            $otpDelivery->send($pending->channel, $pending->destination, $otp);
+        } catch (\Throwable $exception) {
+            report($exception);
+            return back()->withErrors(['otp' => $exception->getMessage()]);
+        }
+
+        return back()->with('status', 'Mã OTP mới đã được gửi.');
     }
 
     public function logout(Request $request)

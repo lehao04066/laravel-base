@@ -12,14 +12,8 @@
             </div>
             <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Thành viên mới</span>
             <h1 class="text-3xl font-extrabold text-slate-900 mt-1 font-headline">Đăng Ký Tài Khoản</h1>
-            <p class="text-xs sm:text-sm text-slate-500 mt-2">Đăng ký tài khoản để xem lịch và đặt sân nhanh chóng tại hệ thống cụm sân GoSport.</p>
+            <p class="text-xs sm:text-sm text-slate-500 mt-2">Đăng ký bằng email hoặc số điện thoại. Chỉ cần cung cấp ít nhất một thông tin để dùng khi đăng nhập.</p>
         </div>
-
-        @if($errors->any())
-            <div class="mb-6 p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl text-xs font-medium">
-                {{ $errors->first() }}
-            </div>
-        @endif
 
         <form method="POST" action="{{ route('register') }}" class="space-y-5" novalidate>
             @csrf
@@ -34,7 +28,7 @@
             </div>
 
             <div>
-                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Số điện thoại *</label>
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Số điện thoại</label>
                 <div class="relative">
                     <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">call</span>
                     <input type="text" name="phone" value="{{ old('phone') }}" placeholder="0912345678" class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
@@ -43,7 +37,7 @@
             </div>
 
             <div>
-                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Địa chỉ Email *</label>
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Địa chỉ Email</label>
                 <div class="relative">
                     <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">mail</span>
                     <input type="text" name="email" value="{{ old('email') }}" placeholder="email@example.com" class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
@@ -56,7 +50,7 @@
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mật khẩu *</label>
                     <div class="relative">
                         <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">lock</span>
-                        <input type="password" name="password" placeholder="Tối thiểu 6 ký tự" class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                        <input type="password" name="password" placeholder="Ít nhất 8 ký tự, có hoa, thường, số, ký tự đặc biệt" class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
                     </div>
                     @error('password')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
