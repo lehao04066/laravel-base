@@ -112,13 +112,30 @@
                 <span>CRM &amp; Hội Viên</span>
             </a>
             @if(Auth::user()?->isSuperAdmin())
+                <a class="block px-3 py-2 text-sm" href="{{ route('admin.content.index') }}">Nội dung và banner</a>
+                <a href="{{ route('admin.policies.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.policies.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                    <span class="material-symbols-outlined text-base">policy</span>
+                    <span>Chính sách chung</span>
+                </a>
                 <a href="{{ route('admin.managers.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.managers.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                     <span class="material-symbols-outlined text-base">manage_accounts</span>
                     <span>Admin &amp; Khu Vực</span>
                 </a>
+                <a href="{{ route('admin.role-permissions.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.role-permissions.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                    <span class="material-symbols-outlined text-base">shield_person</span>
+                    <span>Vai Trò &amp; Quyền</span>
+                </a>
                 <a href="{{ route('admin.accounts.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.accounts.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                     <span class="material-symbols-outlined text-base">manage_accounts</span>
                     <span>Quản Lý Tài Khoản</span>
+                </a>
+                <a href="{{ route('admin.catalog.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.catalog.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                    <span class="material-symbols-outlined text-base">category</span>
+                    <span>Danh Mục Hệ Thống</span>
+                </a>
+                <a href="{{ route('admin.notification-templates.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.notification-templates.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                    <span class="material-symbols-outlined text-base">mail</span>
+                    <span>Mẫu Thông Báo</span>
                 </a>
             @endif
 
@@ -132,6 +149,16 @@
                 <span class="material-symbols-outlined text-base">account_balance_wallet</span>
                 <span>Công Nợ</span>
             </a>
+            <a href="{{ route('admin.activity-logs.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.activity-logs.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-base">history</span>
+                <span>Nhật Ký Hoạt Động</span>
+            </a>
+            @if(Auth::user()?->isSuperAdmin())
+                <a href="{{ route('admin.reconciliation.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.reconciliation.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                    <span class="material-symbols-outlined text-base">compare_arrows</span>
+                    <span>Đối Soát Thanh Toán</span>
+                </a>
+            @endif
 
             <a href="{{ route('admin.vouchers.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.vouchers.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                 <span class="material-symbols-outlined text-base">confirmation_number</span>
@@ -193,8 +220,8 @@
             </div>
 
             <div class="flex items-center gap-3">
-                {{-- Chuông thông báo đơn mới / đơn hủy: hỏi server mỗi 10 giây --}}
-                <div x-data="adminNotifications()" x-init="load(); setInterval(() => load(), 10000)" class="relative">
+                {{-- Cập nhật chuông thông báo đơn mới / đơn hủy trong tối đa khoảng 5 giây --}}
+                <div x-data="adminNotifications()" x-init="load(); setInterval(() => { if (document.visibilityState === 'visible') load() }, 5000)" class="relative">
                     <button type="button" @click="open = !open" class="relative p-2 rounded-xl text-slate-600 hover:bg-slate-100">
                         <span class="material-symbols-outlined text-2xl">notifications</span>
                         <span x-show="unread > 0" x-text="unread" class="absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white" style="display: none;"></span>
@@ -230,6 +257,13 @@
                 <div class="p-4 mb-6 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-3 shadow-sm">
                     <span class="material-symbols-outlined text-emerald-600 text-xl">check_circle</span>
                     <span class="font-medium">{{ session('success') }}</span>
+                </div>
+            @endif
+
+            @if(session('warning'))
+                <div class="p-4 mb-6 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex items-center gap-3 shadow-sm" role="status">
+                    <span class="material-symbols-outlined text-amber-600 text-xl">warning</span>
+                    <span class="font-medium">{{ session('warning') }}</span>
                 </div>
             @endif
 

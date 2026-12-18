@@ -1,5 +1,11 @@
 <?php
 
+use App\Http\Middleware\AdminMiddleware;
+use App\Http\Middleware\EnsureActiveUser;
+use App\Http\Middleware\OwnerMiddleware;
+use App\Http\Middleware\StaffMiddleware;
+use App\Http\Middleware\StaffPermission;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,14 +18,16 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->appendToGroup('web', [
-            \App\Http\Middleware\EnsureActiveUser::class,
+            'auth.session',
+            EnsureActiveUser::class,
+            SecurityHeaders::class,
         ]);
 
         $middleware->alias([
-            'admin' => \App\Http\Middleware\AdminMiddleware::class,
-            'staff' => \App\Http\Middleware\StaffMiddleware::class,
-            'owner' => \App\Http\Middleware\OwnerMiddleware::class,
-            'staff.permission' => \App\Http\Middleware\StaffPermission::class,
+            'admin' => AdminMiddleware::class,
+            'staff' => StaffMiddleware::class,
+            'owner' => OwnerMiddleware::class,
+            'staff.permission' => StaffPermission::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
