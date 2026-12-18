@@ -25,6 +25,11 @@ return [
         'decay_seconds' => (int) env('LOGIN_LOCKOUT_SECONDS', 900),
     ],
 
+    'registration_otp' => [
+        'expire_minutes' => (int) env('REGISTRATION_OTP_EXPIRE_MINUTES', 3),
+        'max_attempts' => (int) env('REGISTRATION_OTP_MAX_ATTEMPTS', 5),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Authentication Guards

@@ -115,6 +115,15 @@
                         </div>
                     @endif
 
+                    <div class="mb-5 grid grid-cols-2 gap-3">
+                        <a href="{{ route('social.redirect', ['provider' => 'google']) }}" class="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
+                            <span class="font-bold text-base text-blue-600">G</span> Google
+                        </a>
+                        <a href="{{ route('social.redirect', ['provider' => 'zalo']) }}" class="flex items-center justify-center gap-2 rounded-xl bg-blue-50 px-3 py-3 text-sm font-semibold text-blue-700 hover:bg-blue-100">
+                            <span class="inline-flex h-5 w-5 items-center justify-center rounded bg-blue-600 text-xs font-black text-white">Z</span> Zalo
+                        </a>
+                    </div>
+
                     <form method="POST" action="{{ route('login') }}" class="space-y-4" novalidate>
                         @csrf
                         <input type="hidden" name="auth_form" value="login">
@@ -177,7 +186,7 @@
                             Tài khoản khách hàng
                         </span>
                         <h2 class="text-2xl font-bold text-slate-900 mt-1 font-headline">Đăng ký tài khoản</h2>
-                        <p class="text-xs text-slate-500 mt-1">Đăng ký tài khoản để tìm và đặt sân dễ dàng tại các cụm sân GoSport.</p>
+                        <p class="text-xs text-slate-500 mt-1">Nhập email hoặc số điện thoại (ít nhất một thông tin) để đăng ký tài khoản GoSport.</p>
                     </div>
 
                     <form method="POST" action="{{ route('register') }}" class="space-y-3.5" novalidate>
@@ -193,7 +202,7 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Số điện thoại *</label>
+                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Số điện thoại</label>
                             <div class="relative">
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">call</span>
                                 <input type="text" name="phone" value="{{ old('phone') }}" placeholder="0912345678" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
@@ -202,7 +211,7 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Email *</label>
+                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Email</label>
                             <div class="relative">
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">mail</span>
                                 <input type="text" name="email" value="{{ old('email') }}" placeholder="email@example.com" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
@@ -213,7 +222,7 @@
                         <div class="grid grid-cols-2 gap-2">
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Mật khẩu *</label>
-                                <input type="password" name="password" placeholder="Tối thiểu 6 ký tự" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                                <input type="password" name="password" placeholder="Ít nhất 8 ký tự, có hoa, thường, số, ký tự đặc biệt" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
                                 @if($authForm === 'register' && $errors->has('password'))<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $errors->first('password') }}</p>@endif
                             </div>
                             <div>

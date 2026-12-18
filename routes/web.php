@@ -29,12 +29,13 @@ use App\Http\Controllers\FavoriteVenueController;
 use App\Http\Controllers\MatchHistoryController;
 use App\Http\Controllers\MatchmakingController;
 use App\Http\Controllers\OwnerDashboardController;
-use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\RecurringBookingController;
 use App\Http\Controllers\StaffDeskController;
-use App\Http\Controllers\VnpayController;
+use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\SocialAuthController;
 use App\Http\Controllers\WalletController;
+use App\Http\Controllers\VnpayController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -56,8 +57,16 @@ Route::get('/api/courts/{id}/slots', [CourtBookingController::class, 'getSlotsAp
 // Authentication Routes
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login']);
+Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])->whereIn('provider', ['google', 'zalo'])->name('social.redirect');
+Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])->whereIn('provider', ['google', 'zalo'])->name('social.callback');
+Route::get('/auth/social/verify-email', [SocialAuthController::class, 'showEmailForm'])->name('social.email.form');
+Route::post('/auth/social/verify-email/send', [SocialAuthController::class, 'sendEmailOtp'])->middleware('throttle:3,1')->name('social.email.send');
+Route::post('/auth/social/verify-email', [SocialAuthController::class, 'verifyEmailOtp'])->middleware('throttle:10,1')->name('social.email.verify');
 Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
 Route::post('/register', [AuthController::class, 'register']);
+Route::get('/register/verify-otp', [AuthController::class, 'showRegistrationOtp'])->name('register.otp.form');
+Route::post('/register/verify-otp', [AuthController::class, 'verifyRegistrationOtp'])->middleware('throttle:10,1')->name('register.otp.verify');
+Route::post('/register/resend-otp', [AuthController::class, 'resendRegistrationOtp'])->middleware('throttle:3,1')->name('register.otp.resend');
 Route::get('/forgot-password', [PasswordResetController::class, 'showRequestForm'])->name('password.request');
 Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:5,1')->name('password.email');
 Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
