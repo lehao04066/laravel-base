@@ -19,7 +19,15 @@ class AdminCustomerController extends Controller
             ->paginate(15);
         $noShowCount = Booking::where('user_id', $customer->id)->whereIn('venue_id', $venueIds)->where('status', 'no_show')->count();
         $notes = $customer->customerNotes()->with(['author', 'venue'])
-            ->where(fn ($query) => $query->whereNull('venue_id')->orWhereIn('venue_id', $venueIds))
+            ->where(function ($query) use ($request, $venueIds): void {
+                if ($request->user()->isSuperAdmin()) {
+                    $query->whereNull('venue_id')->orWhereIn('venue_id', $venueIds);
+
+                    return;
+                }
+
+                $query->whereIn('venue_id', $venueIds);
+            })
             ->latest()->get();
         $venues = $this->accessibleVenues()->orderBy('name')->get();
 

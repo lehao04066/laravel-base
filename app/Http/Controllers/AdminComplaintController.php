@@ -16,8 +16,9 @@ class AdminComplaintController extends Controller
         $query = VenueComplaint::query()->with(['user', 'venue', 'respondedBy', 'history'])->latest();
 
         if (! $request->user()->isSuperAdmin()) {
-            $query->whereHas('recipients', fn ($recipients) => $recipients
-                ->where('user_id', $request->user()->id));
+            $query->whereIn('venue_id', $this->accessibleVenueIds())
+                ->whereHas('recipients', fn ($recipients) => $recipients
+                    ->where('user_id', $request->user()->id));
         }
 
         if ($request->filled('venue_id')) {
@@ -79,7 +80,8 @@ class AdminComplaintController extends Controller
         }
 
         abort_unless(
-            $complaint->recipients()->where('user_id', $request->user()->id)->exists(),
+            $request->user()->canManageVenue((int) $complaint->venue_id)
+                && $complaint->recipients()->where('user_id', $request->user()->id)->exists(),
             404
         );
     }

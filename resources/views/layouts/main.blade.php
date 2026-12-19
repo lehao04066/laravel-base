@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="vi" class="h-full bg-slate-50 text-slate-800">
 <head>
-    @stack('metadata')
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'GoSport - Nền Tảng Đặt Sân Cầu Lông Chuyên Nghiệp')</title>
+    @stack('metadata')
 
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
