@@ -22,6 +22,7 @@ use Exception;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -533,7 +534,7 @@ class GoSportCondensedFeatureTest extends TestCase
     }
 
     /**
-     * Test 3: Two concurrent requests on the same court and slot only one can succeed
+     * Burst of competing booking attempts on the same court and slot: only one succeeds.
      */
     public function test_double_booking_same_slot_rejected(): void
     {
@@ -546,22 +547,73 @@ class GoSportCondensedFeatureTest extends TestCase
         ]);
         $this->assertNotNull($booking1);
 
-        // 2. Second booking on the exact same slot must fail
-        $caught = false;
-        try {
-            $bookingService->createBooking($this->client2, $this->venue, $bookingDate, [
-                ['court_id' => $this->court1->id, 'start_time' => '10:00:00', 'end_time' => '11:00:00'],
+        // Exercise a burst of competing customer submissions against the same
+        // court and interval. Every request after the first must be rejected.
+        $contenders = [$this->client2];
+        for ($index = 3; $index <= 20; $index++) {
+            $contenders[] = User::create([
+                'name' => "Client {$index}",
+                'email' => "client{$index}@gosport.vn",
+                'phone' => '091100'.str_pad((string) $index, 4, '0', STR_PAD_LEFT),
+                'password' => 'password123',
+                'role' => 'client',
             ]);
-        } catch (Exception $e) {
-            $caught = true;
-            $this->assertStringContainsString('không khả dụng', $e->getMessage());
         }
 
-        $this->assertTrue($caught, 'Second concurrent booking was expected to be rejected.');
+        foreach ($contenders as $contender) {
+            try {
+                $bookingService->createBooking($contender, $this->venue, $bookingDate, [
+                    ['court_id' => $this->court1->id, 'start_time' => '10:00:00', 'end_time' => '11:00:00'],
+                ]);
+                $this->fail('A competing booking for an occupied court slot should be rejected.');
+            } catch (\App\Exceptions\SlotUnavailable $exception) {
+                $this->assertStringContainsString('không khả dụng', $exception->getMessage());
+            }
+        }
+
         $this->assertEquals(1, Booking::whereDate('booking_date', $bookingDate)->whereHas('items', function ($q) {
             $q->where('court_id', $this->court1->id)
                 ->where('start_time', '10:00:00');
         })->count());
+    }
+
+    public function test_booking_and_admin_calendars_stay_under_two_seconds_for_many_courts(): void
+    {
+        $courtTypeId = $this->court1->court_type_id;
+        for ($number = 3; $number <= 40; $number++) {
+            Court::create([
+                'venue_id' => $this->venue->id,
+                'court_number' => $number,
+                'name' => "Sân {$number}",
+                'court_type_id' => $courtTypeId,
+            ]);
+        }
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $sql = strtolower($query->sql);
+            if (str_contains($sql, 'venue_holidays') || str_contains($sql, 'court_pricing_rules')) {
+                $queries[] = $sql;
+            }
+        });
+
+        $startedAt = microtime(true);
+        $response = $this->get(route('venues.show', $this->venue->slug));
+        $durationSeconds = microtime(true) - $startedAt;
+
+        $response->assertOk();
+        $this->assertLessThan(2.0, $durationSeconds, 'Calendar response exceeded the 2-second target.');
+        $holidayQueries = array_filter($queries, fn (string $sql) => str_contains($sql, 'venue_holidays'));
+        $pricingQueries = array_filter($queries, fn (string $sql) => str_contains($sql, 'court_pricing_rules'));
+        $this->assertLessThanOrEqual(1, count($holidayQueries), 'Holiday lookup should be shared across all courts and slots.');
+        $this->assertLessThanOrEqual(1, count($pricingQueries), 'Pricing rules should be shared across all courts and slots.');
+
+        $adminStartedAt = microtime(true);
+        $this->actingAs($this->admin)
+            ->get(route('admin.schedule.index', ['venue_id' => $this->venue->id]))
+            ->assertOk();
+        $adminDurationSeconds = microtime(true) - $adminStartedAt;
+        $this->assertLessThan(2.0, $adminDurationSeconds, 'Admin schedule response exceeded the 2-second target.');
     }
 
     /**

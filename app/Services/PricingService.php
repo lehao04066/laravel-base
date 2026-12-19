@@ -15,6 +15,13 @@ class PricingService
      */
     public function calculateSlotPrice(Court $court, string $date, string $startTime, string $endTime): array
     {
+        // Calendar pages calculate dozens of slots. Load these shared inputs once
+        // per venue instead of querying holidays and pricing rules for every slot.
+        $venue = $court->relationLoaded('venue')
+            ? $court->getRelation('venue')
+            : $court->load('venue')->getRelation('venue');
+        $venue->loadMissing(['holidays', 'pricingRules']);
+
         $startMinutes = CourtTime::minutes($startTime);
         $endMinutes = CourtTime::minutes($endTime);
         if ($endMinutes <= $startMinutes) {

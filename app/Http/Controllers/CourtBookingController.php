@@ -31,7 +31,7 @@ class CourtBookingController extends Controller
 
     public function showVenue(string $slug, Request $request)
     {
-        $venue = Venue::with(['amenities', 'courts.courtType', 'courts.maintenanceWindows', 'pricingRules', 'operatingHours'])
+        $venue = Venue::with(['amenities', 'courts.courtType', 'courts.maintenanceWindows', 'pricingRules', 'operatingHours', 'holidays'])
             ->where('slug', $slug)
             ->visibleToCustomers()
             ->firstOrFail();
@@ -73,8 +73,8 @@ class CourtBookingController extends Controller
             ->whereIn('court_id', $courtIds)
             ->whereHas('booking', function ($query) use ($selectedDate) {
                 $date = Carbon::parse($selectedDate);
-                $query->whereDate('booking_date', '>=', $date->copy()->subDay())
-                    ->whereDate('booking_date', '<=', $date)
+                $query->where('booking_date', '>=', $date->copy()->subDay()->startOfDay()->toDateTimeString())
+                    ->where('booking_date', '<', $date->copy()->addDay()->startOfDay()->toDateTimeString())
                     ->reservesCourt();
             })
             ->get()

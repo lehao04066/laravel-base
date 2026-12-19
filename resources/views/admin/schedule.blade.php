@@ -76,14 +76,7 @@
                         <td class="whitespace-nowrap px-3 py-2 font-bold text-slate-700">{{ $court->name }}</td>
                         @foreach($hours as $hour)
                             @php
-                                $slotStart = $day->copy()->startOfDay()->addHours($hour);
-                                $slotEnd = $slotStart->copy()->addHour();
-                                $matches = $court->scheduleItems->filter(function ($item) use ($slotStart, $slotEnd) {
-                                    $bookingDate = $item->booking->booking_date->toDateString();
-                                    $itemStart = \App\Support\CourtTime::at($bookingDate, (string) $item->start_time);
-                                    $itemEnd = \App\Support\CourtTime::at($bookingDate, (string) $item->end_time);
-                                    return $itemStart->lt($slotEnd) && $itemEnd->gt($slotStart);
-                                });
+                                $matches = $scheduleGrid[$day->toDateString()][$court->id][$hour] ?? [];
                             @endphp
                             <td class="px-1 py-1 text-center">
                                 @foreach($matches as $item)

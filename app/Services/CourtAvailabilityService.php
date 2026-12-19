@@ -202,11 +202,10 @@ class CourtAvailabilityService
             ? $court->bookingItems
             : BookingItem::where('court_id', $court->id)
                 ->whereHas('booking', function ($q) use ($date) {
-                    $previousDate = Carbon::parse($date)->subDay()->toDateString();
-                    $q->where(function ($sub) use ($date, $previousDate) {
-                        $sub->whereDate('booking_date', '>=', $previousDate)
-                            ->whereDate('booking_date', '<=', $date);
-                    })->reservesCourt();
+                    $requestedDay = Carbon::parse($date)->startOfDay();
+                    $q->where('booking_date', '>=', $requestedDay->copy()->subDay()->toDateTimeString())
+                        ->where('booking_date', '<', $requestedDay->copy()->addDay()->toDateTimeString())
+                        ->reservesCourt();
                 })
                 ->with('booking')
                 ->get();
