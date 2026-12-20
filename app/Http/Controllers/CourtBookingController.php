@@ -10,6 +10,7 @@ use App\Models\Venue;
 use App\Services\BookingNotifier;
 use App\Services\BookingService;
 use App\Services\CourtAvailabilityService;
+use App\Services\CourtSuggestionService;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
@@ -89,6 +90,36 @@ class CourtBookingController extends Controller
             $courtSlotsData[$court->id] = $slots;
         }
 
+        // Chỉ chọn trước phương án gợi ý nếu các khung giờ vẫn còn trống.
+        $initialSelection = [];
+        $suggestCourt = $request->query('suggest_court');
+        $suggestStart = $request->query('suggest_start');
+        if (is_scalar($suggestCourt) && is_scalar($suggestStart) && isset($courtSlotsData[(int) $suggestCourt])) {
+            $court = $courts->firstWhere('id', (int) $suggestCourt);
+            $slots = $courtSlotsData[(int) $suggestCourt]->values();
+            $index = $slots->search(fn ($slot) => $slot['start_time'] === $suggestStart);
+            $duration = in_array((int) $venue->slot_duration_minutes, [30, 60], true) ? (int) $venue->slot_duration_minutes : 60;
+            $count = (int) ceil(max($duration, (int) ($venue->minimum_booking_minutes ?? $duration)) / $duration);
+            $selection = [];
+            if ($index !== false && $count <= (float) config('booking.max_duration_hours', 4) * 60 / $duration) {
+                $end = (string) $suggestStart;
+                for ($i = 0; $i < $count; $i++) {
+                    $slot = $slots->get($index + $i);
+                    if (! $slot || ! $slot['is_available'] || $slot['start_time'] !== $end) {
+                        $selection = [];
+                        break;
+                    }
+                    $selection[] = [
+                        'court_id' => $court->id, 'court_name' => $court->name,
+                        'start_time' => $slot['start_time'], 'end_time' => $slot['end_time'],
+                        'display_time' => $slot['display_time'], 'price' => $slot['price'],
+                    ];
+                    $end = $slot['end_time'];
+                }
+            }
+            $initialSelection = $selection;
+        }
+
         $timeFilters = collect($courtSlotsData)
             ->flatMap(fn ($slots) => $slots)
             ->unique('start_time')
@@ -125,11 +156,21 @@ class CourtBookingController extends Controller
 
         return view('customer.venue_detail', compact(
             'venue', 'courts', 'selectedDate', 'courtSlotsData', 'timeFilters',
-            'selectedTimeSlot', 'slotAvailabilityByCourt', 'savedVouchers',
+            'selectedTimeSlot', 'slotAvailabilityByCourt', 'savedVouchers', 'initialSelection',
             'selectedOpeningTime', 'selectedClosingTime', 'isClosedOnSelectedDate',
             'venueRatingAverage', 'venueReviewsCount', 'approvedReviews', 'isFavorite', 'products',
             'defaultCancellationCutoffHours', 'defaultCancellationRefundPercentage'
         ));
+    }
+
+    public function suggestions(int $courtId, Request $request, CourtSuggestionService $suggestions)
+    {
+        $data = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'start' => ['required', 'string', 'regex:/^(?:[0-3][0-9]|4[0-7]):[0-5][0-9]:00$/'],
+        ]);
+
+        return response()->json(['suggestions' => $suggestions->find($courtId, $data['date'], $data['start'])]);
     }
 
     public function getSlotsApi(int $courtId, Request $request)
@@ -199,8 +240,12 @@ class CourtBookingController extends Controller
             return redirect()->route('my-bookings.show', $booking->booking_code)
                 ->with('success', "Đặt sân thành công! Mã đặt sân của bạn là: {$booking->booking_code}. Giảm giá: ".number_format((float) $booking->discount_amount, 0, ',', '.').'đ.');
         } catch (\App\Exceptions\SlotUnavailable $e) {
+            $conflict = collect($slots)->first(fn ($slot) => ! $this->availabilityService->isSlotAvailable(
+                (int) $slot['court_id'], $date, $slot['start_time'], $slot['end_time']
+            )) ?? $slots[0];
             return redirect()->route('venues.show', [
                 'slug' => $venue->slug, 'date' => $date, 'slot_conflict' => 1,
+                'conflict_court' => $conflict['court_id'], 'conflict_start' => $conflict['start_time'],
             ])->withInput();
         } catch (Exception $e) {
             return back()->with('error', $e->getMessage())->withInput();

@@ -63,6 +63,7 @@ Route::get('/terms', [ContentHubController::class, 'terms'])->name('terms');
 Route::get('/hub/{post:slug}', [ContentHubController::class, 'show'])->name('hub.show');
 Route::get('/promotions', [PromotionController::class, 'index'])->name('promotions.index');
 Route::get('/api/courts/{id}/slots', [CourtBookingController::class, 'getSlotsApi'])->name('api.courts.slots');
+Route::get('/api/courts/{id}/suggestions', [CourtBookingController::class, 'suggestions'])->middleware('throttle:60,1')->name('api.courts.suggestions');
 
 // Authentication Routes
 Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])->whereIn('provider', ['google'])->name('social.redirect');
