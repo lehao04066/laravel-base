@@ -20,6 +20,12 @@ class StaffProfile extends Model
         'cashier' => 'Thu ngân',
     ];
 
+    private const POSITION_ALIASES = [
+        'Lễ tân & Điều phối sân' => 'receptionist',
+        'Lễ tân' => 'receptionist',
+        'Thu ngân' => 'cashier',
+    ];
+
     protected $fillable = ['user_id', 'venue_id', 'employee_code', 'position', 'hire_date'];
 
     protected $casts = ['hire_date' => 'date'];
@@ -36,9 +42,10 @@ class StaffProfile extends Model
 
     public function allows(string $permission): bool
     {
-        $role = Role::query()->where('name', $this->position)->first();
+        $position = self::POSITION_ALIASES[$this->position] ?? $this->position;
+        $role = Role::query()->where('name', $position)->first();
         $permissions = $role?->permissions;
 
-        return in_array($permission, is_array($permissions) ? $permissions : (self::PERMISSIONS[$this->position] ?? []), true);
+        return in_array($permission, is_array($permissions) ? $permissions : (self::PERMISSIONS[$position] ?? []), true);
     }
 }

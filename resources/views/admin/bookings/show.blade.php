@@ -33,6 +33,15 @@
                 </button>
             </form>
         @endif
+        @if($booking->status === 'checked_in' && $outstanding <= 0)
+            <form method="POST" action="{{ route('admin.bookings.complete', $booking->id) }}" onsubmit="return confirm('Xác nhận hoàn tất đơn {{ $booking->booking_code }}? Sau đó khách hàng có thể gửi đánh giá.')">
+                @csrf
+                <button class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700">
+                    <span class="material-symbols-outlined text-base">task_alt</span>
+                    Hoàn tất đơn
+                </button>
+            </form>
+        @endif
     </div>
 
     <!-- Thao tác của QTV sân: ghi chú, đổi lịch, thu tiền, không đến -->

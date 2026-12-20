@@ -214,6 +214,38 @@ class AdminBookingController extends Controller
         return back()->with($result['success'] ? 'success' : 'error', $result['message']);
     }
 
+    public function complete(Request $request, string|int $id)
+    {
+        $booking = Booking::findOrFail((int) $id);
+        $this->authorizeVenue((int) $booking->venue_id);
+
+        try {
+            DB::transaction(function () use ($booking, $request): void {
+                $lockedBooking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+
+                if ($lockedBooking->status !== 'checked_in') {
+                    throw new \DomainException('Chỉ có thể hoàn tất đơn đã check-in.');
+                }
+
+                if ($lockedBooking->outstandingAmount() > 0) {
+                    throw new \DomainException('Đơn vẫn còn khoản chưa thanh toán. Vui lòng ghi nhận đủ tiền trước.');
+                }
+
+                $lockedBooking->update(['status' => 'completed']);
+                $lockedBooking->statusHistories()->create([
+                    'old_status' => 'checked_in',
+                    'new_status' => 'completed',
+                    'changed_by_user_id' => $request->user()->id,
+                    'reason' => 'Admin hoàn tất đơn sau khi khách đã sử dụng sân.',
+                ]);
+            });
+        } catch (\DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Đã hoàn tất đơn. Khách hàng có thể gửi đánh giá.');
+    }
+
     public function cancel(Request $request, string|int $id, BookingNotifier $notifier)
     {
         $booking = is_numeric($id)
