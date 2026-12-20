@@ -253,6 +253,7 @@
         </div>
     </footer>
 
+    @include('components.support-chat')
     @stack('scripts')
 </body>
 </html>
