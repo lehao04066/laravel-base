@@ -283,7 +283,7 @@
                 <div>
                     <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Bước 2</span>
                     <h2 class="text-xl sm:text-2xl font-bold text-slate-900 font-headline mt-0.5">Chọn Khung Giờ &amp; Sân Thi Đấu</h2>
-                    <p class="text-xs text-slate-500 mt-1">Bấm vào các ô giờ bên dưới để chọn sân. Có thể chọn nhiều giờ hoặc nhiều sân cùng lúc.</p>
+                    <p class="text-xs text-slate-500 mt-1">Bấm vào ô giờ để chọn sân. Với ô đã đặt hoặc đang giữ, bấm để xem sân và giờ thay thế.</p>
                 </div>
 
                 <div class="w-full sm:w-auto sm:min-w-64">
@@ -327,6 +327,29 @@
                 </div>
             </div>
 
+            <section x-cloak x-show="suggestionOpen" x-ref="suggestionPanel" aria-live="polite"
+                class="mb-5 rounded-2xl border border-blue-200 bg-blue-50 p-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="font-bold text-blue-950">Gợi ý sân và khung giờ tương đương</h3>
+                        <p class="mt-1 text-sm text-slate-600">Ưu tiên cùng giờ, cùng loại sân trong phạm vi gần. Các giờ khác nằm trong khoảng ±2 giờ.</p>
+                    </div>
+                    <button type="button" @click="suggestionOpen = false" class="text-sm font-semibold text-blue-700">Đóng</button>
+                </div>
+                <p x-show="suggestionLoading" class="mt-3 text-sm">Đang tìm sân còn trống…</p>
+                <p x-show="suggestionError" x-text="suggestionError" class="mt-3 text-sm text-rose-700"></p>
+                <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                    <template x-for="option in suggestions" :key="option.url">
+                        <a :href="option.url" class="rounded-xl border border-blue-200 bg-white p-3 text-sm hover:border-blue-500">
+                            <span class="block font-bold text-slate-900" x-text="option.court_name + ' · ' + option.venue_name"></span>
+                            <span class="mt-1 block text-slate-600" x-text="option.display_time + ' · ' + Number(option.price).toLocaleString('vi-VN') + 'đ'"></span>
+                            <span class="mt-1 block text-xs text-blue-700" x-text="option.distance_km === 0 ? 'Cùng cụm sân' : (option.distance_km === null ? 'Cùng khu vực' : 'Cách khoảng ' + option.distance_km + ' km')"></span>
+                        </a>
+                    </template>
+                </div>
+                <p x-show="!suggestionLoading && !suggestionError && suggestions.length === 0" class="mt-3 text-sm text-slate-600">Chưa tìm thấy sân phù hợp. Vui lòng thử ngày khác.</p>
+            </section>
+
             <!-- Court Slots Grid by Court -->
             <div class="space-y-6">
                 @forelse($courts as $court)
@@ -363,11 +386,8 @@
                                     data-court-id="{{ $court->id }}"
                                     data-start-time="{{ $slot['start_time'] }}"
                                     x-show="selectedTimeSlot === 'all' || selectedTimeSlot === '{{ $slot['start_time'] }}'"
-                                    @if($isUnavailable)
-                                        disabled
-                                    @endif
-                                    :disabled="!isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}')"
-                                    @click="toggleSlot({{ $court->id }}, '{{ $court->name }}', '{{ $slot['start_time'] }}', '{{ $slot['end_time'] }}', '{{ $slot['display_time'] }}', {{ $slot['price'] }})"
+                                    :disabled="slotStatus({{ $court->id }}, '{{ $slot['start_time'] }}') === 'past'"
+                                    @click="handleSlot({{ $court->id }}, {{ \Illuminate\Support\Js::from($court->name) }}, '{{ $slot['start_time'] }}', '{{ $slot['end_time'] }}', '{{ $slot['display_time'] }}', {{ $slot['price'] }})"
                                     :class="isSlotSelected({{ $court->id }}, '{{ $slot['start_time'] }}') 
                                         ? '!bg-blue-600 !text-white !border-blue-600 !shadow-lg shadow-blue-500/25 ring-2 ring-blue-400 font-bold scale-[1.02]' 
                                         : !isSlotAvailable({{ $court->id }}, '{{ $slot['start_time'] }}')
@@ -591,7 +611,12 @@ function bookingApp(slotAvailabilityByCourt) {
     return {
         selectedDate: '{{ $selectedDate }}',
         selectedTimeSlot: '{{ $selectedTimeSlot }}',
-        selectedSlots: [],
+        selectedSlots: @js($initialSelection),
+        suggestions: [],
+        suggestionOpen: false,
+        suggestionLoading: false,
+        suggestionError: '',
+        suggestionRequest: 0,
         slotAvailabilityByCourt,
         refreshTimer: null,
         selectionError: '',
@@ -604,6 +629,12 @@ function bookingApp(slotAvailabilityByCourt) {
 
         init() {
             this.refreshAvailability();
+            const params = new URLSearchParams(window.location.search);
+            const conflictCourt = params.get('conflict_court');
+            const conflictStart = params.get('conflict_start');
+            if (/^\d+$/.test(conflictCourt || '') && conflictStart) {
+                this.suggestAlternatives(conflictCourt, conflictStart);
+            }
             this.refreshTimer = window.setInterval(() => this.refreshAvailability(), 30000);
         },
 
@@ -647,6 +678,41 @@ function bookingApp(slotAvailabilityByCourt) {
                     else if (state?.status === 'booked') button.dataset.slotStatus = 'booked';
                 });
             });
+        },
+
+        slotStatus(courtId, startTime) {
+            return (this.slotAvailabilityByCourt[courtId] || []).find(slot => slot.start_time === startTime)?.status;
+        },
+
+        handleSlot(courtId, courtName, startTime, endTime, displayTime, price) {
+            if (!this.isSlotAvailable(courtId, startTime)) {
+                this.suggestAlternatives(courtId, startTime);
+                return;
+            }
+            this.suggestionOpen = false;
+            this.toggleSlot(courtId, courtName, startTime, endTime, displayTime, price);
+        },
+
+        async suggestAlternatives(courtId, startTime) {
+            const requestId = ++this.suggestionRequest;
+            this.suggestionOpen = true;
+            this.suggestionLoading = true;
+            this.suggestionError = '';
+            this.suggestions = [];
+            this.$nextTick(() => this.$refs.suggestionPanel?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+            try {
+                const url = new URL(`{{ url('/api/courts') }}/${courtId}/suggestions`);
+                url.searchParams.set('date', this.selectedDate);
+                url.searchParams.set('start', startTime);
+                const response = await fetch(url, { headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error('Request failed');
+                const data = await response.json();
+                if (requestId === this.suggestionRequest) this.suggestions = data.suggestions || [];
+            } catch (error) {
+                if (requestId === this.suggestionRequest) this.suggestionError = 'Không tải được gợi ý. Vui lòng thử lại.';
+            } finally {
+                if (requestId === this.suggestionRequest) this.suggestionLoading = false;
+            }
         },
 
         isSlotAvailable(courtId, startTime) {
