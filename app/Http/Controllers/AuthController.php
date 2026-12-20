@@ -134,6 +134,8 @@ class AuthController extends Controller
             'phone.regex' => 'Số điện thoại không đúng định dạng (10-11 chữ số).',
             'password.required' => 'Vui lòng nhập mật khẩu.',
             'password.min' => 'Mật khẩu phải từ 8 ký tự trở lên.',
+            'password.letters' => 'Mật khẩu phải có ít nhất một chữ cái.',
+            'password.numbers' => 'Mật khẩu phải có ít nhất một chữ số.',
             'password.confirmed' => 'Xác nhận mật khẩu không trùng khớp.',
         ]);
 
@@ -156,6 +158,43 @@ class AuthController extends Controller
         ]);
 
         return redirect()->route('register.challenge');
+    }
+
+    public function showRegistrationOtp(Request $request)
+    {
+        $pending = $request->session()->get('registration');
+        if (! $pending || $pending['expires'] <= now()->timestamp) {
+            $request->session()->forget('registration');
+
+            return redirect()->route('register')->withErrors(['email' => 'Phiên đăng ký đã hết hạn. Vui lòng đăng ký lại.']);
+        }
+
+        return view('auth.verify-registration');
+    }
+
+    public function resendRegistrationOtp(Request $request)
+    {
+        $pending = $request->session()->get('registration');
+        if (! $pending || $pending['expires'] <= now()->timestamp) {
+            $request->session()->forget('registration');
+
+            return redirect()->route('register')->withErrors(['email' => 'Phiên đăng ký đã hết hạn. Vui lòng đăng ký lại.']);
+        }
+
+        $code = (string) random_int(100000, 999999);
+        try {
+            Notification::route('mail', $pending['email'])->notify(new RegistrationCode($code));
+        } catch (\Exception $error) {
+            report($error);
+
+            return back()->withErrors(['code' => 'Không gửi được mã mới. Vui lòng thử lại.']);
+        }
+
+        $pending['code_hash'] = Hash::make($code);
+        $pending['expires'] = now()->addMinutes(10)->timestamp;
+        $request->session()->put('registration', $pending);
+
+        return back()->with('status', 'Đã gửi mã xác thực mới đến email của bạn.');
     }
 
     public function verifyRegistration(Request $request)

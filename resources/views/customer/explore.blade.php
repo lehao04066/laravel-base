@@ -51,10 +51,22 @@
                 </div>
 
                 @if($amenities->isNotEmpty())
-                    <fieldset><legend class="text-sm font-semibold text-slate-700">Tiện ích cần có</legend>
-                        @foreach($amenities as $amenity)
-                            <label class="mr-3 text-sm text-slate-700"><input type="checkbox" name="amenities[]" value="{{ $amenity->id }}" @checked(in_array($amenity->id, (array)request('amenities', [])))> {{ $amenity->name }}</label>
-                        @endforeach
+                    <fieldset class="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
+                        <legend class="px-2 text-sm font-bold text-slate-800">
+                            <span class="material-symbols-outlined mr-1 align-middle text-lg text-blue-600" aria-hidden="true">tune</span>Tiện ích cần có
+                        </legend>
+                        <p class="mb-3 text-xs text-slate-500">Chọn các tiện ích bạn muốn có tại cụm sân.</p>
+                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                            @foreach($amenities as $amenity)
+                                <label class="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-blue-300 has-checked:border-blue-500 has-checked:bg-blue-50 has-checked:text-blue-700 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-600">
+                                    <span class="flex flex-1 items-center gap-2">
+                                        <span class="material-symbols-outlined shrink-0 text-xl text-blue-600" aria-hidden="true">{{ $amenity->icon ?: 'check_circle' }}</span>
+                                        <span class="flex-1">{{ $amenity->name }}</span>
+                                    </span>
+                                    <input type="checkbox" name="amenities[]" value="{{ $amenity->id }}" class="h-4 w-4 shrink-0 accent-blue-600" @checked(in_array($amenity->id, (array) request('amenities', [])))>
+                                </label>
+                            @endforeach
+                        </div>
                     </fieldset>
                 @endif
                 <div class="grid gap-3 rounded-2xl bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto_auto] lg:items-end">

@@ -68,8 +68,8 @@ Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'
 Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])->whereIn('provider', ['google'])->name('social.callback');
 Route::middleware('guest')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,10');
-    Route::get('/register/verify-otp', [AuthController::class, 'showRegistrationOtp'])->name('register.otp.form');
-    Route::post('/register/verify-otp', [AuthController::class, 'verifyRegistrationOtp'])->middleware('throttle:10,1')->name('register.otp.verify');
+    Route::get('/register/verify-otp', [AuthController::class, 'showRegistrationOtp'])->name('register.challenge');
+    Route::post('/register/verify-otp', [AuthController::class, 'verifyRegistration'])->middleware('throttle:10,1')->name('register.verify');
     Route::post('/register/resend-otp', [AuthController::class, 'resendRegistrationOtp'])->middleware('throttle:3,1')->name('register.otp.resend');
     Route::get('/forgot-password', [PasswordResetController::class, 'showRequestForm'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:5,1')->name('password.email');
