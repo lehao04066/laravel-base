@@ -95,6 +95,7 @@ Route::get('/payments/zalopay/return', [ZaloPayController::class, 'return'])->na
 Route::middleware(['auth'])->group(function () {
     Route::get('/my-notifications', [AdminNotificationController::class, 'inbox'])->name('inbox');
     Route::post('/my-notifications/read', [AdminNotificationController::class, 'markAllRead'])->name('inbox.read');
+    Route::post('/my-notifications/{id}/open', [AdminNotificationController::class, 'open'])->name('inbox.open');
     Route::get('/support', [CustomerSupportController::class, 'index'])->name('support.index');
     Route::post('/support', [CustomerSupportController::class, 'store'])->name('support.store');
     Route::post('/venues/{venue}/favorite', [FavoriteVenueController::class, 'store'])->name('venues.favorite.store');

@@ -118,6 +118,16 @@ class User extends Authenticatable
         return $this->isSuperAdmin() || in_array($venueId, $this->managedVenueIds(), true);
     }
 
+    public function visibleNotifications()
+    {
+        $notifications = $this->notifications();
+        if ($this->isAreaAdmin()) {
+            $notifications->whereIn('data->venue_id', $this->managedVenueIds());
+        }
+
+        return $notifications;
+    }
+
     /**
      * QTV sân/QTV tổng có mọi quyền ở quầy; nhân viên chỉ có quyền theo vị trí.
      */

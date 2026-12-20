@@ -30,16 +30,20 @@ class BookingService
 
     protected InvoiceService $invoiceService;
 
+    protected BookingNotifier $notifier;
+
     public function __construct(
         CourtAvailabilityService $availabilityService,
         PricingService $pricingService,
         VoucherService $voucherService,
-        InvoiceService $invoiceService
+        InvoiceService $invoiceService,
+        BookingNotifier $notifier
     ) {
         $this->availabilityService = $availabilityService;
         $this->pricingService = $pricingService;
         $this->voucherService = $voucherService;
         $this->invoiceService = $invoiceService;
+        $this->notifier = $notifier;
     }
 
     /**
@@ -248,6 +252,10 @@ class BookingService
 
             if ($booking->payment_status === 'paid') {
                 $this->invoiceService->issueForBooking($booking, $payment);
+            }
+
+            if ($booking->status === 'confirmed') {
+                $this->notifier->confirmed($booking);
             }
 
             return $booking;
@@ -761,6 +769,7 @@ class BookingService
 
         return DB::transaction(function () use ($booking, $staff, $amount, $method, $requestId) {
             $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            $wasPending = $booking->status === 'pending_payment';
             if (in_array($booking->status, ['cancelled', 'expired'], true)) {
                 throw new Exception('Không thể thu tiền cho đơn đã hủy hoặc hết hạn.');
             }
@@ -800,6 +809,10 @@ class BookingService
 
             if ($booking->payment_status === 'paid') {
                 $this->invoiceService->issueForBooking($booking, $payment);
+            }
+
+            if ($wasPending && $booking->status === 'confirmed') {
+                $this->notifier->confirmed($booking);
             }
 
             return $payment;

@@ -10,6 +10,21 @@ use Illuminate\Support\Facades\Notification;
 
 class BookingNotifier
 {
+    public function confirmed(Booking $booking): void
+    {
+        if (! $booking->user_id) {
+            return;
+        }
+
+        $venueName = $booking->venue?->name ?? 'GoSport';
+
+        $this->toCustomer(
+            $booking,
+            'booking_confirmed',
+            "Đơn {$booking->booking_code} tại {$venueName} ngày {$booking->booking_date->format('d/m/Y')} đã được xác nhận."
+        );
+    }
+
     /**
      * Báo cho khách hàng của đơn (đơn khách vãng lai không có tài khoản thì bỏ qua).
      */
