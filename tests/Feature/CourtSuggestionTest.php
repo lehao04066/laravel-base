@@ -41,7 +41,11 @@ class CourtSuggestionTest extends TestCase
         $this->assertFalse($options->contains(fn ($o) => str_contains($o['url'], 'suggest_court='.$farCourt->id)));
         $this->assertFalse($options->contains(fn ($o) => str_contains($o['url'], 'suggest_court='.$wrongType->id)));
         $this->assertFalse($options->contains(fn ($o) => str_contains($o['url'], 'suggest_court='.$source->id) && $o['start_time'] === '10:00:00'));
-        $this->get($options->first()['url'])->assertOk()->assertViewHas('initialSelection', fn ($slots) => count($slots) === 1 && $slots[0]['court_id'] === $same->id);
+        $this->assertStringEndsWith('#court-'.$same->id, $options->first()['url']);
+        $this->get($options->first()['url'])->assertOk()
+            ->assertSee('id="court-'.$same->id.'"', false)
+            ->assertSee('Đã chọn '.$same->name)
+            ->assertViewHas('initialSelection', fn ($slots) => count($slots) === 1 && $slots[0]['court_id'] === $same->id);
     }
 
     public function test_invalid_requests_are_rejected(): void
