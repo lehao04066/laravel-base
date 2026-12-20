@@ -119,7 +119,7 @@
                                 </div>
 
                                 <div class="border-t border-slate-100 pt-1">
-                                    <a class="block px-4 py-2" href="{{ route('inbox') }}">Thông báo ({{ auth()->user()->unreadNotifications()->count() }})</a>
+                                    <a class="block px-4 py-2" href="{{ route('inbox') }}">Thông báo ({{ auth()->user()->visibleNotifications()->whereNull('read_at')->count() }} chưa đọc)</a>
                                     <form method="POST" action="{{ route('logout') }}">
                                         @csrf
                                         <button type="submit" class="w-full flex items-center gap-3 px-4 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 transition text-left">
@@ -155,7 +155,7 @@
                 @endguest
                 <a href="{{ route('promotions.index') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Ưu Đãi & Voucher</a>
                 @auth
-                    <a href="{{ route('inbox') }}" class="block px-3 py-2">Thông báo</a>
+                    <a href="{{ route('inbox') }}" class="block px-3 py-2">Thông báo ({{ auth()->user()->visibleNotifications()->whereNull('read_at')->count() }} chưa đọc)</a>
                     <a href="{{ route('hub') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Cẩm Nang</a>
                     <a href="{{ route('matchmaking') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Ghép Kèo</a>
                     <a href="{{ route('my-bookings') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Đơn Đặt Của Tôi</a>

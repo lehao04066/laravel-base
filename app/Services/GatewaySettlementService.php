@@ -8,7 +8,11 @@ use Illuminate\Support\Facades\DB;
 
 class GatewaySettlementService
 {
-    public function __construct(private readonly CourtAvailabilityService $availability, private readonly BookingService $bookings) {}
+    public function __construct(
+        private readonly CourtAvailabilityService $availability,
+        private readonly BookingService $bookings,
+        private readonly BookingNotifier $notifier
+    ) {}
 
     /** Apply a provider callback once, keeping payment and booking state atomic. */
     public function apply(PaymentTransaction $transaction, bool $success, array $payload, ?string $providerTransactionId, string $event, ?string $ip): bool
@@ -102,10 +106,14 @@ class GatewaySettlementService
             $fullyPaid = $paidTotal >= (float) $booking->final_amount;
             $booking->payment_status = $fullyPaid ? 'paid' : 'partially_paid';
             $booking->payment_method = $payment->gateway;
-            if ($booking->status === 'pending_payment') {
+            $wasPending = $booking->status === 'pending_payment';
+            if ($wasPending) {
                 $booking->status = 'confirmed';
             }
             $booking->save();
+            if ($wasPending) {
+                $this->notifier->confirmed($booking);
+            }
             if ($fullyPaid) {
                 $this->bookings->issueInvoice($booking, $payment);
             }

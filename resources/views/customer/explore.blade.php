@@ -115,7 +115,7 @@
         <div class="grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
             @foreach($venues as $venue)
                 <article class="group flex flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-md transition-all hover:shadow-xl">
-                    <div class="relative aspect-video overflow-hidden bg-slate-900"><img src="{{ $venue->featured_image ?? 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80' }}" alt="{{ $venue->name }}" class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"><div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/30"></div>
+                    <div class="relative aspect-video overflow-hidden bg-slate-900"><img onerror="this.onerror=null;this.src='{{ asset('images/venue-placeholder.svg') }}'" src="{{ $venue->featured_image ?? 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&auto=format&fit=crop&q=80' }}" alt="{{ $venue->name }}" class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"><div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/30"></div>
                         <div class="absolute left-3 top-3"><span class="flex items-center gap-1.5 rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-white shadow-md"><span class="h-1.5 w-1.5 rounded-full bg-white"></span>{{ $venue->courts->count() }} sân phù hợp</span></div>
                         <div class="absolute right-3 top-3">
                             @auth

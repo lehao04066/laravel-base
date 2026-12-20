@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Sân GoSport">
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#172554"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#background)"/>
+  <g fill="none" stroke="#bfdbfe" stroke-width="4" opacity=".8">
+    <path d="M105 280 230 82h180l125 198zM170 280l90-198m210 198L380 82M166 184h308M320 82v198"/>
+    <path d="M160 184h320" stroke-width="7"/>
+  </g>
+  <text x="320" y="325" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="22" font-weight="bold">GoSport</text>
+</svg>

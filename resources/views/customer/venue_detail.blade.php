@@ -156,7 +156,7 @@
             @if($gallery)
                 <div class="grid gap-4 sm:grid-cols-2">
                     @foreach($gallery as $img)
-                        <img src="{{ $img }}" alt="Ảnh {{ $venue->name }}" loading="lazy" class="h-56 w-full rounded-2xl bg-slate-100 object-cover">
+                        <img onerror="this.onerror=null;this.src='{{ asset('images/venue-placeholder.svg') }}'" src="{{ $img }}" alt="Ảnh {{ $venue->name }}" loading="lazy" class="h-56 w-full rounded-2xl bg-slate-100 object-cover">
                     @endforeach
                 </div>
             @else
