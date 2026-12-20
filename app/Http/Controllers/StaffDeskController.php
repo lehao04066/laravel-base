@@ -265,6 +265,42 @@ class StaffDeskController extends Controller
         return back()->with('success', 'Đã chốt hóa đơn tại quầy.');
     }
 
+    public function complete(Request $request, Booking $booking): RedirectResponse
+    {
+        $this->authorizeVenue((int) $booking->venue_id);
+
+        try {
+            DB::transaction(function () use ($request, $booking): void {
+                $root = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+                if ($root->parent_booking_id || $root->status !== 'checked_in') {
+                    throw new \DomainException('Chỉ có thể hoàn tất đơn đã check-in.');
+                }
+
+                $orders = $this->billOrders($root)->lockForUpdate()->get();
+                $balance = $orders->sum(fn ($order) => $order->outstandingAmount());
+                if ($balance > 0) {
+                    throw new \DomainException('Đơn vẫn còn khoản chưa thanh toán. Vui lòng thu đủ tiền trước.');
+                }
+
+                foreach ($orders as $order) {
+                    if ($order->status !== 'completed') {
+                        $order->statusHistories()->create([
+                            'old_status' => $order->status,
+                            'new_status' => 'completed',
+                            'changed_by_user_id' => $request->user()->id,
+                            'reason' => 'Nhân viên hoàn tất đơn sau khi khách đã sử dụng sân.',
+                        ]);
+                        $order->update(['status' => 'completed']);
+                    }
+                }
+            });
+        } catch (\DomainException $error) {
+            return back()->with('error', $error->getMessage());
+        }
+
+        return back()->with('success', 'Đã hoàn tất đơn. Khách hàng có thể gửi đánh giá.');
+    }
+
     public function checkIn(Request $request): RedirectResponse
     {
         $data = $request->validate(['ticket_code' => ['required', 'string', 'max:100']]);

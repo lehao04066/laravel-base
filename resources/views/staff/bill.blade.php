@@ -11,6 +11,13 @@
     <a href="{{ route('staff.dashboard') }}" class="text-blue-700 print:hidden">Quay lại quầy</a>
     <h1 class="text-xl font-bold">Hóa đơn tại quầy · {{ $booking->booking_code }}</h1>
     <p>{{ $booking->venue->name }} · {{ $booking->booking_date->format('d/m/Y') }} · {{ $booking->customer_name ?? $booking->user?->name }}</p>
+    @if($booking->status === 'confirmed' && $booking->payment_status === 'paid' && auth()->user()->hasStaffPermission('check_in'))
+        <form method="POST" action="{{ route('staff.check-in') }}" class="print:hidden" onsubmit="return confirm('Xác nhận khách đã vào sân cho đơn {{ $booking->booking_code }}?')">
+            @csrf
+            <input type="hidden" name="ticket_code" value="{{ $booking->booking_code }}">
+            <button class="rounded bg-emerald-600 px-4 py-2 text-white">Duyệt check-in</button>
+        </form>
+    @endif
     @foreach($orders as $order)
         <section class="space-y-2 border-b pb-4">
             <h2 class="font-bold">{{ $order->parent_booking_id ? 'Gia hạn' : 'Đặt sân' }} · {{ $order->booking_code }}</h2>
@@ -56,6 +63,12 @@
             <input type="hidden" name="amount" value="{{ $due }}">
             <select name="method" aria-label="Phương thức chốt"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản</option></select>
             <button class="rounded bg-blue-700 px-4 py-2 text-white">Thu {{ $money($due) }} và chốt hóa đơn</button>
+        </form>
+    @endif
+    @if($booking->status === 'checked_in' && $due <= 0 && auth()->user()->hasStaffPermission('check_in'))
+        <form method="POST" action="{{ route('staff.bookings.complete', $booking) }}" class="print:hidden" onsubmit="return confirm('Hoàn tất đơn {{ $booking->booking_code }}? Sau đó khách hàng có thể gửi đánh giá.')">
+            @csrf
+            <button class="rounded bg-blue-700 px-4 py-2 text-white">Hoàn tất đơn</button>
         </form>
     @endif
     @if($booking->status === 'completed' && $due == 0)

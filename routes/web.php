@@ -135,6 +135,7 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
     Route::get('/bookings/{booking}/bill', [StaffDeskController::class, 'bill'])->name('bookings.bill');
     Route::post('/bookings/{booking}/services', [StaffDeskController::class, 'addService'])->middleware('staff.permission:walk_in')->name('bookings.services');
     Route::post('/bookings/{booking}/checkout', [StaffDeskController::class, 'checkout'])->middleware('staff.permission:payment')->name('bookings.checkout');
+    Route::post('/bookings/{booking}/complete', [StaffDeskController::class, 'complete'])->middleware('staff.permission:check_in')->name('bookings.complete');
     Route::post('/bookings/extend', [StaffDeskController::class, 'extendBooking'])->middleware('staff.permission:walk_in')->name('bookings.extend');
     Route::post('/check-in', [StaffDeskController::class, 'checkIn'])->middleware('staff.permission:check_in')->name('check-in');
     Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->middleware('staff.permission:payment')->name('confirm-payment');
@@ -203,6 +204,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/bookings/{id}/cancel', [AdminBookingController::class, 'cancel'])->name('bookings.cancel');
     Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->name('bookings.confirm-payment');
     Route::post('/bookings/{id}/check-in', [AdminBookingController::class, 'checkIn'])->name('bookings.check-in');
+    Route::post('/bookings/{id}/complete', [AdminBookingController::class, 'complete'])->name('bookings.complete');
     Route::post('/bookings/{id}/reschedule', [AdminBookingController::class, 'reschedule'])->name('bookings.reschedule');
     Route::post('/bookings/{id}/note', [AdminBookingController::class, 'updateNote'])->name('bookings.note');
     Route::post('/bookings/{id}/no-show', [AdminBookingController::class, 'noShow'])->name('bookings.no-show');

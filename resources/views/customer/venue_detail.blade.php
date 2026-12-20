@@ -29,6 +29,17 @@
     <meta name="twitter:image" content="{{ $seoImage }}">
 @endpush
 
+@push('metadata')
+    <link rel="canonical" href="{{ route('venues.show', $venue->slug) }}">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="{{ route('venues.show', $venue->slug) }}">
+    <meta property="og:title" content="{{ $venue->name }}">
+    <meta property="og:description" content="{{ $venue->description ?: $venue->address }}">
+    @if($venue->featured_image)
+        <meta property="og:image" content="{{ url($venue->featured_image) }}">
+    @endif
+@endpush
+
 @section('content')
 @if(request()->boolean('slot_conflict'))
     <p role="alert" class="mx-auto max-w-7xl rounded border border-amber-300 bg-amber-50 p-4">Khung giờ không còn trống hoặc vừa có người đặt. Vui lòng chọn khung giờ khác.</p>
