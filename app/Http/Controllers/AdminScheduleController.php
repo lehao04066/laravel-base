@@ -36,9 +36,11 @@ class AdminScheduleController extends Controller
 
             $items = BookingItem::with(['booking.user', 'booking.parentBooking', 'court'])
                 ->whereIn('court_id', $courts->pluck('id'))
-                ->whereHas('booking', fn ($query) => $query
-                    ->whereDate('booking_date', '>=', $firstDay->copy()->subDay())->whereDate('booking_date', '<=', $days->last())
-                    ->whereIn('status', ['pending_payment', 'confirmed', 'checked_in', 'completed']))
+                ->whereHas('booking', function ($query) use ($firstDay, $days) {
+                    $query->where('booking_date', '>=', $firstDay->copy()->subDay()->startOfDay()->toDateTimeString())
+                        ->where('booking_date', '<', $days->last()->copy()->addDay()->startOfDay()->toDateTimeString())
+                        ->whereIn('status', ['pending_payment', 'confirmed', 'checked_in', 'completed']);
+                })
                 ->get();
 
             // Consecutive slots and extensions share the same original playing session.
@@ -51,11 +53,28 @@ class AdminScheduleController extends Controller
                 }
             }
 
-            $courts->each(fn ($court) => $court->setRelation('scheduleItems', $items->where('court_id', $court->id)->values()));
+            $scheduleGrid = [];
+            foreach ($items as $item) {
+                $bookingDate = $item->booking->booking_date->toDateString();
+                $itemStart = CourtTime::at($bookingDate, (string) $item->start_time);
+                $itemEnd = CourtTime::at($bookingDate, (string) $item->end_time);
+
+                foreach ($days as $day) {
+                    foreach ($hours as $hour) {
+                        $cellStart = $day->copy()->startOfDay()->addHours($hour);
+                        $cellEnd = $cellStart->copy()->addHour();
+                        if ($itemStart->lt($cellEnd) && $itemEnd->gt($cellStart)) {
+                            $scheduleGrid[$day->toDateString()][$item->court_id][$hour][] = $item;
+                        }
+                    }
+                }
+            }
             $alerts = $items->whereIn('state', ['ending_soon', 'overdue'])->values();
+        } else {
+            $scheduleGrid = [];
         }
 
-        return view('admin.schedule', compact('venues', 'venue', 'date', 'courts', 'hours', 'alerts', 'warningMinutes', 'days', 'weekly'));
+        return view('admin.schedule', compact('venues', 'venue', 'date', 'courts', 'hours', 'alerts', 'warningMinutes', 'days', 'weekly', 'scheduleGrid'));
     }
 
     /**

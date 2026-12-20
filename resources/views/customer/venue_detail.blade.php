@@ -1,6 +1,33 @@
 @extends('layouts.main')
 
-@section('title', $venue->name . ' - Chi Tiết Sân & Chọn Giờ Đặt Sân')
+@php
+    $seoTitle = $venue->name . ' | GoSport - Đặt sân cầu lông';
+    $seoDescription = \Illuminate\Support\Str::limit(trim(strip_tags($venue->description ?: $venue->address ?: 'Đặt sân cầu lông tại ' . $venue->name . ' cùng GoSport.')), 200);
+    $seoUrl = route('venues.show', ['slug' => $venue->slug]);
+    $seoImage = $venue->featured_image
+        ? url($venue->featured_image)
+        : 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200&h=630&fit=crop&auto=format&q=80';
+@endphp
+
+@section('title', $seoTitle)
+
+@push('metadata')
+    <meta name="description" content="{{ $seoDescription }}">
+    <link rel="canonical" href="{{ $seoUrl }}">
+    <meta name="robots" content="index, follow">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="GoSport">
+    <meta property="og:locale" content="vi_VN">
+    <meta property="og:url" content="{{ $seoUrl }}">
+    <meta property="og:title" content="{{ $seoTitle }}">
+    <meta property="og:description" content="{{ $seoDescription }}">
+    <meta property="og:image" content="{{ $seoImage }}">
+    <meta property="og:image:alt" content="Sân cầu lông {{ $venue->name }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ $seoTitle }}">
+    <meta name="twitter:description" content="{{ $seoDescription }}">
+    <meta name="twitter:image" content="{{ $seoImage }}">
+@endpush
 
 @push('metadata')
     <link rel="canonical" href="{{ route('venues.show', $venue->slug) }}">

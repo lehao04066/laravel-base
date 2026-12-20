@@ -64,11 +64,8 @@ Route::get('/promotions', [PromotionController::class, 'index'])->name('promotio
 Route::get('/api/courts/{id}/slots', [CourtBookingController::class, 'getSlotsApi'])->name('api.courts.slots');
 
 // Authentication Routes
-Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])->whereIn('provider', ['google', 'zalo'])->name('social.redirect');
-Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])->whereIn('provider', ['google', 'zalo'])->name('social.callback');
-Route::get('/auth/social/verify-email', [SocialAuthController::class, 'showEmailForm'])->name('social.email.form');
-Route::post('/auth/social/verify-email/send', [SocialAuthController::class, 'sendEmailOtp'])->middleware('throttle:3,1')->name('social.email.send');
-Route::post('/auth/social/verify-email', [SocialAuthController::class, 'verifyEmailOtp'])->middleware('throttle:10,1')->name('social.email.verify');
+Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])->whereIn('provider', ['google'])->name('social.redirect');
+Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])->whereIn('provider', ['google'])->name('social.callback');
 Route::middleware('guest')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,10');
     Route::get('/register/verify-otp', [AuthController::class, 'showRegistrationOtp'])->name('register.otp.form');

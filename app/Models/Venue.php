@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Venue extends Model
@@ -72,7 +73,16 @@ class Venue extends Model
      */
     public function scopeVisibleToCustomers(Builder $query): Builder
     {
-        return $query->where('is_active', true)->where('approval_status', 'approved');
+        $query->where('is_active', true);
+
+        // Older local databases may not have received the approval migration yet.
+        // Before that column existed, active venues were the published venues.
+        if (Schema::connection($query->getModel()->getConnectionName())
+            ->hasColumn($query->getModel()->getTable(), 'approval_status')) {
+            $query->where('approval_status', 'approved');
+        }
+
+        return $query;
     }
 
     public function isVisibleToCustomers(): bool
