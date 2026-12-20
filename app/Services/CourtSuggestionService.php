@@ -100,7 +100,7 @@ class CourtSuggestionService
                         'date' => $date, 'start_time' => $slot['start_time'], 'end_time' => $lastEnd,
                         'display_time' => CourtTime::display($slot['start_time']).' - '.CourtTime::display($lastEnd),
                         'price' => round($price), 'distance_km' => $distance === null ? null : round($distance, 1),
-                        'url' => route('venues.show', ['slug' => $venue->slug, 'date' => $date, 'suggest_court' => $court->id, 'suggest_start' => $slot['start_time']]),
+                        'url' => route('venues.show', ['slug' => $venue->slug, 'date' => $date, 'suggest_court' => $court->id, 'suggest_start' => $slot['start_time']]).'#court-'.$court->id,
                         '_rank' => [$delta === 0 ? 0 : 1, $sameVenue ? 0 : 1, $delta, $distance ?? 10, $court->id],
                     ];
                 }

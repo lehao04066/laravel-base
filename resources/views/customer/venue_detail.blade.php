@@ -344,11 +344,24 @@
                             <span class="block font-bold text-slate-900" x-text="option.court_name + ' · ' + option.venue_name"></span>
                             <span class="mt-1 block text-slate-600" x-text="option.display_time + ' · ' + Number(option.price).toLocaleString('vi-VN') + 'đ'"></span>
                             <span class="mt-1 block text-xs text-blue-700" x-text="option.distance_km === 0 ? 'Cùng cụm sân' : (option.distance_km === null ? 'Cùng khu vực' : 'Cách khoảng ' + option.distance_km + ' km')"></span>
+                            <span class="mt-2 block font-semibold text-blue-700">Đến sân này →</span>
                         </a>
                     </template>
                 </div>
                 <p x-show="!suggestionLoading && !suggestionError && suggestions.length === 0" class="mt-3 text-sm text-slate-600">Chưa tìm thấy sân phù hợp. Vui lòng thử ngày khác.</p>
             </section>
+
+            @if(request()->filled('suggest_court') && request()->filled('suggest_start'))
+                @if(count($initialSelection))
+                    <p role="status" class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                        Đã chọn {{ $initialSelection[0]['court_name'] }} · {{ $initialSelection[0]['display_time'] }}. Bạn có thể tiếp tục đặt sân.
+                    </p>
+                @else
+                    <p role="status" class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                        Khung giờ gợi ý không còn trống hoặc không hợp lệ. Vui lòng chọn khung giờ khác.
+                    </p>
+                @endif
+            @endif
 
             <!-- Court Slots Grid by Court -->
             <div class="space-y-6">
@@ -356,7 +369,9 @@
                     @php
                         $slots = $courtSlotsData[$court->id] ?? collect();
                     @endphp
-                    <div x-show="courtHasAvailableSlot({{ $court->id }})" x-cloak class="p-5 sm:p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80">
+                    <div id="court-{{ $court->id }}" x-show="courtHasAvailableSlot({{ $court->id }})" x-cloak
+                        :class="selectedSlots.some(slot => Number(slot.court_id) === {{ $court->id }}) ? 'ring-2 ring-blue-400' : ''"
+                        class="scroll-mt-24 p-5 sm:p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80">
                         <!-- Court Title Bar -->
                         <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-200/60">
                             <div class="flex items-center gap-3">
@@ -628,6 +643,13 @@ function bookingApp(slotAvailabilityByCourt) {
         depositPercentage: @json((float) config('booking.deposit_percentage', 30)),
 
         init() {
+            const initial = this.selectedSlots[0];
+            if (initial) {
+                this.$nextTick(() => {
+                    const court = document.getElementById('court-' + initial.court_id);
+                    court?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+            }
             this.refreshAvailability();
             const params = new URLSearchParams(window.location.search);
             const conflictCourt = params.get('conflict_court');
