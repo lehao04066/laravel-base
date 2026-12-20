@@ -43,6 +43,7 @@ use App\Http\Controllers\SocialAuthController;
 use App\Http\Controllers\MomoController;
 use App\Http\Controllers\ZaloPayController;
 use App\Http\Controllers\WalletController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\VnpayController;
 use Illuminate\Support\Facades\Route;
 
@@ -101,8 +102,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/promotions/{id}/save', [PromotionController::class, 'saveVoucher'])->name('promotions.save');
     Route::get('/wallet', [WalletController::class, 'show'])->name('wallet.show');
     Route::post('/wallet/topup', [WalletController::class, 'topup'])->name('wallet.topup');
-    Route::put('/profile', [WalletController::class, 'updateProfile'])->name('profile.update');
-    Route::put('/profile/password', [WalletController::class, 'updatePassword'])->name('profile.password.update');
+    Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
+    Route::put('/profile', [ProfileController::class, 'updateProfile'])->name('profile.update');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password.update');
 
     Route::get('/matchmaking', [MatchmakingController::class, 'index'])->name('matchmaking');
     Route::post('/matchmaking', [MatchmakingController::class, 'store'])->name('matchmaking.store');

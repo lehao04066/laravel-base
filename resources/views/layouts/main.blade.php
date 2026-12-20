@@ -97,6 +97,10 @@
                                         <span class="material-symbols-outlined text-slate-400 text-lg">confirmation_number</span>
                                         <span>Đơn đặt của tôi</span>
                                     </a>
+                                    <a href="{{ route('profile.show') }}" class="flex items-center gap-3 px-4 py-2 hover:bg-blue-50 transition {{ request()->routeIs('profile.*') ? 'bg-blue-50 text-blue-700' : '' }}">
+                                        <span class="material-symbols-outlined text-blue-600 text-lg">person</span>
+                                        <span>Hồ sơ cá nhân</span>
+                                    </a>
                                     <a href="{{ route('wallet.show') }}" class="flex items-center gap-3 px-4 py-2 hover:bg-amber-50 transition {{ request()->routeIs('wallet.*') ? 'bg-amber-50 text-amber-700' : '' }}">
                                         <span class="material-symbols-outlined text-amber-500 text-lg">account_balance_wallet</span>
                                         <span>Ví GoSport Pay</span>
@@ -156,6 +160,9 @@
                     <a href="{{ route('matchmaking') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Ghép Kèo</a>
                     <a href="{{ route('my-bookings') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Đơn Đặt Của Tôi</a>
                     <a href="{{ route('support.index') }}" class="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-blue-700 hover:bg-blue-50"><span class="material-symbols-outlined text-lg">support_agent</span><span>Hỗ Trợ & Khiếu Nại</span></a>
+                    <a href="{{ route('profile.show') }}" class="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-blue-700 hover:bg-blue-50">
+                        <span class="material-symbols-outlined text-lg">person</span><span>Hồ sơ cá nhân</span>
+                    </a>
                     <a href="{{ route('wallet.show') }}" class="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-amber-700 hover:bg-amber-50">
                         <span class="material-symbols-outlined text-lg">account_balance_wallet</span>
                         <span>Ví GoSport Pay</span>
