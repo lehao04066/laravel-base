@@ -54,17 +54,23 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mật khẩu *</label>
-                    <div class="relative">
+                    <div class="relative" x-data="{ showPassword: false }">
                         <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">lock</span>
-                        <input type="password" name="password" placeholder="Tối thiểu 8 ký tự, gồm chữ và số" class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                        <input type="password" :type="showPassword ? 'text' : 'password'" id="register-password" autocomplete="new-password" name="password" placeholder="Tối thiểu 8 ký tự, gồm chữ và số" class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                        <button type="button" @click="showPassword = !showPassword" aria-controls="register-password" :aria-label="showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'" class="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-blue-600 focus-visible:text-blue-600">
+                            <span class="material-symbols-outlined text-lg" aria-hidden="true" x-text="showPassword ? 'visibility_off' : 'visibility'">visibility</span>
+                        </button>
                     </div>
                     @error('password')<p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Xác nhận mật khẩu *</label>
-                    <div class="relative">
+                    <div class="relative" x-data="{ showPassword: false }">
                         <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">lock_reset</span>
-                        <input type="password" name="password_confirmation" placeholder="Nhập lại mật khẩu" class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                        <input type="password" :type="showPassword ? 'text' : 'password'" id="register-password_confirmation" autocomplete="new-password" name="password_confirmation" placeholder="Nhập lại mật khẩu" class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-600 focus:bg-white transition">
+                        <button type="button" @click="showPassword = !showPassword" aria-controls="register-password_confirmation" :aria-label="showPassword ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'" class="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-blue-600 focus-visible:text-blue-600">
+                            <span class="material-symbols-outlined text-lg" aria-hidden="true" x-text="showPassword ? 'visibility_off' : 'visibility'">visibility</span>
+                        </button>
                     </div>
                 </div>
             </div>

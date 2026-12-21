@@ -69,7 +69,7 @@ Route::get('/api/courts/{id}/suggestions', [CourtBookingController::class, 'sugg
 Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])->whereIn('provider', ['google'])->name('social.redirect');
 Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])->whereIn('provider', ['google'])->name('social.callback');
 Route::middleware('guest')->group(function () {
-    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,10');
+    Route::post('/register', [AuthController::class, 'register']);
     Route::get('/register/verify-otp', [AuthController::class, 'showRegistrationOtp'])->name('register.challenge');
     Route::post('/register/verify-otp', [AuthController::class, 'verifyRegistration'])->middleware('throttle:10,1')->name('register.verify');
     Route::post('/register/resend-otp', [AuthController::class, 'resendRegistrationOtp'])->middleware('throttle:3,1')->name('register.otp.resend');
@@ -95,7 +95,7 @@ Route::get('/payments/zalopay/return', [ZaloPayController::class, 'return'])->na
 // Authenticated Client Routes
 Route::middleware(['auth'])->group(function () {
     Route::get('/my-notifications', [AdminNotificationController::class, 'inbox'])->name('inbox');
-    Route::post('/my-notifications/read', [AdminNotificationController::class, 'markAllRead'])->name('inbox.read');
+    Route::post('/my-notifications/read', [AdminNotificationController::class, 'markInboxRead'])->name('inbox.read');
     Route::post('/my-notifications/{id}/open', [AdminNotificationController::class, 'open'])->name('inbox.open');
     Route::get('/support', [CustomerSupportController::class, 'index'])->name('support.index');
     Route::post('/support', [CustomerSupportController::class, 'store'])->name('support.store');

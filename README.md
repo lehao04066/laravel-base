@@ -84,13 +84,17 @@ Chạy migration mới rồi giữ `php artisan schedule:work` hoạt động. M
 
 Kiểm thử tranh chấp cần database mới dành riêng, có hậu tố _race_test. Đặt APP_ENV=testing, MAIL_MAILER=array, SESSION_DRIVER=array, CACHE_STORE=array, DB_CONNECTION=mysql và cấu hình DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD trỏ vào database thử. Chạy `php artisan migrate --seed` rồi `php tests/booking_race.php`. Script sử dụng hai tiến trình chạy HTTP kernel, giữ lại đơn thắng để kiểm tra và từ chối chạy nếu slot đã có đơn.
 
-Đăng ký IPN HTTPS /payments/vnpay/ipn với merchant sandbox. Đường dẫn /payments/vnpay/return chỉ hiển thị phản hồi. Chỉ IPN được ghi nhận thanh toán. Tham khảo [hướng dẫn VNPay](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html). Xuất báo cáo XLSX cần extension PHP zip và xmlwriter.
+Để thử thanh toán, điền `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` từ tài khoản merchant sandbox vào `.env`, giữ `VNPAY_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html` và chạy `php artisan config:clear`. Đặt `VNPAY_RETURN_URL` thành URL trang trả về đã đăng ký, ví dụ `https://tên-miền-thử-nghiệm/payments/vnpay/return`. Đăng ký IPN HTTPS công khai trỏ tới `/payments/vnpay/ipn`; máy chủ VNPay không thể gọi địa chỉ localhost. Trang trả về chỉ hiển thị phản hồi, còn IPN ghi nhận tiền và cập nhật đơn. Dùng đơn chưa hết hạn giữ chỗ để thử. Tham khảo [hướng dẫn VNPay](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html).
 
 ### Vận hành tại quầy và E2E giao diện
 
 Sau khi chạy migration trên database phát triển, mở /staff bằng tài khoản có phân công cụm. Mở “Chi tiết và thu tiền” từ dòng đặt sân. Dịch vụ phát sinh ghi trên đơn gốc đang chơi. Nhân viên có quyền thu tiền có thể thu từng phần rồi chốt số còn lại của đơn gốc và các đơn gia hạn. Khi số nợ thay đổi, màn hình yêu cầu kiểm tra lại trước khi thu. Phiếu thu và hóa đơn có thể in bằng chức năng in của trình duyệt.
 
 Từ thư mục gốc có vendor, build frontend, PHP SQLite và Node, chạy `node tests/desk_checkout_e2e.mjs`. Cần Playwright với Chromium, hoặc đặt PLAYWRIGHT_MODULE trỏ đến package Playwright và CHROME_PATH đến Chrome cục bộ. Dùng DESK_VIEWPORT=375 để kiểm tra màn hình hẹp. Test tự tạo SQLite tạm, chạy migration/seed, dùng mail array và mở server chỉ trên loopback. Đồng hồ test cố định lúc 08:00 giờ Việt Nam để tái lập mức giá ngày thường.
+
+### Gửi email OTP đăng ký
+
+Mặc định `MAIL_MAILER=log` chỉ ghi nội dung email vào log Laravel, thường ở `storage/logs/laravel.log` trên máy local. Để gửi đến hộp thư, đặt `MAIL_MAILER=smtp` trong `.env`, rồi điền `MAIL_HOST`, `MAIL_PORT`, `MAIL_SCHEME`, `MAIL_USERNAME`, `MAIL_PASSWORD` và `MAIL_FROM_ADDRESS` theo cấu hình của dịch vụ gửi mail. Địa chỉ gửi phải được dịch vụ cho phép. Chạy `php artisan config:clear` rồi gửi lại form đăng ký để nhận mã mới.
 
 ### Đăng nhập Google và Zalo
 

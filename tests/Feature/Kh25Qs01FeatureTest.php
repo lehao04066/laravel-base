@@ -126,6 +126,11 @@ class Kh25Qs01FeatureTest extends TestCase
             'status' => 'resolved',
             'responded_by' => $this->venueAdmin->id,
         ]);
+        $this->assertDatabaseHas('venue_complaint_histories', [
+            'venue_complaint_id' => $complaint->id,
+            'actor_user_id' => $this->venueAdmin->id,
+            'to_status' => 'resolved',
+        ]);
 
         $this->actingAs($this->customer)
             ->get(route('support.index'))

@@ -17,7 +17,9 @@ class SocialAuthController extends Controller
     {
         abort_unless($provider === 'google', 404);
         $config = config('services.'.$provider);
-        abort_if(empty($config['client_id']) || empty($config['client_secret']), 503, 'Chưa cấu hình đăng nhập '.$this->providerLabel($provider).'.');
+        if (empty($config['client_id']) || empty($config['client_secret'])) {
+            return redirect()->route('login')->with('error', 'Đăng nhập Google chưa được cấu hình. Bạn có thể đăng nhập bằng mật khẩu.');
+        }
 
         $state = Str::random(40);
         $redirectUri = route('social.callback', ['provider' => $provider]);

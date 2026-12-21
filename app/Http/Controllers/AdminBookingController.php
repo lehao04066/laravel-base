@@ -122,6 +122,7 @@ class AdminBookingController extends Controller
             'court' => $oldItem?->court?->name,
             'start_time' => $oldItem?->start_time,
             'end_time' => $oldItem?->end_time,
+            'final_amount' => (float) $booking->final_amount,
         ];
 
         try {
@@ -144,13 +145,18 @@ class AdminBookingController extends Controller
                 'court' => $newItem?->court?->name,
                 'start_time' => $newItem?->start_time,
                 'end_time' => $newItem?->end_time,
+                'final_amount' => (float) $booking->final_amount,
             ]);
 
         $item = $booking->items->first();
+        $difference = round((float) $booking->final_amount - $beforeSchedule['final_amount'], 2);
+        $priceNotice = $difference === 0.0 ? '' : ' Tổng tiền '.($difference > 0 ? 'tăng ' : 'giảm ')
+            .number_format(abs($difference), 0, ',', '.').' đ. Còn phải trả '
+            .number_format($booking->outstandingAmount(), 0, ',', '.').' đ.';
         $notifier->toCustomer($booking, 'booking_rescheduled', "Đơn {$booking->booking_code} đã được đổi sang {$item->court->name}, "
-            .substr($item->start_time, 0, 5).'-'.substr($item->end_time, 0, 5).' ngày '.$booking->booking_date->format('d/m/Y').'.');
+            .substr($item->start_time, 0, 5).'-'.substr($item->end_time, 0, 5).' ngày '.$booking->booking_date->format('d/m/Y').'.'.$priceNotice);
 
-        return back()->with('success', 'Đã đổi lịch và gửi thông báo cho khách.');
+        return back()->with('success', 'Đã đổi lịch và gửi thông báo cho khách.'.$priceNotice);
     }
 
     public function updateNote(Request $request, int $id)

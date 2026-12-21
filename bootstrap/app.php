@@ -9,6 +9,8 @@ use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -31,5 +33,14 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
+            if ($response->getStatusCode() === 419 && $request->isMethod('POST')
+                && $request->is('login') && ! $request->expectsJson() && $request->hasSession()) {
+                return redirect()->route('login', [], 303)->withErrors([
+                    'email' => 'Phiên đăng nhập đã hết hạn. Vui lòng nhập lại thông tin để tiếp tục.',
+                ]);
+            }
+
+            return $response;
+        });
     })->create();

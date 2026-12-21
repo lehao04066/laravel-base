@@ -711,10 +711,18 @@ class BookingService
             }
 
             $oldSlot = $booking->booking_date->format('d/m/Y').' '.substr($item->start_time, 0, 5).'-'.substr($item->end_time, 0, 5);
+            $pricing = $this->pricingService->calculateSlotPrice($court, $date, $start->format('H:i:s'), $endTime);
+            $priceDifference = round($pricing['amount'] - (float) $item->amount, 2);
+            if ($priceDifference !== 0.0) {
+                $this->applyReschedulePrice($booking, $priceDifference);
+            }
+
             $item->update([
                 'court_id' => $court->id,
                 'start_time' => $start->format('H:i:s'),
                 'end_time' => $endTime,
+                'hourly_rate' => $pricing['hourly_rate'],
+                'amount' => $pricing['amount'],
             ]);
             $booking->update([
                 'booking_date' => $date,
@@ -728,7 +736,44 @@ class BookingService
             ]);
 
             return $booking->fresh(['items.court', 'user', 'venue']);
-        });
+        }, 3);
+    }
+
+    private function applyReschedulePrice(Booking $booking, float $difference): void
+    {
+        $payments = $booking->paymentTransactions()->orderBy('id')->lockForUpdate()->get();
+        $pending = $payments->where('status', 'pending');
+        if ($payments->contains('status', 'processing') || $pending->contains(
+            fn (PaymentTransaction $payment) => ! in_array($payment->gateway, ['cash'], true)
+        )) {
+            throw new Exception('Đơn có giao dịch trực tuyến chưa kết thúc. Hãy đối soát giao dịch trước khi đổi sang khung giờ khác giá.');
+        }
+        if ($booking->invoice()->exists()) {
+            throw new Exception('Đơn đã có hóa đơn. Cần xử lý điều chỉnh hóa đơn trước khi đổi sang khung giờ khác giá.');
+        }
+
+        $total = round((float) $booking->total_amount + $difference, 2);
+        $final = max(0, round($total - (float) $booking->discount_amount, 2));
+        $paid = round((float) $payments->where('status', 'succeeded')->sum('amount'), 2);
+        if ($paid > $final) {
+            throw new Exception('Tiền đã thu vượt giá mới. Cần xử lý khoản hoàn trước khi đổi lịch.');
+        }
+
+        $balance = round($final - $paid, 2);
+        $deposit = $paid > 0 ? $booking->deposit_amount : min($final, round($final * (float) $booking->deposit_percentage / 100));
+        $booking->update([
+            'total_amount' => $total,
+            'final_amount' => $final,
+            'deposit_amount' => $deposit,
+            'payment_status' => $balance <= 0 ? 'paid' : ($paid > 0 ? 'partially_paid' : 'unpaid'),
+        ]);
+        foreach ($pending as $payment) {
+            $payment->update($balance > 0 ? ['amount' => $balance] : ['status' => 'cancelled']);
+        }
+        if ($balance <= 0) {
+            $booking->update(['status' => 'confirmed']);
+            $this->issueInvoice($booking);
+        }
     }
 
     /**

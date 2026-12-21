@@ -226,6 +226,58 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->assertDatabaseCount('invoices', 1);
     }
 
+    public function test_vnpay_button_redirects_with_deposit_and_configured_return_url(): void
+    {
+        config([
+            'services.vnpay.tmn_code' => 'TESTCODE',
+            'services.vnpay.hash_secret' => 'local-test-key',
+            'services.vnpay.url' => 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html',
+            'services.vnpay.return_url' => 'https://gosport.example.test/payments/vnpay/return',
+        ]);
+        $booking = app(BookingService::class)->createBooking($this->client1, $this->venue, today()->addDay()->toDateString(), [
+            ['court_id' => $this->court1->id, 'start_time' => '10:00', 'end_time' => '11:00'],
+        ], paymentMethod: 'vnpay', paymentMode: 'deposit');
+        $response = $this->actingAs($this->client1)->post(route('my-bookings.vnpay', $booking->booking_code))->assertRedirect();
+        $url = $response->headers->get('Location');
+        $this->assertSame('sandbox.vnpaytest.vn', parse_url($url, PHP_URL_HOST));
+        parse_str(parse_url($url, PHP_URL_QUERY), $params);
+        $this->assertGreaterThan(0, (float) $booking->deposit_amount);
+        $this->assertLessThan((float) $booking->final_amount, (float) $booking->deposit_amount);
+        $this->assertSame((string) ((int) $booking->deposit_amount * 100), $params['vnp_Amount']);
+        $this->assertSame(config('services.vnpay.return_url'), $params['vnp_ReturnUrl']);
+        $this->assertSame('pending_payment', $booking->fresh()->status);
+    }
+
+    public function test_vnpay_cancelled_deposit_retries_at_same_amount_then_ipn_updates_booking(): void
+    {
+        config(['services.vnpay.tmn_code' => 'TESTCODE', 'services.vnpay.hash_secret' => 'local-test-key']);
+        $booking = app(BookingService::class)->createBooking($this->client1, $this->venue, today()->addDay()->toDateString(), [
+            ['court_id' => $this->court1->id, 'start_time' => '10:00', 'end_time' => '11:00'],
+        ], paymentMethod: 'vnpay', paymentMode: 'deposit');
+        $first = $booking->paymentTransactions()->sole();
+        $ipn = function ($payment, string $code, ?int $amount = null) {
+            $params = ['vnp_Amount' => $amount ?? (int) $payment->amount * 100, 'vnp_ResponseCode' => $code,
+                'vnp_TransactionStatus' => $code, 'vnp_TxnRef' => $payment->transaction_code];
+            $params['vnp_SecureHash'] = hash_hmac('sha512', http_build_query($params), 'local-test-key');
+            return $this->getJson(route('vnpay.ipn', $params));
+        };
+        $ipn($first, '24')->assertJsonPath('RspCode', '00');
+        $this->assertSame('failed', $first->fresh()->status);
+        $this->assertSame('pending_payment', $booking->fresh()->status);
+        $this->actingAs($this->client1)->post(route('my-bookings.vnpay', $booking->booking_code))->assertRedirect();
+        $retry = $booking->paymentTransactions()->where('status', 'pending')->sole();
+        $this->assertNotSame($first->transaction_code, $retry->transaction_code);
+        $this->assertEquals($booking->deposit_amount, $retry->amount);
+        $ipn($retry, '00', (int) $retry->amount * 100 + 100)->assertJsonPath('RspCode', '04');
+        $this->assertSame('pending_payment', $booking->fresh()->status);
+        $ipn($retry, '00')->assertJsonPath('RspCode', '00');
+        $ipn($retry, '00')->assertJsonPath('RspCode', '02');
+        $this->assertSame('confirmed', $booking->fresh()->status);
+        $this->assertSame('partially_paid', $booking->fresh()->payment_status);
+        $this->assertEquals($booking->deposit_amount, $booking->fresh()->paidAmount());
+        $this->assertDatabaseCount('invoices', 0);
+    }
+
     public function test_revenue_export_contains_the_same_paid_total_as_report(): void
     {
         $date = now()->addDay()->toDateString();
@@ -307,6 +359,89 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->venue->update(['is_active' => false]);
         $this->get($page)->assertNotFound();
         $this->getJson(route('api.courts.slots', $this->court1))->assertNotFound();
+    }
+
+    public function test_qs23_quick_desk_search_rounds_start_and_lists_only_available_courts(): void
+    {
+        $this->travelTo(Carbon::parse('2030-01-07 08:13:00'));
+        $this->court2->update(['is_active' => false]);
+        $this->actingAs($this->admin)
+            ->getJson(route('staff.available-now', ['venue_id' => $this->venue->id]))
+            ->assertOk()->assertJsonPath('start', '08:30')->assertJsonPath('end', '09:00')
+            ->assertJsonCount(1, 'courts')->assertJsonPath('courts.0.id', $this->court1->id);
+    }
+
+    public function test_nf04_operating_day_keeps_late_slot_in_local_timezone(): void
+    {
+        $start = \App\Support\CourtTime::at('2030-01-07', '23:00');
+        $end = \App\Support\CourtTime::at('2030-01-07', '24:00');
+        $this->assertSame('2030-01-07 23:00 +07:00', $start->format('Y-m-d H:i P'));
+        $this->assertSame('2030-01-08 00:00 +07:00', $end->format('Y-m-d H:i P'));
+    }
+
+    public function test_qt02_venue_requires_approval_before_public_listing_and_slots(): void
+    {
+        $this->venue->update(['approval_status' => 'pending']);
+        $listing = route('home');
+        $detail = route('venues.show', $this->venue->slug);
+        $slots = route('api.courts.slots', [$this->court1, 'date' => today()->addDay()->toDateString()]);
+        $this->get($listing)->assertOk()->assertDontSee($this->venue->name);
+        $this->get($detail)->assertNotFound();
+        $this->getJson($slots)->assertNotFound();
+
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']))
+            ->post(route('admin.venues.approve', $this->venue))->assertRedirect();
+        $this->assertSame('approved', $this->venue->fresh()->approval_status);
+        $this->get($listing)->assertOk()->assertSee($this->venue->name);
+        $this->getJson($slots)->assertOk();
+    }
+
+    public function test_qt04_locked_account_cannot_log_in_or_book(): void
+    {
+        $this->client1->update(['is_active' => false]);
+        $this->from(route('login'))->post(route('login'), [
+            'email' => $this->client1->email,
+            'password' => 'password123',
+        ])->assertRedirect(route('login'))->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->actingAs($this->client1)->post(route('booking.submit'))
+            ->assertRedirect(route('login'))->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertDatabaseCount('bookings', 0);
+    }
+
+    public function test_kh13_qs15_qt11_voucher_scope_expiration_and_usage_limit(): void
+    {
+        $voucher = \App\Models\Voucher::create([
+            'venue_id' => $this->venue->id, 'code' => 'CHECKLIST', 'title' => 'Checklist',
+            'discount_value' => 10000, 'usage_limit' => 1,
+            'start_date' => today()->subDays(2), 'end_date' => today()->addDay(),
+        ]);
+        $service = app(\App\Services\VoucherService::class);
+        $otherVenue = $this->venue->replicate()->fill(['slug' => 'other-venue']);
+        $otherVenue->save();
+        $apply = fn (Venue $venue) => $service->applyVoucher('CHECKLIST', 150000, $this->client1->id, $venue->id);
+        $this->assertSame(10000.0, $apply($this->venue)['discount']);
+        $this->assertStringContainsString('chỉ áp dụng tại cụm sân', $apply($otherVenue)['message']);
+        $voucher->update(['venue_id' => null]);
+        $this->assertSame(10000.0, $apply($otherVenue)['discount']);
+        $voucher->update(['used_count' => 1]);
+        $this->assertStringContainsString('hết lượt', $apply($otherVenue)['message']);
+        $voucher->update(['used_count' => 0, 'end_date' => today()->subDay()]);
+        $this->assertStringContainsString('hết hạn', $apply($otherVenue)['message']);
+    }
+
+    public function test_qt10_email_and_sms_template_replace_booking_variables(): void
+    {
+        $message = \App\Models\NotificationTemplate::render('booking_confirmation', [
+            'customer' => 'Khách kiểm thử', 'venue' => 'Sân kiểm thử',
+            'booking_code' => 'GS123', 'start_time' => '19:00',
+        ]);
+        $this->assertSame('Xin chào Khách kiểm thử', $message['greeting']);
+        $this->assertSame('Xác nhận đặt sân tại Sân kiểm thử', $message['subject']);
+        $this->assertStringContainsString('GS123 bắt đầu lúc 19:00 tại Sân kiểm thử', $message['body']);
+        $this->assertStringContainsString('GS123 tai Sân kiểm thử, bat dau 19:00', $message['sms_body']);
     }
 
     public function test_system_content_is_scoped_and_respects_publication_time(): void
@@ -394,6 +529,516 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->assertSame('checked_in', $booking->fresh()->status);
     }
 
+    private function checklistBooking(?string $date = null): Booking
+    {
+        return app(BookingService::class)->createBooking($this->client1, $this->venue, $date ?? today()->addDays(3)->toDateString(), [
+            ['court_id' => $this->court1->id, 'start_time' => '10:00', 'end_time' => '11:00'],
+        ]);
+    }
+
+    public function test_kh18_qs13_early_and_late_cancellation_release_slots_and_log_refund(): void
+    {
+        $this->travelTo(Carbon::parse('2030-01-07 08:00:00'));
+        $this->venue->update(['cancellation_cutoff_hours' => 24, 'cancellation_refund_percentage' => 100]);
+        $service = app(BookingService::class);
+        foreach (['2030-01-07' => false, '2030-01-09' => true] as $date => $refundable) {
+            $booking = $this->checklistBooking($date);
+            $service->recordPayment($booking, $this->admin, (float) $booking->final_amount, 'cash');
+            $this->actingAs($this->client1)->post(route('my-bookings.cancel', $booking), ['reason' => 'Thay đổi kế hoạch'])
+                ->assertSessionHas('success');
+            $this->assertSame('cancelled', $booking->fresh()->status);
+            $this->assertTrue(app(CourtAvailabilityService::class)->isSlotAvailable($this->court1->id, $date, '10:00', '11:00'));
+            $refunds = \App\Models\Refund::where('booking_id', $booking->id);
+            $this->assertSame($refundable ? 1 : 0, $refunds->count());
+            if ($refundable) {
+                $this->assertEquals($booking->final_amount, $refunds->value('amount'));
+            }
+        }
+    }
+
+    public function test_kh16_qt14_invoice_matches_payment_and_dashboard_total(): void
+    {
+        $booking = $this->checklistBooking();
+        $total = (float) $booking->final_amount;
+        app(BookingService::class)->recordPayment($booking, $this->admin, $total, 'cash');
+        $this->actingAs($this->client1)->get(route('my-bookings.invoice', $booking))
+            ->assertOk()->assertSee($this->court1->name)->assertSee('10:00')
+            ->assertViewHas('paidAmount', $total);
+        $this->post(route('logout'));
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']))
+            ->get(route('admin.dashboard'))->assertOk()->assertViewHas('totalRevenue', $total)
+            ->assertViewHas('venues', fn ($venues) => (float) $venues->sum('paid_revenue') === $total);
+    }
+
+    public function test_kh11_preview_identifies_conflict_without_creating_contract(): void
+    {
+        $booking = $this->checklistBooking();
+        $date = $booking->booking_date;
+        $this->actingAs($this->client2)->post(route('recurring-bookings.preview'), [
+            'venue_id' => $this->venue->id, 'court_id' => $this->court1->id,
+            'frequency' => 'weekly', 'day_of_week' => $date->dayOfWeek,
+            'start_date' => $date->toDateString(), 'end_date' => $date->copy()->addWeek()->toDateString(),
+            'start_time' => '10:00', 'end_time' => '11:00',
+        ])->assertOk()->assertViewHas('conflicts', fn ($conflicts) => count($conflicts) === 1);
+        $this->assertDatabaseCount('recurring_contracts', 0);
+    }
+
+    public function test_qs17_crm_finds_customer_by_phone_within_scope(): void
+    {
+        $this->checklistBooking();
+        $this->actingAs($this->admin)->get(route('admin.crm.index', ['search' => $this->client1->phone]))
+            ->assertOk()->assertSee($this->client1->phone)->assertDontSee($this->client2->phone);
+        $this->get(route('admin.crm.index', ['search' => $this->client2->phone]))
+            ->assertOk()->assertViewHas('users', fn ($users) => $users->total() === 0);
+    }
+
+    public function test_qt13_used_amenity_cannot_be_deleted(): void
+    {
+        $amenity = \App\Models\Amenity::create(['name' => 'Tiện ích kiểm thử', 'icon' => 'wifi']);
+        $this->venue->amenities()->attach($amenity);
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']))
+            ->delete(route('admin.catalog.amenities.destroy', $amenity))->assertSessionHasErrors('catalog');
+        $this->assertDatabaseHas('amenities', ['id' => $amenity->id]);
+    }
+
+    public function test_qt06_system_booking_filters_apply_together(): void
+    {
+        $booking = $this->checklistBooking();
+        $other = $this->checklistBooking(today()->addDays(4)->toDateString());
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']));
+        $filters = ['venue_id' => $this->venue->id, 'date' => $booking->booking_date->toDateString(),
+            'status' => $booking->status, 'q' => $this->client1->phone];
+        $matches = fn ($orders) => $orders->getCollection()->modelKeys() === [$booking->id];
+        $this->get(route('admin.bookings.index', $filters))->assertOk()
+            ->assertViewHas('bookings', $matches)->assertDontSee($other->booking_code);
+        $this->get(route('admin.bookings.index', array_replace($filters, ['q' => $this->client2->phone])))
+            ->assertOk()->assertViewHas('bookings', fn ($orders) => $orders->total() === 0);
+    }
+
+    public function test_c05_password_change_requires_old_password_and_rejects_stale_session(): void
+    {
+        $oldHash = $this->client1->password;
+        $this->actingAs($this->client1);
+        $data = ['password' => 'NewPassword123!', 'password_confirmation' => 'NewPassword123!'];
+        $this->put(route('profile.password.update'), $data + ['current_password' => 'wrong'])
+            ->assertSessionHasErrors('current_password');
+        $this->assertSame($oldHash, $this->client1->fresh()->password);
+        $this->put(route('profile.password.update'), $data + ['current_password' => 'password123'])
+            ->assertSessionHas('success');
+        $this->get(route('wallet.show'))->assertOk();
+        $this->withSession(['password_hash_web' => $oldHash])
+            ->get(route('wallet.show'))->assertRedirect(route('login'));
+        $this->assertGuest();
+    }
+
+    public function test_qt16_reconciliation_counts_online_gateways_and_only_their_refunds(): void
+    {
+        $booking = $this->checklistBooking();
+        $service = app(BookingService::class);
+        $payment = $service->recordPayment($booking, $this->admin, 10000, 'cash');
+        foreach (['momo' => 30000, 'zalopay' => 50000, 'vnpay' => 20000] as $gateway => $amount) {
+            $transaction = $payment->replicate();
+            $transaction->forceFill(['transaction_code' => 'QT16-'.$gateway, 'gateway' => $gateway, 'amount' => $amount])->save();
+            if ($gateway === 'momo') {
+                $onlinePayment = $transaction;
+            }
+        }
+        foreach ([$payment, $onlinePayment] as $transaction) {
+            \App\Models\Refund::create([
+                'booking_id' => $booking->id, 'payment_transaction_id' => $transaction->id,
+                'amount' => 5000, 'reason' => 'Kiểm tra đối soát', 'status' => 'processed',
+            ]);
+        }
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']))
+            ->get(route('admin.reconciliation.index'))->assertOk()
+            ->assertViewHas('totals', fn ($totals) => $totals['payment_count'] === 3
+                && $totals['momo'] === 30000.0 && $totals['zalopay'] === 50000.0
+                && $totals['refunded'] === 5000.0 && $totals['net'] === 95000.0);
+    }
+
+    public function test_kh06_kh12_kh15_qs22_online_booking_updates_slot_service_debt_and_admin_inbox(): void
+    {
+        $date = today()->addDays(3)->toDateString();
+        $product = Product::create(['venue_id' => $this->venue->id, 'name' => 'Nước kiểm thử', 'sku' => 'KH12', 'selling_price' => 10000, 'stock_quantity' => 3, 'is_active' => true]);
+        $slotUrl = route('api.courts.slots', [$this->court1, 'date' => $date]);
+        $slot = fn () => collect($this->getJson($slotUrl)->assertOk()->json('slots'))->firstWhere('start_time', '10:00:00');
+        $this->assertTrue($slot()['is_available']);
+        $this->actingAs($this->client1)->post(route('booking.submit'), [
+            'venue_id' => $this->venue->id, 'booking_date' => $date,
+            'slots' => [['court_id' => $this->court1->id, 'start_time' => '10:00', 'end_time' => '11:00']],
+            'services' => [$product->id => 2], 'payment_method' => 'vnpay', 'payment_mode' => 'deposit',
+        ])->assertSessionHas('success');
+        $booking = Booking::firstOrFail();
+        $this->assertEquals(20000, $booking->services()->sum('total_price'));
+        $this->assertEquals((float) $booking->items()->sum('amount') + 20000, $booking->final_amount);
+        $this->assertFalse($slot()['is_available']);
+        $this->assertSame(1, $this->admin->fresh()->unreadNotifications()->count());
+
+        $amount = (float) $booking->deposit_amount;
+        $this->assertGreaterThan(0, $amount);
+        app(BookingService::class)->recordPayment($booking, $this->admin, $amount, 'cash');
+        $this->assertEquals((float) $booking->final_amount - $amount, $booking->fresh()->outstandingAmount());
+        $this->get(route('my-bookings.show', $booking->booking_code))->assertOk()
+            ->assertSee(number_format($amount, 0, ',', '.'))
+            ->assertSee(number_format((float) $booking->final_amount - $amount, 0, ',', '.'));
+    }
+
+    public function test_kh17_qs08_qt18_admin_cancellation_notifies_customer_and_updates_history(): void
+    {
+        $booking = $this->checklistBooking();
+        $this->actingAs($this->admin)->post(route('admin.bookings.cancel', $booking), ['reason' => 'Lịch bảo trì'])
+            ->assertSessionHas('success');
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertTrue($this->client1->fresh()->notifications()->exists());
+        $this->assertDatabaseHas('activity_logs', ['action' => 'booking.cancelled']);
+        $this->post(route('logout'));
+        $this->actingAs($this->client1)->get(route('my-bookings', ['tab' => 'cancelled']))->assertOk()->assertSee($booking->booking_code)->assertSee('Đã Hủy');
+    }
+
+    public function test_qs10_no_show_is_recorded_in_status_history(): void
+    {
+        $date = today()->addDay()->toDateString();
+        $booking = $this->checklistBooking($date);
+        $booking->update(['status' => 'confirmed']);
+        $this->actingAs($this->admin)->post(route('admin.bookings.no-show', $booking))->assertSessionHas('error');
+        $this->travelTo(Carbon::parse($date.' 10:01'));
+        $this->withSession(['last_activity_at' => now()->timestamp])->post(route('admin.bookings.no-show', $booking))->assertSessionHas('success');
+        $this->assertSame('no_show', $booking->fresh()->status);
+        $this->assertTrue($booking->statusHistories()->where('new_status', 'no_show')
+            ->where('changed_by_user_id', $this->admin->id)->exists());
+    }
+
+    public function test_qs18_manager_reply_is_displayed_with_public_review(): void
+    {
+        $booking = $this->checklistBooking();
+        $review = \App\Models\Review::create(['venue_id' => $this->venue->id, 'booking_id' => $booking->id,
+            'user_id' => $this->client1->id, 'rating' => 5, 'comment' => 'Sân sạch', 'is_approved' => true]);
+        $this->actingAs($this->admin)->post(route('admin.reviews.reply', $review), ['reply_text' => 'Cảm ơn bạn đã đến sân'])
+            ->assertSessionHas('success');
+        $this->post(route('logout'));
+        $this->get(route('venues.show', $this->venue->slug))->assertOk()->assertSeeInOrder(['Sân sạch', 'Cảm ơn bạn đã đến sân']);
+    }
+
+    public function test_qt09_global_cancellation_default_and_venue_override(): void
+    {
+        \App\Models\PlatformSetting::updateOrCreate(['key' => 'booking_cancel_cutoff_hours'], ['value' => '12']);
+        \App\Models\PlatformSetting::updateOrCreate(['key' => 'booking_refund_percentage'], ['value' => '70']);
+        $booking = $this->checklistBooking();
+        $service = app(BookingService::class);
+        $global = $service->cancellationPolicy($booking->fresh());
+        $this->assertSame(12, $global['cutoff_hours']);
+        $this->assertEquals(70, $global['refund_percentage']);
+        $this->venue->update(['cancellation_cutoff_hours' => 6, 'cancellation_refund_percentage' => 40]);
+        $local = $service->cancellationPolicy($booking->fresh());
+        $this->assertSame(6, $local['cutoff_hours']);
+        $this->assertEquals(40, $local['refund_percentage']);
+        $this->get(route('terms'))->assertOk();
+    }
+
+    public function test_qs16_qt05_role_update_changes_permissions_for_two_staff_members(): void
+    {
+        $cashier = Role::firstOrCreate(['name' => 'cashier'], ['display_name' => 'Thu ngân', 'permissions' => ['payment']]);
+        $staff = collect([1, 2])->map(function ($number) {
+            $user = User::factory()->create(['role' => 'staff']);
+            $user->staffProfile()->create(['venue_id' => $this->venue->id,
+                'employee_code' => 'TEST-'.$number, 'position' => 'cashier', 'hire_date' => today()]);
+            return $user;
+        });
+        foreach ($staff as $user) {
+            $this->assertTrue($user->hasStaffPermission('payment'));
+            $this->assertFalse($user->hasStaffPermission('check_in'));
+        }
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']))
+            ->put(route('admin.role-permissions.update', $cashier), ['permissions' => ['check_in']])
+            ->assertSessionHas('success');
+        foreach ($staff as $user) {
+            $this->assertFalse($user->hasStaffPermission('payment'));
+            $this->assertTrue($user->hasStaffPermission('check_in'));
+        }
+    }
+
+    public function test_qs20_qt15_maintenance_reduces_capacity_and_comparison_orders_by_revenue(): void
+    {
+        $booking = $this->checklistBooking();
+        $booking->update(['status' => 'confirmed', 'payment_status' => 'paid']);
+        $date = $booking->booking_date;
+        \App\Models\CourtMaintenance::create(['court_id' => $this->court2->id, 'title' => 'Bảo trì',
+            'start_datetime' => $date->copy()->setHour(10), 'end_datetime' => $date->copy()->setHour(11), 'status' => 'scheduled']);
+        $reports = app(\App\Services\ReportService::class);
+        $hour = $reports->occupancy($this->venue, $date, $date)['by_hour']->firstWhere('hour', '10:00');
+        $this->assertEquals(60, $hour['available_minutes']);
+        $this->assertEquals(60, $hour['booked_minutes']);
+        $other = $this->venue->replicate()->fill(['slug' => 'comparison-empty']);
+        $other->save();
+        $rows = $reports->compareVenues(collect([$other, $this->venue]), $date, $date);
+        $this->assertSame($this->venue->id, $rows->first()['venue_id']);
+        $this->assertGreaterThan(0, $rows->first()['occupancy']);
+        $this->assertEquals(0, $rows->last()['occupancy']);
+    }
+
+    public function test_nf01_password_is_hashed_and_search_escapes_user_text(): void
+    {
+        $this->assertNotSame('password123', $this->client1->password);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('password123', $this->client1->password));
+        $text = '<em>CHECKLIST</em>';
+        $this->get(route('explore', ['q' => $text]))->assertOk()->assertSee($text)
+            ->assertDontSee($text, false)->assertDontSee($this->venue->name);
+    }
+
+    public function test_c04_google_callback_reuses_existing_verified_email_account(): void
+    {
+        config(['services.google.client_id' => 'test-client', 'services.google.client_secret' => 'test-secret']);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake([
+            'https://oauth2.googleapis.com/token' => \Illuminate\Support\Facades\Http::response(['access_token' => 'test-token']),
+            'https://openidconnect.googleapis.com/v1/userinfo' => \Illuminate\Support\Facades\Http::response([
+                'sub' => 'google-test-account', 'email' => $this->client1->email, 'email_verified' => true,
+            ]),
+        ]);
+        $this->withSession(['social_oauth.google' => ['state' => 'test-state']])
+            ->get(route('social.callback', ['provider' => 'google', 'state' => 'test-state', 'code' => 'test-code']))
+            ->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($this->client1);
+        $this->assertDatabaseHas('social_accounts', ['user_id' => $this->client1->id, 'provider_user_id' => 'google-test-account']);
+        $this->assertSame(1, User::where('email', $this->client1->email)->count());
+    }
+
+    public function test_c04_google_does_not_link_existing_account_when_email_is_unverified(): void
+    {
+        config(['services.google.client_id' => 'test-client', 'services.google.client_secret' => 'test-secret']);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake([
+            'https://oauth2.googleapis.com/token' => \Illuminate\Support\Facades\Http::response(['access_token' => 'test-token']),
+            'https://openidconnect.googleapis.com/v1/userinfo' => \Illuminate\Support\Facades\Http::response([
+                'sub' => 'google-unverified', 'email' => $this->client1->email, 'email_verified' => false,
+            ]),
+        ]);
+        $this->withSession(['social_oauth.google' => ['state' => 'test-state']])
+            ->get(route('social.callback', ['provider' => 'google', 'state' => 'test-state', 'code' => 'test-code']))
+            ->assertRedirect(route('login'))->assertSessionHasErrors('social');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('social_accounts', ['provider_user_id' => 'google-unverified']);
+    }
+
+    public function test_qs11_cancelling_chain_cancels_future_sessions_only(): void
+    {
+        $booking = $this->checklistBooking();
+        $contract = \App\Models\RecurringContract::create([
+            'user_id' => $this->client1->id, 'venue_id' => $this->venue->id, 'court_id' => $this->court1->id,
+            'frequency' => 'weekly', 'day_of_week' => $booking->booking_date->dayOfWeek,
+            'start_time' => '10:00', 'end_time' => '11:00', 'start_date' => today(),
+            'end_date' => today()->addWeeks(2), 'weekly_amount' => 0, 'status' => 'active',
+        ]);
+        $booking->update(['recurring_contract_id' => $contract->id]);
+        $past = $booking->replicate()->fill(['booking_code' => 'QS11-PAST', 'check_in_token' => 'QS11-PAST-TOKEN',
+            'status' => 'completed', 'booking_date' => today()->subDay()]);
+        $past->save();
+        $this->actingAs($this->admin)->post(route('admin.crm.contracts.cancel', $contract), ['reason' => 'Kết thúc lịch'])
+            ->assertSessionHas('success');
+        $this->assertSame('ended', $contract->fresh()->status);
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame('completed', $past->fresh()->status);
+    }
+
+    public function test_kh19_reschedule_rejects_occupied_slot_and_notifies_on_success(): void
+    {
+        $booking = $this->checklistBooking();
+        $date = $booking->booking_date->toDateString();
+        app(BookingService::class)->createBooking($this->client2, $this->venue, $date, [
+            ['court_id' => $this->court2->id, 'start_time' => '11:00', 'end_time' => '12:00'],
+        ]);
+        $data = ['court_id' => $this->court2->id, 'booking_date' => $date, 'start_time' => '11:00'];
+        $this->actingAs($this->admin)->post(route('admin.bookings.reschedule', $booking), $data)
+            ->assertSessionHas('error');
+        $this->assertEquals($this->court1->id, $booking->items()->firstOrFail()->court_id);
+        $this->post(route('admin.bookings.reschedule', $booking), array_replace($data, ['start_time' => '12:00']))
+            ->assertSessionHas('success');
+        $this->assertEquals($this->court2->id, $booking->items()->firstOrFail()->court_id);
+        $this->assertTrue($this->client1->fresh()->notifications()->exists());
+    }
+
+    public function test_qt08_online_settlement_uses_configured_fee_rate(): void
+    {
+        config(['platform.fee_rate_percent' => 7]);
+        $booking = $this->checklistBooking();
+        $payment = app(BookingService::class)->recordPayment($booking, $this->admin, 100000, 'cash');
+        $payment->update(['gateway' => 'vnpay']);
+        $owner = User::factory()->create(['role' => 'owner']);
+        $role = Role::firstOrCreate(['name' => 'owner'], ['display_name' => 'Chủ sân']);
+        $owner->roles()->attach($role->id, ['venue_id' => $this->venue->id]);
+        $this->actingAs($owner)->post(route('owner.financial-statements.store'), [
+            'venue_id' => $this->venue->id, 'period_start' => today()->toDateString(), 'period_end' => today()->toDateString(),
+        ])->assertRedirect();
+        $statement = \App\Models\VenueFinancialStatement::firstOrFail();
+        $this->assertEquals(7000, $statement->platform_fee);
+        $this->assertEquals(93000, $statement->owner_net);
+    }
+
+    public function test_qt18_price_change_logs_actor_and_keeps_existing_booking_price(): void
+    {
+        $booking = $this->checklistBooking();
+        $originalAmount = $booking->final_amount;
+        $rule = $this->venue->pricingRules()->where('day_type', 'weekday')->where('start_time', '06:00:00')->firstOrFail();
+        $originalRate = (float) $rule->price_per_hour;
+        $this->actingAs($this->admin)->post(route('admin.pricing.update'), [
+            'rules' => [['id' => $rule->id, 'price_per_hour' => 135000]],
+        ])->assertSessionHas('success');
+        $log = \App\Models\ActivityLog::where('action', 'pricing.updated')->sole();
+        $this->assertEquals($this->admin->id, $log->actor_user_id);
+        $this->assertEquals($originalRate, $log->before_data['price_per_hour']);
+        $this->assertEquals(135000, $log->after_data['price_per_hour']);
+        $this->assertSame($originalAmount, $booking->fresh()->final_amount);
+    }
+
+    public function test_qt07_qt18_wallet_refund_credits_once_and_logs_processor(): void
+    {
+        $booking = $this->checklistBooking();
+        $payment = app(BookingService::class)->recordPayment($booking, $this->admin, 30000, 'cash');
+        $payment->update(['gateway' => 'wallet']);
+        $wallet = \App\Models\WalletAccount::create(['user_id' => $this->client1->id, 'balance' => 10000]);
+        $refund = \App\Models\Refund::create([
+            'booking_id' => $booking->id, 'payment_transaction_id' => $payment->id,
+            'status' => 'approved', 'amount' => 30000, 'reason' => 'Hoàn tiền kiểm thử',
+        ]);
+        $url = route('admin.refunds.process', $refund);
+        $this->actingAs($this->admin)->post($url)->assertSessionHas('success');
+        $this->post($url)->assertSessionHas('error');
+        $this->assertEquals(40000, $wallet->fresh()->balance);
+        $this->assertSame(1, $wallet->ledgerEntries()->where('type', 'refund')->count());
+        $this->assertEquals($this->admin->id, $refund->fresh()->processed_by_user_id);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'refund.processed', 'actor_user_id' => $this->admin->id, 'subject_id' => $refund->id,
+        ]);
+    }
+
+    public function test_kh11_monthly_preview_identifies_conflict_and_preserves_end_of_month(): void
+    {
+        $this->travelTo(Carbon::parse('2030-01-25 08:00'));
+        $this->checklistBooking('2030-01-31');
+        $this->actingAs($this->client2)->post(route('recurring-bookings.preview'), [
+            'venue_id' => $this->venue->id, 'court_id' => $this->court1->id,
+            'frequency' => 'monthly', 'day_of_month' => 31, 'start_date' => '2030-01-31',
+            'end_date' => '2030-03-31', 'start_time' => '10:00', 'end_time' => '11:00',
+        ])->assertOk()
+            ->assertViewHas('occurrences', fn ($rows) => array_column($rows, 'date') === ['2030-01-31', '2030-02-28', '2030-03-31'])
+            ->assertViewHas('conflicts', fn ($rows) => array_column($rows, 'date') === ['2030-01-31']);
+        $this->assertDatabaseCount('recurring_contracts', 0);
+    }
+
+    public function test_qs11_editing_chain_replaces_future_session_and_keeps_past_session(): void
+    {
+        $old = $this->checklistBooking();
+        $day = $old->booking_date;
+        $contract = \App\Models\RecurringContract::create([
+            'user_id' => $this->client1->id, 'venue_id' => $this->venue->id, 'court_id' => $this->court1->id,
+            'frequency' => 'weekly', 'day_of_week' => $day->dayOfWeek, 'start_time' => '10:00',
+            'end_time' => '11:00', 'start_date' => $day, 'end_date' => $day, 'weekly_amount' => 0, 'status' => 'active',
+        ]);
+        $old->update(['recurring_contract_id' => $contract->id]);
+        $past = $old->replicate()->fill(['booking_code' => 'QS11-EDIT-PAST', 'check_in_token' => 'QS11-EDIT-PREV',
+            'status' => 'completed', 'booking_date' => today()->subDay()]);
+        $past->save();
+        $this->actingAs($this->admin)->put(route('admin.crm.contracts.update', $contract), [
+            'court_id' => $this->court2->id, 'frequency' => 'weekly', 'day_of_week' => $day->dayOfWeek,
+            'start_time' => '12:00', 'end_time' => '13:00',
+        ])->assertSessionHas('success');
+        $this->assertSame('completed', $past->fresh()->status);
+        $this->assertSame('cancelled', $old->fresh()->status);
+        $replacement = Booking::where('recurring_contract_id', $contract->id)->whereDate('booking_date', $day)
+            ->where('status', '!=', 'cancelled')->sole();
+        $item = $replacement->items()->sole();
+        $this->assertEquals($this->court2->id, $item->court_id);
+        $this->assertSame('12:00:00', $item->start_time);
+    }
+
+    public function test_kh03_distance_sort_orders_nearest_venue_and_search_works_without_location(): void
+    {
+        $this->venue->update(['latitude' => 21.0, 'longitude' => 105.0]);
+        $far = $this->venue->replicate()->fill(['slug' => 'far-venue', 'name' => 'Sân xa', 'latitude' => 22.0]);
+        $far->save();
+        $this->get(route('explore', ['sort' => 'distance', 'latitude' => 21.0, 'longitude' => 105.0]))
+            ->assertOk()->assertViewHas('venues', fn ($venues) => $venues->modelKeys() === [$this->venue->id, $far->id]
+                && $venues->first()->distance_km === 0.0);
+        $this->get(route('explore', ['q' => 'Sân xa']))->assertOk()
+            ->assertViewHas('venues', fn ($venues) => $venues->modelKeys() === [$far->id]);
+    }
+
+    public function test_kh19_reprices_one_recurring_session_and_qs11_cancels_it_without_affecting_chain(): void
+    {
+        $date = now()->next(Carbon::MONDAY)->startOfDay();
+        $booking = $this->checklistBooking($date->toDateString());
+        $otherDate = $date->copy()->addWeek();
+        $other = $this->checklistBooking($otherDate->toDateString());
+        $contract = \App\Models\RecurringContract::create([
+            'user_id' => $this->client1->id, 'venue_id' => $this->venue->id, 'court_id' => $this->court1->id,
+            'frequency' => 'weekly', 'day_of_week' => $date->dayOfWeek, 'start_time' => '10:00',
+            'end_time' => '11:00', 'start_date' => $date, 'end_date' => $otherDate, 'weekly_amount' => 0, 'status' => 'active',
+        ]);
+        foreach ([$booking, $other] as $session) {
+            $session->update(['recurring_contract_id' => $contract->id]);
+        }
+        app(BookingService::class)->recordPayment($booking, $this->admin, 30000, 'cash');
+        $this->actingAs($this->admin)->post(route('admin.bookings.reschedule', $booking), [
+            'court_id' => $this->court2->id, 'booking_date' => $date->toDateString(), 'start_time' => '18:00',
+        ])->assertSessionHas('success');
+        $changed = $booking->fresh();
+        $this->assertEquals(200000, $changed->items()->sole()->amount);
+        $this->assertEquals(200000, $changed->final_amount);
+        $this->assertEquals(30000, $changed->paidAmount());
+        $this->assertEquals(170000, $changed->outstandingAmount());
+        $this->assertSame('partially_paid', $changed->payment_status);
+        $this->assertEquals($contract->id, $changed->recurring_contract_id);
+
+        $this->post(route('admin.bookings.cancel', $booking), ['reason' => 'Chỉ hủy một buổi'])->assertSessionHas('success');
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame('confirmed', $other->fresh()->status);
+        $this->assertSame('10:00:00', $other->items()->sole()->start_time);
+        $this->assertEquals(120000, $other->fresh()->final_amount);
+        $this->assertSame('active', $contract->fresh()->status);
+    }
+
+    public function test_kh19_rejects_price_change_when_new_total_is_below_collected_amount(): void
+    {
+        $date = now()->next(Carbon::MONDAY)->toDateString();
+        $service = app(BookingService::class);
+        $booking = $service->createBooking($this->client1, $this->venue, $date, [
+            ['court_id' => $this->court1->id, 'start_time' => '18:00', 'end_time' => '19:00'],
+        ]);
+        $service->recordPayment($booking, $this->admin, 150000, 'cash');
+        $this->actingAs($this->admin)->post(route('admin.bookings.reschedule', $booking), [
+            'court_id' => $this->court2->id, 'booking_date' => $date, 'start_time' => '10:00',
+        ])->assertSessionHas('error');
+        $this->assertEquals(200000, $booking->fresh()->final_amount);
+        $this->assertSame('18:00:00', $booking->items()->sole()->start_time);
+        $this->assertEquals(150000, $booking->fresh()->paidAmount());
+    }
+
+    public function test_kh19_reduces_unpaid_order_and_pending_cash_amount(): void
+    {
+        $date = now()->next(Carbon::MONDAY)->toDateString();
+        $booking = app(BookingService::class)->createBooking($this->client1, $this->venue, $date, [
+            ['court_id' => $this->court1->id, 'start_time' => '18:00', 'end_time' => '19:00'],
+        ]);
+        $this->actingAs($this->admin)->post(route('admin.bookings.reschedule', $booking), [
+            'court_id' => $this->court2->id, 'booking_date' => $date, 'start_time' => '10:00',
+        ])->assertSessionHas('success');
+        $this->assertEquals(120000, $booking->fresh()->outstandingAmount());
+        $this->assertEquals(120000, $booking->paymentTransactions()->where('status', 'pending')->sole()->amount);
+    }
+
+    public function test_qs22_customer_cancellation_reaches_the_venue_admin_inbox(): void
+    {
+        $booking = $this->checklistBooking();
+        $this->actingAs($this->client1)->post(route('my-bookings.cancel', $booking), [
+            'reason' => 'Kiểm tra thông báo hủy',
+        ])->assertSessionHas('success');
+        $this->post(route('logout'));
+        $this->actingAs($this->admin)->getJson(route('admin.notifications.index'))->assertOk()
+            ->assertJsonPath('unread_count', 1)
+            ->assertJsonPath('items.0.booking_id', $booking->id)
+            ->assertJsonPath('items.0.message', "Khách đã hủy đơn {$booking->booking_code}: Kiểm tra thông báo hủy");
+    }
+
     public function test_venue_share_metadata_uses_canonical_url_and_absolute_image(): void
     {
         $this->venue->update(['featured_image' => '/images/venue.jpg']);
@@ -401,7 +1046,7 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->get($url.'?date='.today()->toDateString())
             ->assertOk()
             ->assertSee('<link rel="canonical" href="'.$url.'">', false)
-            ->assertSee('<meta property="og:title" content="'.e($this->venue->name).'">', false)
+            ->assertSee('<meta property="og:title" content="'.e($this->venue->name.' | GoSport - Đặt sân cầu lông').'">', false)
             ->assertSee('<meta property="og:image" content="'.url('/images/venue.jpg').'">', false);
     }
 

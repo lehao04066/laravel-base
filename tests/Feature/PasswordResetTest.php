@@ -22,14 +22,14 @@ class PasswordResetTest extends TestCase
             $notification = Notification::sent($user, ResetPassword::class)->last();
             $this->get($notification->toMail($user)->actionUrl)->assertOk()->assertSee($notification->token);
 
-            return ['email' => $user->email, 'token' => $notification->token, 'password' => 'NewPass123', 'password_confirmation' => 'NewPass123'];
+            return ['email' => $user->email, 'token' => $notification->token, 'password' => 'NewPass123!', 'password_confirmation' => 'NewPass123!'];
         };
         $expired = $requestLink();
         $this->travel(61)->minutes();
         $this->post(route('password.update'), $expired)->assertSessionHasErrors('email');
         $fresh = $requestLink();
         $this->post(route('password.update'), $fresh)->assertRedirect(route('login'));
-        $this->assertTrue(Hash::check('NewPass123', $user->fresh()->password));
+        $this->assertTrue(Hash::check('NewPass123!', $user->fresh()->password));
         $this->post(route('password.update'), $fresh)->assertSessionHasErrors('email');
     }
 }

@@ -55,6 +55,13 @@ class AdminNotificationController extends Controller
         return redirect()->route('my-bookings.show', $booking->booking_code);
     }
 
+    public function markInboxRead(Request $request)
+    {
+        $request->user()->visibleNotifications()->whereNull('read_at')->update(['read_at' => now()]);
+
+        return $request->expectsJson() ? response()->json(['ok' => true]) : back();
+    }
+
     public function markAllRead(Request $request)
     {
         $this->notificationsForAccessibleVenues($request)

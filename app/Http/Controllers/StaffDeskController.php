@@ -75,7 +75,7 @@ class StaffDeskController extends Controller
         $start = $now->copy()->addMinutes((30 - $now->minute % 30) % 30);
         $end = $start->copy()->addMinutes(30);
         $courts = collect();
-        if ($start->diffInMinutes($end) === 30) {
+        if ($start->diffInMinutes($end) === 30.0) {
             $date = $now->toDateString();
             $dayStart = $now->copy()->startOfDay();
             $startOffset = CourtTime::format((int) $dayStart->diffInMinutes($start));

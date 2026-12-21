@@ -57,6 +57,14 @@ class VnpayService
             $transaction->update(['status' => 'cancelled']);
             $transaction = null;
         }
+        if (! $transaction && $paidAmount === 0.0) {
+            $failedDeposit = $booking->paymentTransactions()
+                ->where('gateway', 'vnpay')->where('payment_phase', 'deposit')
+                ->where('status', 'failed')->latest('id')->first();
+            if ($failedDeposit) {
+                $amountDue = min($amountDue, (float) $failedDeposit->amount);
+            }
+        }
         $pendingUnsupportedGateway = PaymentTransaction::where('booking_id', $booking->id)
             ->where('status', 'pending')->whereNotIn('gateway', ['vnpay', 'vietqr'])->exists();
         $processingOtherGateway = PaymentTransaction::where('booking_id', $booking->id)

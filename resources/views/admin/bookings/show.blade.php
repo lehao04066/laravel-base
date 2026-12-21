@@ -72,6 +72,7 @@
             <form method="POST" action="{{ route('admin.bookings.reschedule', $booking->id) }}" class="space-y-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 @csrf
                 <p class="text-sm font-bold text-slate-800">Đổi lịch (giữ nguyên thời lượng)</p>
+                <p class="text-xs text-slate-500">Tiền sân được tính lại theo khung giờ mới. Số tiền đã thu được trừ vào số còn phải trả.</p>
                 <div class="grid grid-cols-3 gap-2">
                     <select name="court_id" class="rounded-xl border-slate-200 text-sm">
                         @foreach($courts as $court)

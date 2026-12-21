@@ -1,0 +1,99 @@
+# Kiểm thử theo 90 mã Checklist
+
+Nguồn tiêu chí là sheet Checklist, đọc bằng openpyxl ở chế độ chỉ đọc. Không dùng cột trạng thái trong Excel làm bằng chứng.
+
+`php vendor/bin/phpunit --log-junit ...` chạy trên SQLite in-memory: 85 bài đạt, 560 assertions. Cột bằng chứng chỉ xác nhận bài test có liên quan đã chạy thành công; một bài test có thể chỉ bao phủ một phần tiêu chí.
+
+Chrome E2E tại quầy chạy thành công trên SQLite riêng ở 1280px và 375px. Lần đầu QS23 lỗi do so sánh kết quả diffInMinutes dạng float với số nguyên; đã sửa và chạy lại. Các ca chưa có bằng chứng được giữ nguyên trong bảng.
+| Mã | Chức năng | Tiêu chí kiểm tra | Bằng chứng của lượt này |
+|---|---|---|---|
+| C01 | Đăng ký tài khoản bằng SĐT/email | SĐT/email trùng bị từ chối; mật khẩu đủ mạnh; xác thực OTP | `test_registration_creates_client_and_guest_can_search` OTP kiểm với mail giả; SMTP thật chưa xác minh. |
+| C02 | Đăng nhập / đăng xuất | Sai mật khẩu báo lỗi rõ; khóa tạm sau N lần sai; phiên hết hạn tự đăng xuất | `test_login_limit_applies_to_email_and_phone_then_expires`, `test_idle_timeout_is_measured_from_last_authenticated_request`  |
+| C03 | Quên mật khẩu / đặt lại mật khẩu | Link/OTP hết hạn sau X phút và chỉ dùng được 1 lần | `test_email_link_expires_and_can_only_change_password_once` Token kiểm với notification giả; SMTP thật chưa xác minh. |
+| C04 | Đăng nhập bằng Google / Zalo | Tài khoản mạng xã hội gộp đúng với tài khoản có sẵn cùng email | Callback Google mô phỏng ghép đúng email đã xác minh và từ chối email chưa xác minh. Thiếu cấu hình Google thật; route Zalo hiện chưa hỗ trợ. |
+| C05 | Cập nhật hồ sơ, đổi mật khẩu | Đổi mật khẩu phải nhập mật khẩu cũ; các phiên khác bị đăng xuất | Đổi mật khẩu yêu cầu mật khẩu hiện tại. Phiên đang đổi vẫn truy cập; mô phỏng phiên giữ hash cũ bị đăng xuất. |
+| C06 | Phân quyền theo vai trò (Khách / QTV sân / QTV tổng) | Khách không vào được trang quản trị; QTV sân chỉ thấy cụm sân của mình | `test_client_cannot_access_admin_portal`, `test_qs01_venue_admin_can_update_only_assigned_venue_with_amenities_and_rules`  |
+| C07 | Trung tâm thông báo trên web | Hiển thị số chưa đọc; đánh dấu đã đọc | `test_customer_inbox_marks_only_own_messages_read`  |
+| C08 | Giao diện responsive trên điện thoại | Lưới lịch sân, thanh toán dùng được trên màn hình 375px | Đã hoàn tất luồng tại quầy và thu tiền trên Chrome 375px; chưa kiểm tra toàn bộ lưới và thanh toán online của khách.  |
+| KH01 | Tìm cụm sân theo khu vực, tên | Kết quả đúng; không có kết quả thì hiện thông báo | `test_registration_creates_client_and_guest_can_search`  |
+| KH02 | Lọc theo ngày, khung giờ còn trống, giá, tiện ích (trong nhà, đèn, bãi xe) | Chỉ trả về cụm sân còn ít nhất 1 sân con trống đúng khung giờ<br>Trả về kết quả gần đúng trong trường hợp không có kết quả nào (Ví dụ: Đúng sân nhưng thời gian gần thời gian tìm kiếm; ) | `test_explore_filters_price_and_amenity_and_offers_real_alternatives`  |
+| KH03 | Xem cụm sân trên bản đồ, khoảng cách | Vị trí đúng; từ chối định vị vẫn dùng được<br>Trả về kết quả gần đúng trong trường hợp không có kết quả nào (Ví dụ: Sân gần sân tìm kiếm và đúng thời gian) | Test kiểm thứ tự theo khoảng cách, sân ở vị trí người dùng có khoảng cách 0 km, tìm theo tên khi không có tọa độ và có đề xuất sân gần đúng giờ. Chưa thử từ chối quyền định vị trên trình duyệt. |
+| KH04 | Xem chi tiết cụm sân: ảnh, địa chỉ, giờ mở cửa, tiện ích, nội quy, danh sách sân con | Cụm tạm ngưng không hiển thị; sân con ngừng hoạt động không hiện | `test_public_venue_and_slot_api_hide_inactive_facilities`  |
+| KH05 | Xem đánh giá và điểm trung bình | Điểm trung bình tính đúng; đánh giá bị ẩn không hiện | `test_completed_booking_has_one_review_and_hidden_rating_leaves_public_average`  |
+| KH06 | Xem lịch trống dạng lưới (sân con × khung giờ) theo ngày | Ô đã đặt / đang giữ / bảo trì có màu khác nhau; cập nhật khi người khác vừa đặt | API trả sân trống trước khi đặt và không trống sau khi giữ chỗ; giao diện đã quan sát chú thích trạng thái. Chưa kiểm tự cập nhật hai trình duyệt hoặc đủ các màu. |
+| KH07 | Chọn sân con và nhiều khung giờ liên tiếp | Không chọn được giờ đã qua, ngoài giờ mở cửa; giới hạn số giờ tối đa / lần | `test_kh07_allows_child_court_and_consecutive_slots`, `test_kh07_rejects_gaps_past_slots_outside_hours_and_over_maximum`  |
+| KH08 | Tính giá tự động theo khung giờ (giờ cao điểm, cuối tuần, ngày lễ) | Đơn vắt qua 2 mức giá tính đúng từng phần; tổng tiền khớp hóa đơn | `test_kh08_splits_weekday_peak_weekend_and_holiday_prices_correctly`  |
+| KH09 | Giữ chỗ tạm khi đang thanh toán (VD 10 phút) | Hết thời gian giữ thì slot tự trống lại | `test_expired_hold_releases_slot_and_late_payment_creates_only_one_refund`  |
+| KH10 | Chống đặt trùng khi 2 người cùng đặt 1 slot | Mở 2 trình duyệt bấm đặt cùng lúc: chỉ 1 đơn thành công | `test_double_booking_same_slot_rejected` SQLite chỉ chứng minh từ chối đơn trùng tuần tự; Người dùng xác nhận KH10 thành công; lượt này không chạy lại ca đồng thời. |
+| KH11 | Đặt lịch cố định / định kỳ (hàng tuần, theo tháng) | Báo trước các buổi bị trùng trước khi xác nhận | Xem trước lịch tuần và tháng phát hiện buổi trùng mà không tạo hợp đồng. Lịch ngày 31 dùng ngày cuối tháng khi tháng ngắn hơn. |
+| KH12 | Thuê thêm dịch vụ: vợt, bóng, nước, huấn luyện viên | Tiền dịch vụ cộng đúng vào đơn | Gửi form online kèm hai sản phẩm. Dòng dịch vụ và tổng đơn tăng đúng 20.000đ. |
+| KH13 | Áp mã giảm giá / voucher | Mã hết hạn, hết lượt, sai cụm sân bị từ chối kèm lý do | Đạt ca kiểm thử tự động. Voucher hết hạn, hết lượt và sai cụm trả đúng lý do. |
+| KH14 | Thanh toán online (VNPay / MoMo / ZaloPay / QR chuyển khoản) | Xử lý đủ 3 trường hợp thành công / thất bại / hủy; chỉ xác nhận đơn khi nhận callback | Người dùng xác nhận VNPay đã hoàn thành. Bằng chứng tự động hiện có gồm hủy/thử lại với đúng tiền cọc, IPN sai tiền bị từ chối, IPN đúng chỉ ghi nhận một lần. |
+| KH15 | Đặt cọc một phần hoặc trả tại sân | Đơn hiển thị đúng số đã trả và số còn lại | Ghi nhận khoản cọc thử và kiểm trang chi tiết hiện đúng đã trả và còn lại. Chưa gọi cổng thanh toán thật. |
+| KH16 | Hóa đơn / biên nhận điện tử | Thông tin sân, giờ, số tiền đúng với đơn | Hóa đơn khách hiển thị sân, giờ và số tiền đã thanh toán trong dữ liệu thử. |
+| KH17 | Xem đơn sắp tới, lịch sử và trạng thái đơn | Trạng thái cập nhật khi QTV sân xác nhận / hủy | Quản trị hủy đơn, khách thấy đơn ở tab đã hủy. Chưa thử riêng luồng xác nhận trên giao diện khách. |
+| KH18 | Hủy đặt sân theo chính sách hoàn tiền | Hủy trước X giờ hoàn đủ, sau đó hoàn % hoặc không; slot được nhả lại | Hủy sớm tạo yêu cầu hoàn đủ, hủy sát giờ không tạo hoàn; cả hai nhả slot. |
+| KH19 | Đổi giờ / đổi sân | Chỉ đổi sang slot trống; chênh lệch giá được tính bù | Đã kiểm từ chối sân bận, chuyển sang sân trống, tính giá tăng/giảm theo bảng giá mới, giữ tiền đã thu và cập nhật số dư. Đổi giá bị chặn nếu giao dịch online chưa kết thúc, đã có hóa đơn hoặc giá mới thấp hơn tiền đã thu; còn thiếu luồng điều chỉnh hóa đơn và hoàn chênh lệch. |
+| KH20 | Mã QR / mã đặt sân để check-in | Mã của đơn đã hủy hoặc sai ngày không check-in được | `test_check_in_requires_scoped_paid_confirmed_booking_on_play_date`  |
+| KH21 | Nhận xác nhận đặt sân và nhắc lịch trước giờ chơi (email / SMS / Zalo) | Gửi đúng lúc; đơn đã hủy không còn nhắc | `test_reminder_is_sent_once_and_cancelled_bookings_are_excluded` Chưa xác minh gửi email/SMS/Zalo thật. |
+| KH22 | Đánh giá, nhận xét sau khi chơi | Chỉ đơn đã hoàn thành mới được đánh giá, mỗi đơn 1 lần | `test_completed_booking_has_one_review_and_hidden_rating_leaves_public_average`  |
+| KH23 | Lưu cụm sân yêu thích | Thêm / bỏ yêu thích hoạt động | `test_kh23_customer_can_add_list_and_remove_favorite_venue`  |
+| KH24 | Ghép trận / tìm bạn chơi (mở rộng) | Người tham gia không vượt số chỗ | `test_kh24_participants_never_exceed_available_seats`  |
+| KH25 | Gửi khiếu nại / liên hệ cụm sân | Khiếu nại đến đúng QTV sân và QTV tổng | `test_kh25_routes_complaint_to_correct_venue_admin_and_super_admin`  |
+| QS01 | Cập nhật thông tin cụm: tên, địa chỉ, ảnh, giờ mở cửa, tiện ích, nội quy | Chỉ sửa được cụm sân mình quản lý | `test_qs01_venue_admin_can_update_only_assigned_venue_with_amenities_and_rules`  |
+| QS02 | Thêm / sửa / ngừng hoạt động sân con (tên, trong nhà / ngoài trời, mặt sân) | Không xóa được sân con đang có đơn trong tương lai | `test_qs02_prevents_deleting_a_court_with_a_future_booking`  |
+| QS03 | Khóa sân bảo trì theo khoảng thời gian | Khách không đặt được; cảnh báo các đơn đã có bị trùng | `test_qs03_warns_when_maintenance_overlaps_an_active_booking`  |
+| QS04 | Cấu hình khung giờ và giá (ngày thường, cuối tuần, lễ, giờ cao điểm) | Khung giờ không chồng nhau; giá mới không ảnh hưởng đơn cũ | `test_overlap_and_revoked_assignment_prevent_price_changes`  |
+| QS05 | Cấu hình thời lượng tối thiểu, đặt trước tối đa N ngày, chính sách hủy | Phía khách áp dụng đúng quy định vừa cấu hình | `test_venue_minimum_duration_policy_is_enforced`, `test_venue_maximum_advance_policy_is_enforced`  |
+| QS06 | Xem lịch đặt dạng lưới theo ngày / tuần | Hiển thị đủ đơn online và đơn tại quầy | `test_weekly_schedule_and_overdue_alert_survive_automatic_completion`  |
+| QS07 | Tạo đơn tại quầy cho khách vãng lai / gọi điện | Dùng chung kiểm tra trùng với đơn online | `test_desk_retries_do_not_duplicate_stock_or_payment_and_revoke_takes_effect`  |
+| QS23 | Tạo đơn nhanh khi khách đến trực tiếp: chọn sân đang trống, bắt đầu từ giờ hiện tại | Chỉ hiện sân trống ngay lúc đó; giờ bắt đầu làm tròn theo bước 15/30 phút; không trùng đơn online | Chrome và test API: tìm sân trống, làm tròn 08:13 lên 08:30, loại sân ngừng hoạt động; chưa chạy lại tranh chấp với online. |
+| QS24 | Tìm khách theo SĐT hoặc tạo nhanh khách mới (tên + SĐT) ngay trên màn hình tạo đơn | Không tạo trùng khách cùng SĐT; khách vãng lai không bắt buộc có tài khoản | Chrome: tạo đơn vãng lai rồi tìm lại tên theo số điện thoại; chưa xác nhận ràng buộc chống trùng bằng hai yêu cầu đồng thời. |
+| QS25 | Thu tiền ngay và in / gửi phiếu thu cho đơn tại quầy | Đơn ghi rõ người tạo và kênh "Tại quầy"; vào đúng báo cáo doanh thu | Chrome: xác nhận tiền và in PDF hóa đơn; doanh thu hai đơn tại quầy khớp báo cáo 400.000đ. Chưa xác minh gửi phiếu thu thật. |
+| QS26 | Gia hạn thời gian chơi khi khách muốn chơi thêm | Chỉ gia hạn khi khung giờ kế tiếp của sân còn trống; nếu đã có đơn thì báo trùng | Chrome: đặt đơn tiếp theo trên sân cũ, thử gia hạn và chọn sân thay thế thành công. |
+| QS27 | Tính tiền giờ phát sinh theo bảng giá của khung giờ tương ứng | Giờ thêm rơi vào giờ cao điểm thì tính giá cao điểm; cộng đúng vào tổng đơn | Chrome: gia hạn 90 phút qua giờ cao điểm, số dư hiển thị 260.000đ trước phát sinh dịch vụ. |
+| QS28 | Ghi dịch vụ phát sinh trong lúc chơi (nước, bóng, thuê vợt) vào đơn | Tồn kho trừ đúng; hiện đủ trên hóa đơn cuối | `test_desk_retries_do_not_duplicate_stock_or_payment_and_revoke_takes_effect`  |
+| QS29 | Gợi ý chuyển sang sân trống khác khi sân hiện tại đã có người đặt tiếp | Chỉ gợi ý sân con cùng cụm, còn trống đủ thời gian khách cần | Chrome: sân thay thế xuất hiện và dùng được khi sân cũ có đơn kế tiếp; chưa kiểm riêng bộ lọc chéo cụm. |
+| QS30 | Chốt hóa đơn cuối: tiền đặt sân + phát sinh − đã trả trước | Thu đúng phần chênh lệch; lịch sử ghi từng khoản phát sinh và người thêm | `test_desk_retries_do_not_duplicate_stock_or_payment_and_revoke_takes_effect`  |
+| QS31 | Cảnh báo sân sắp hết giờ / quá giờ chưa trả sân | Cảnh báo trước X phút; quá giờ hiện rõ trên lưới lịch | `test_weekly_schedule_and_overdue_alert_survive_automatic_completion`  |
+| QS08 | Xác nhận / hủy / đổi đơn, ghi chú đơn | Khách nhận thông báo khi đơn bị đổi hoặc hủy | Đổi lịch và hủy gửi thông báo web cho khách. Chưa thử riêng ghi chú và xác nhận. |
+| QS09 | Check-in khách (quét QR / nhập mã đặt) | Đơn chuyển trạng thái Đã đến | `test_check_in_requires_scoped_paid_confirmed_booking_on_play_date`  |
+| QS10 | Đánh dấu khách không đến (no-show) | Được ghi vào lịch sử khách hàng | Không cho đánh dấu sớm; sau giờ bắt đầu ghi trạng thái không đến và người thao tác. Chưa kiểm cách hiển thị trong màn hình CRM. |
+| QS11 | Quản lý lịch cố định của khách quen | Sửa / hủy một buổi hoặc cả chuỗi | Đã kiểm sửa và hủy riêng một buổi qua route quản trị, giữ nguyên sân/giờ/giá của buổi khác và trạng thái hợp đồng. Đã kiểm sửa/hủy cả chuỗi và giữ buổi đã hoàn thành. |
+| QS12 | Ghi nhận thanh toán tại sân (tiền mặt / chuyển khoản), công nợ | Số còn nợ của đơn cập nhật đúng | `test_desk_retries_do_not_duplicate_stock_or_payment_and_revoke_takes_effect`  |
+| QS13 | Xử lý hoàn tiền khi khách hủy | Số tiền hoàn đúng chính sách; có lịch sử hoàn | Số tiền yêu cầu hoàn bằng số tiền đã trả khi đủ điều kiện; có bản ghi hoàn. Chưa chạy hoàn qua cổng thật. |
+| QS14 | Quản lý dịch vụ bán kèm và tồn kho (nước, bóng, thuê vợt) | Tồn kho giảm khi bán; hết hàng không bán được | `test_desk_retries_do_not_duplicate_stock_or_payment_and_revoke_takes_effect`  |
+| QS15 | Tạo mã giảm giá riêng cho cụm sân | Mã chỉ dùng được ở cụm sân đó | Đạt ca kiểm thử tự động. Voucher riêng được chấp nhận ở cụm được gán và bị từ chối ở cụm khác; chưa kiểm form tạo mã. |
+| QS16 | Quản lý nhân viên cụm sân và phân quyền (lễ tân, thu ngân) | Nhân viên chỉ làm được việc theo quyền được giao | Đổi quyền thu ngân kiểm trên hai tài khoản cùng vị trí; chưa thử CRUD nhân viên qua giao diện. |
+| QS17 | Danh sách khách, lịch sử đặt, ghi chú khách quen | Tìm khách theo SĐT nhanh | Tìm theo số điện thoại thấy khách có đơn tại cụm được giao; loại khách ngoài tập dữ liệu được phép. |
+| QS18 | Xem và phản hồi đánh giá | Phản hồi hiển thị dưới đánh giá phía khách | Phản hồi của QTV xuất hiện dưới đánh giá trên trang khách. |
+| QS19 | Doanh thu theo ngày / tháng, theo sân con | Số liệu khớp tổng các đơn đã thanh toán | `test_revenue_export_contains_the_same_paid_total_as_report`  |
+| QS20 | Tỷ lệ lấp đầy theo khung giờ, theo sân | Giờ bảo trì không tính vào giờ trống | Một giờ bảo trì loại đúng 60 phút công suất, hai sân còn 60 phút khả dụng và 60 phút đã đặt ở giờ thử. |
+| QS21 | Xuất báo cáo ra Excel | File mở được, số liệu khớp màn hình | `test_revenue_export_contains_the_same_paid_total_as_report`  |
+| QS22 | Nhận thông báo đơn mới / đơn hủy theo thời gian thực | Thông báo đến trong vài giây sau khi khách đặt | Đã kiểm tạo đơn sinh thông báo và API hộp thư của QTV nhận thông báo hủy ngay trong ca kiểm thử. Chưa đo độ trễ polling qua giao diện. |
+| QT01 | Thêm / sửa / tạm ngưng cụm sân trong hệ thống | Cụm tạm ngưng không hiện với khách, đơn tương lai được xử lý | `test_public_venue_and_slot_api_hide_inactive_facilities`  |
+| QT02 | Duyệt cụm sân mới / thay đổi thông tin quan trọng | Chưa duyệt thì chưa hiển thị cho khách | Đạt ca kiểm thử tự động. Duyệt cụm sân qua route quản trị; khách và API không thấy cụm chờ duyệt. |
+| QT03 | Tạo và gán QTV sân cho cụm sân | 1 QTV quản lý 1 hoặc nhiều cụm; thu hồi quyền có hiệu lực ngay | `test_overlap_and_revoked_assignment_prevent_price_changes`  |
+| QT04 | Quản lý tài khoản khách hàng: tìm kiếm, khóa / mở khóa | Tài khoản bị khóa không đăng nhập, không đặt sân được | Đạt ca kiểm thử tự động. Tài khoản bị khóa không đăng nhập hoặc gửi đơn được, kể cả khi đã có phiên. |
+| QT05 | Quản lý vai trò và quyền | Thay đổi quyền áp dụng cho mọi tài khoản cùng vai trò | Thay đổi quyền ở route quản trị áp dụng cho hai tài khoản cùng vai trò. |
+| QT06 | Tra cứu tất cả đơn toàn hệ thống | Lọc theo cụm sân, ngày, trạng thái, khách | Tra cứu hệ thống đã thử lọc đồng thời theo ngày, trạng thái, cụm sân và SĐT khách. |
+| QT07 | Xử lý khiếu nại, tranh chấp, hoàn tiền | Có lịch sử xử lý và người xử lý | Lịch sử khiếu nại lưu người xử lý; hoàn thử bằng ví ghi có một lần và lưu người xử lý. Chưa kiểm hoàn qua dịch vụ thật. |
+| QT08 | Cấu hình cổng thanh toán, phí / hoa hồng nền tảng | Phí tính đúng trên mỗi đơn online | Bảng kê ghi phí 7.000đ trên 100.000đ thanh toán online ở mức 7%. Mã hiện tính phí ở cấp bảng kê, tiêu chí phí ở từng đơn chưa xác minh; chưa gọi cổng thật. |
+| QT09 | Chính sách chung: hủy, hoàn tiền mặc định, điều khoản sử dụng | Cụm sân không cấu hình riêng thì dùng mặc định | Đơn dùng đúng mặc định 12 giờ/70%, ưu tiên cấu hình sân 6 giờ/40%; trang điều khoản tải được. |
+| QT10 | Mẫu email / SMS thông báo | Biến (tên khách, giờ, sân) thay đúng | Đạt ca kiểm thử tự động. Mẫu email và SMS thay đúng tên khách, sân, mã đơn và giờ; kiểm nội dung tạo ra. |
+| QT11 | Voucher áp dụng toàn hệ thống | Dùng được ở mọi cụm; giới hạn lượt dùng đúng | Đạt ca kiểm thử tự động. Voucher chung dùng được ở hai cụm và bị từ chối khi đã đạt giới hạn; chưa thử tranh chấp lượt cuối. |
+| QT12 | Quản lý banner, tin tức, giới thiệu, FAQ | Nội dung ẩn / hiện đúng | `test_system_content_is_scoped_and_respects_publication_time`  |
+| QT13 | Quản lý danh mục: tỉnh / quận, tiện ích, loại sân | Không xóa được danh mục đang được dùng | Tiện ích đang gắn với cụm sân bị từ chối xóa. Chưa kiểm đủ mọi loại danh mục. |
+| QT14 | Dashboard toàn hệ thống: doanh thu, số đơn, khách mới | Tổng doanh thu = tổng doanh thu các cụm | Dashboard tổng khớp tổng doanh thu theo cụm từ giao dịch thử; fixture có một cụm phát sinh tiền. |
+| QT15 | So sánh hiệu quả giữa các cụm sân | Xếp hạng theo doanh thu, tỷ lệ lấp đầy | So sánh hai cụm xếp theo doanh thu và trả tỷ lệ lấp đầy tương ứng. Chưa kiểm xếp riêng theo tỷ lệ lấp đầy. |
+| QT16 | Đối soát thanh toán với các cụm sân | Tiền về cổng thanh toán khớp doanh thu online từng cụm | Đã sửa đối soát bỏ sót MoMo/ZaloPay và trừ nhầm hoàn tiền tại quầy. Test dữ liệu mô phỏng đạt; chưa đối chiếu sao kê thật. |
+| QT17 | Kiểm duyệt / ẩn đánh giá vi phạm | Đánh giá bị ẩn không tính vào điểm trung bình | `test_completed_booking_has_one_review_and_hidden_rating_leaves_public_average`  |
+| QT18 | Nhật ký hoạt động (ai sửa gì, lúc nào) | Ghi lại thao tác đổi giá, hủy đơn, hoàn tiền | Đã kiểm nhật ký đổi giá lưu người sửa, mức cũ/mới; hủy đơn ghi sự kiện; hoàn ví lưu người xử lý và chỉ ghi có một lần. |
+| QT19 | Sao lưu và khôi phục dữ liệu | Khôi phục thử thành công từ bản sao lưu | Chạy database:backup và database:restore trên SQLite tạm, xác nhận nội dung trở về trạng thái trước thay đổi. Chưa chạy nhánh MySQL. |
+| NF01 | HTTPS, mã hóa mật khẩu, chống SQL injection / XSS / CSRF | Mật khẩu không lưu dạng rõ; thử nhập mã độc vào ô tìm kiếm | Kiểm hash mật khẩu và HTML đầu vào tìm kiếm được escape. HTTPS thật chưa có trên localhost; chưa xác minh hết các tiêu chí bảo mật. |
+| NF02 | Kiểm tra quyền phía server cho mọi API | Đổi ID trên URL / API không xem hoặc sửa được dữ liệu cụm khác | `test_client_cannot_view_other_clients_bookings`, `test_qs01_venue_admin_can_update_only_assigned_venue_with_amenities_and_rules`  |
+| NF03 | Trang lịch sân tải nhanh, chịu tải giờ cao điểm | Lịch sân tải dưới 2 giây; test nhiều người đặt cùng lúc | `test_booking_and_admin_calendars_stay_under_two_seconds_for_many_courts`  |
+| NF04 | Thống nhất múi giờ (Asia/Ho_Chi_Minh) | Đơn lúc 23:00–24:00 không bị lệch sang ngày khác | Test CourtTime: 23:00 vẫn thuộc ngày đặt, 24:00 là nửa đêm ngày kế tiếp ở UTC+07:00; chưa kiểm lưu và đọc đơn thực. |
+| NF05 | Đặt qua nửa đêm, ngày lễ, khóa sân khi đã có đơn | Hệ thống xử lý đúng, không lỗi | `test_kh08_splits_weekday_peak_weekend_and_holiday_prices_correctly`, `test_qs03_warns_when_maintenance_overlaps_an_active_booking`  |
+| QT20 | Chạy tốt trên Chrome, Safari, Firefox; iOS / Android | Test luồng đặt sân trên từng trình duyệt | Đã chạy Chrome ở 1280px và 375px cho luồng tại quầy. Còn thiếu Safari, Firefox, iOS/Android thật và luồng đặt sân trên từng nền tảng. |
+| QT21 | Trang cụm sân chuẩn SEO, chia sẻ link có ảnh và tiêu đề | Dán link vào Zalo / Facebook hiện đúng ảnh, tiêu đề | `test_venue_share_metadata_uses_canonical_url_and_absolute_image` Đã kiểm HTML; chưa xác minh Zalo/Facebook đọc metadata. |
