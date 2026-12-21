@@ -592,6 +592,73 @@ class GoSportCondensedFeatureTest extends TestCase
             ->assertOk()->assertViewHas('users', fn ($users) => $users->total() === 0);
     }
 
+    public function test_qt16_crm_booking_count_is_limited_to_managed_venues(): void
+    {
+        $this->checklistBooking();
+        $otherVenue = $this->venue->replicate();
+        $otherVenue->slug = 'crm-other-venue';
+        $otherVenue->save();
+
+        foreach ([1, 2] as $number) {
+            Booking::create([
+                'booking_code' => "GS-CRM-FOREIGN-{$number}",
+                'user_id' => $this->client1->id,
+                'venue_id' => $otherVenue->id,
+                'booking_date' => today()->addDays($number),
+                'total_amount' => 100000,
+                'final_amount' => 100000,
+                'check_in_token' => Str::random(64),
+            ]);
+        }
+
+        $managerResponse = $this->actingAs($this->admin)
+            ->get(route('admin.crm.index', ['search' => $this->client1->phone]))
+            ->assertOk();
+        $this->assertSame(1, (int) $managerResponse->viewData('users')->first()->bookings_count);
+
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+        $this->post(route('logout'));
+        $superAdminResponse = $this->actingAs($superAdmin)
+            ->get(route('admin.crm.index', ['search' => $this->client1->phone]))
+            ->assertOk();
+        $this->assertSame(3, (int) $superAdminResponse->viewData('users')->first()->bookings_count);
+    }
+
+    public function test_qt16_changing_ids_cannot_access_another_venues_admin_records(): void
+    {
+        $otherVenue = $this->venue->replicate();
+        $otherVenue->slug = 'id-swap-other-venue';
+        $otherVenue->save();
+        $foreignBooking = Booking::create([
+            'booking_code' => 'GS-ID-SWAP-FOREIGN',
+            'user_id' => $this->client2->id,
+            'venue_id' => $otherVenue->id,
+            'booking_date' => today()->addDay(),
+            'total_amount' => 100000,
+            'final_amount' => 100000,
+            'check_in_token' => Str::random(64),
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.venues.edit', $otherVenue->id))
+            ->assertNotFound();
+        $this->get(route('admin.bookings.show', $foreignBooking->id))->assertForbidden();
+        $this->post(route('admin.bookings.cancel', $foreignBooking->id), ['reason' => 'ID đổi thử'])
+            ->assertForbidden();
+        $this->post(route('admin.pricing.storeRule'), [
+            'venue_id' => $otherVenue->id,
+            'name' => 'Không được phép tạo',
+            'day_type' => 'all',
+            'start_time' => '08:00',
+            'end_time' => '09:00',
+            'price_per_hour' => 100000,
+        ])->assertForbidden();
+        $this->assertDatabaseMissing('court_pricing_rules', [
+            'venue_id' => $otherVenue->id,
+            'name' => 'Không được phép tạo',
+        ]);
+    }
+
     public function test_qt13_used_amenity_cannot_be_deleted(): void
     {
         $amenity = \App\Models\Amenity::create(['name' => 'Tiện ích kiểm thử', 'icon' => 'wifi']);

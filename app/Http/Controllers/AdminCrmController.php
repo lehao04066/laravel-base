@@ -27,7 +27,8 @@ class AdminCrmController extends Controller
                     ->orWhereHas('recurringContracts', fn ($contractQuery) => $contractQuery->whereIn('venue_id', $venueIds));
             }))
             ->with(['memberships' => fn ($q) => $q->where('is_active', true)->with('tier')])
-            ->withCount('bookings')
+            ->withCount(['bookings' => fn ($bookingQuery) => $bookingQuery
+                ->when(! $isSuperAdmin, fn ($bookingQuery) => $bookingQuery->whereIn('venue_id', $venueIds))])
             ->when($search !== '', fn ($q) => $q->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
