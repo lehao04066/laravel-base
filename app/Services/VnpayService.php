@@ -209,6 +209,7 @@ class VnpayService
             if ($holdExpired) {
                 $booking->update(['status' => 'expired']);
                 $this->bookingService->releaseServiceInventory($booking);
+                $this->bookingService->releaseVoucherRedemption($booking, 'VNPay phản hồi sau khi thời gian giữ sân đã hết.');
                 $booking->statusHistories()->create([
                     'old_status' => 'pending_payment',
                     'new_status' => 'expired',
@@ -247,6 +248,9 @@ class VnpayService
                         $oldStatus = $booking->status;
                         $booking->update(['status' => 'cancelled']);
                         $this->bookingService->releaseServiceInventory($booking);
+                        if ($oldStatus === 'pending_payment') {
+                            $this->bookingService->releaseVoucherRedemption($booking, 'Đơn chờ thanh toán bị hủy do khung giờ không còn trống.');
+                        }
                         $booking->statusHistories()->create([
                             'old_status' => $oldStatus,
                             'new_status' => 'cancelled',

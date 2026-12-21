@@ -36,7 +36,11 @@ class VoucherService
                 : 'Mã ưu đãi chưa đến ngày sử dụng.');
         }
 
-        if ($userId && VoucherRedemption::where('voucher_id', $voucher->id)->where('user_id', $userId)->lockForUpdate()->first(['id'])) {
+        if ($userId && VoucherRedemption::where('voucher_id', $voucher->id)
+            ->where('user_id', $userId)
+            ->whereNull('released_at')
+            ->lockForUpdate()
+            ->first(['id'])) {
             return $this->invalid('Bạn đã sử dụng mã ưu đãi này rồi.');
         }
 

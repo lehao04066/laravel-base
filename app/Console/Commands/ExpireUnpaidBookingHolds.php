@@ -54,6 +54,7 @@ class ExpireUnpaidBookingHolds extends Command
 
                         $booking->update(['status' => 'expired']);
                         $this->bookingService->releaseServiceInventory($booking);
+                        $this->bookingService->releaseVoucherRedemption($booking, 'Đơn hết hạn do chưa thanh toán trong thời gian giữ sân.');
                         $booking->statusHistories()->create([
                             'old_status' => 'pending_payment',
                             'new_status' => 'expired',

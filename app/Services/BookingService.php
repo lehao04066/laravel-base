@@ -12,6 +12,7 @@ use App\Models\PlatformSetting;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\Venue;
+use App\Models\Voucher;
 use App\Models\VoucherRedemption;
 use App\Models\WalletAccount;
 use App\Support\CourtTime;
@@ -390,6 +391,31 @@ class BookingService
             }
             $service->update(['inventory_released_at' => now()]);
         }
+    }
+
+    /** Return a voucher use for a booking that was cancelled or expired before its payment completed. */
+    public function releaseVoucherRedemption(Booking $booking, string $reason): void
+    {
+        $redemption = VoucherRedemption::query()
+            ->where('booking_id', $booking->id)
+            ->whereNull('released_at')
+            ->lockForUpdate()
+            ->first();
+
+        if (! $redemption) {
+            return;
+        }
+
+        $voucher = Voucher::query()->whereKey($redemption->voucher_id)->lockForUpdate()->first();
+        if ($voucher) {
+            $voucher->used_count = max(0, (int) $voucher->used_count - 1);
+            $voucher->save();
+        }
+
+        $redemption->update([
+            'released_at' => now(),
+            'release_reason' => $reason,
+        ]);
     }
 
     /**
@@ -991,6 +1017,9 @@ class BookingService
             }
 
             $booking->update(['status' => 'cancelled']);
+            if ($oldStatus === 'pending_payment') {
+                $this->releaseVoucherRedemption($booking, 'Đơn bị hủy khi đang chờ thanh toán.');
+            }
             $this->releaseServiceInventory($booking);
 
             $historyReason = $reason.($refundTotal > 0
@@ -1098,6 +1127,9 @@ class BookingService
 
             $oldStatus = $booking->status;
             $booking->update(['status' => 'cancelled']);
+            if ($oldStatus === 'pending_payment') {
+                $this->releaseVoucherRedemption($booking, 'Đơn bị hủy khi đang chờ thanh toán do sân ngừng hoạt động.');
+            }
             $this->releaseServiceInventory($booking);
             $booking->statusHistories()->create([
                 'old_status' => $oldStatus,

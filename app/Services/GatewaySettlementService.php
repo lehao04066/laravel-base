@@ -56,6 +56,7 @@ class GatewaySettlementService
             if ($holdExpired) {
                 $booking->update(['status' => 'expired']);
                 $this->bookings->releaseServiceInventory($booking);
+                $this->bookings->releaseVoucherRedemption($booking, 'Thanh toán đến sau khi thời gian giữ sân đã hết.');
                 $booking->statusHistories()->create([
                     'old_status' => 'pending_payment', 'new_status' => 'expired',
                     'changed_by_user_id' => null, 'reason' => 'Thời gian giữ sân hết trước khi cổng thanh toán xác nhận.',
@@ -81,8 +82,12 @@ class GatewaySettlementService
                     default => 'Khung giờ đã được đặt trước khi cổng xác nhận thanh toán.',
                 };
                 if ($unavailable && ! in_array($booking->status, ['cancelled', 'expired'], true)) {
+                    $oldStatus = $booking->status;
                     $booking->update(['status' => 'cancelled']);
                     $this->bookings->releaseServiceInventory($booking);
+                    if ($oldStatus === 'pending_payment') {
+                        $this->bookings->releaseVoucherRedemption($booking, 'Đơn chờ thanh toán bị hủy do khung giờ không còn trống.');
+                    }
                     $booking->statusHistories()->create([
                         'old_status' => 'pending_payment', 'new_status' => 'cancelled',
                         'changed_by_user_id' => null, 'reason' => $reason,

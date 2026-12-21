@@ -13,11 +13,14 @@ class VoucherRedemption extends Model
         'booking_id',
         'discount_applied',
         'redeemed_at',
+        'released_at',
+        'release_reason',
     ];
 
     protected $casts = [
         'discount_applied' => 'decimal:2',
         'redeemed_at' => 'datetime',
+        'released_at' => 'datetime',
     ];
 
     public function voucher(): BelongsTo
