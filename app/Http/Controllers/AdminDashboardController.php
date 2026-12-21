@@ -6,11 +6,12 @@ use App\Models\Booking;
 use App\Models\Court;
 use App\Models\User;
 use App\Models\Venue;
+use App\Services\ReportService;
 use Illuminate\Support\Facades\DB;
 
 class AdminDashboardController extends Controller
 {
-    public function index()
+    public function index(ReportService $reportService)
     {
         $venueIds = $this->accessibleVenueIds();
         $totalBookingsCount = Booking::whereIn('venue_id', $venueIds)->count();
@@ -43,8 +44,21 @@ class AdminDashboardController extends Controller
             ->take(8)
             ->get();
 
+        $occupancyFrom = now()->subDays(29)->startOfDay();
+        $occupancyTo = now()->endOfDay();
         $venues = Venue::whereIn('id', $venueIds)->withCount('courts')->get();
-        $venues->each(fn (Venue $venue) => $venue->setAttribute('paid_revenue', $revenueByVenue[$venue->id] ?? 0));
+        $venues->each(function (Venue $venue) use ($revenueByVenue, $reportService, $occupancyFrom, $occupancyTo): void {
+            $occupancy = $reportService->occupancy($venue, $occupancyFrom, $occupancyTo)['by_hour'];
+            $availableMinutes = (int) $occupancy->sum('available_minutes');
+            $bookedMinutes = (int) $occupancy->sum('booked_minutes');
+
+            $venue->setAttribute('paid_revenue', (float) ($revenueByVenue[$venue->id] ?? 0));
+            $venue->setAttribute('occupancy_rate', $availableMinutes > 0
+                ? round($bookedMinutes / $availableMinutes * 100, 1)
+                : 0.0);
+        });
+        $revenueRanking = $venues->sortByDesc('paid_revenue')->values();
+        $occupancyRanking = $venues->sortByDesc('occupancy_rate')->values();
 
         return view('admin.dashboard', compact(
             'totalBookingsCount',
@@ -54,7 +68,11 @@ class AdminDashboardController extends Controller
             'venuesCount',
             'activeCourtsCount',
             'recentBookings',
-            'venues'
+            'venues',
+            'revenueRanking',
+            'occupancyRanking',
+            'occupancyFrom',
+            'occupancyTo'
         ));
     }
 }

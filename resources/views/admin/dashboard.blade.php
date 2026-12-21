@@ -118,6 +118,49 @@
         </div>
     </div>
 
+    <div class="grid gap-6 xl:grid-cols-2">
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 p-5">
+                <h2 class="font-headline text-lg font-bold text-slate-900">Xếp hạng doanh thu cụm sân</h2>
+                <p class="mt-1 text-xs text-slate-500">Doanh thu đã thu trừ hoàn tiền, tính từ khi hệ thống bắt đầu ghi nhận.</p>
+            </div>
+            <ol class="divide-y divide-slate-100">
+                @forelse($revenueRanking as $rank => $venue)
+                    <li class="flex items-center gap-3 px-5 py-3.5">
+                        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full {{ $rank < 3 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500' }} text-xs font-extrabold">{{ $rank + 1 }}</span>
+                        <span class="min-w-0 flex-1 truncate text-sm font-bold text-slate-800">{{ $venue->name }}</span>
+                        <span class="whitespace-nowrap text-sm font-extrabold text-emerald-700">{{ number_format((float) $venue->paid_revenue, 0, ',', '.') }} đ</span>
+                    </li>
+                @empty
+                    <li class="px-5 py-8 text-center text-sm text-slate-500">Chưa có cụm sân.</li>
+                @endforelse
+            </ol>
+        </section>
+
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 p-5">
+                <h2 class="font-headline text-lg font-bold text-slate-900">Xếp hạng tỷ lệ lấp đầy</h2>
+                <p class="mt-1 text-xs text-slate-500">{{ $occupancyFrom->format('d/m/Y') }} – {{ $occupancyTo->format('d/m/Y') }} · phút sân đã đặt / phút sân khả dụng</p>
+            </div>
+            <ol class="divide-y divide-slate-100">
+                @forelse($occupancyRanking as $rank => $venue)
+                    <li class="px-5 py-3.5">
+                        <div class="mb-2 flex items-center gap-3">
+                            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full {{ $rank < 3 ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-500' }} text-xs font-extrabold">{{ $rank + 1 }}</span>
+                            <span class="min-w-0 flex-1 truncate text-sm font-bold text-slate-800">{{ $venue->name }}</span>
+                            <span class="text-sm font-extrabold text-blue-700">{{ number_format((float) $venue->occupancy_rate, 1, ',', '.') }}%</span>
+                        </div>
+                        <div class="ml-11 h-2 overflow-hidden rounded-full bg-slate-100">
+                            <div class="h-full rounded-full bg-blue-600" style="width: {{ min(100, max(0, (float) $venue->occupancy_rate)) }}%"></div>
+                        </div>
+                    </li>
+                @empty
+                    <li class="px-5 py-8 text-center text-sm text-slate-500">Chưa có cụm sân.</li>
+                @endforelse
+            </ol>
+        </section>
+    </div>
+
     <!-- Facility Matrix -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
