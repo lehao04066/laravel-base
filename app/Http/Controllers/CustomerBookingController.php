@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\PaymentTransaction;
 use App\Services\BookingNotifier;
 use App\Services\BookingService;
+use App\Services\PlatformPaymentSettings;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Http\Request;
@@ -80,13 +81,15 @@ class CustomerBookingController extends Controller
         $pendingGateway = $pendingPayment?->gateway;
         $pendingPaymentAmount = $pendingPayment ? (float) $pendingPayment->amount : null;
         $pendingPaymentPhase = $pendingPayment?->payment_phase;
+        $paymentGateways = collect(PlatformPaymentSettings::ONLINE_GATEWAYS)
+            ->mapWithKeys(fn (string $gateway) => [$gateway => PlatformPaymentSettings::gatewayEnabled($gateway)])->all();
         $holdExpiresAt = $booking->status === 'pending_payment'
             ? $booking->created_at->copy()->addMinutes((int) config('booking.payment_hold_minutes', 3))
             : null;
         $holdExpired = $holdExpiresAt?->isPast() ?? false;
         $cancellationPolicy = $this->bookingService->cancellationPolicy($booking);
 
-        return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway', 'pendingPaymentAmount', 'pendingPaymentPhase', 'holdExpiresAt', 'holdExpired', 'cancellationPolicy'));
+        return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway', 'pendingPaymentAmount', 'pendingPaymentPhase', 'holdExpiresAt', 'holdExpired', 'cancellationPolicy', 'paymentGateways'));
     }
 
     public function invoice(string|int $id)

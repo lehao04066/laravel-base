@@ -120,8 +120,6 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/recurring-bookings/preview', [RecurringBookingController::class, 'preview'])->name('recurring-bookings.preview');
     Route::post('/recurring-bookings', [RecurringBookingController::class, 'store'])->name('recurring-bookings.store');
     Route::post('/my-bookings/{id}/vnpay', [VnpayController::class, 'create'])->name('my-bookings.vnpay');
-    Route::post('/my-bookings/{id}/momo', [MomoController::class, 'create'])->name('my-bookings.momo');
-    Route::post('/my-bookings/{id}/zalopay', [ZaloPayController::class, 'create'])->name('my-bookings.zalopay');
     Route::get('/my-bookings', [CustomerBookingController::class, 'index'])->name('my-bookings');
     Route::get('/my-bookings/list', [CustomerBookingController::class, 'index'])->name('my-bookings.index');
     Route::get('/my-bookings/{id}/invoice', [CustomerBookingController::class, 'invoice'])->name('my-bookings.invoice');

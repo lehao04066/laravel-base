@@ -81,8 +81,12 @@ class BookingService
             return $a['court_id'] <=> $b['court_id'];
         });
 
-        if (! in_array($paymentMethod, ['wallet', 'vnpay', 'momo', 'zalopay', 'cash', 'pay_at_venue'], true)) {
+        if (! in_array($paymentMethod, ['wallet', 'vnpay', 'cash', 'pay_at_venue'], true)) {
             throw new Exception('Phương thức thanh toán không hợp lệ.');
+        }
+        if (in_array($paymentMethod, PlatformPaymentSettings::ONLINE_GATEWAYS, true)
+            && ! PlatformPaymentSettings::gatewayEnabled($paymentMethod)) {
+            throw new Exception('Cổng thanh toán này hiện đang tạm ngưng. Vui lòng chọn phương thức khác.');
         }
         if (! in_array($paymentMode, ['deposit', 'full'], true)) {
             throw new Exception('Hình thức thanh toán không hợp lệ.');
@@ -186,7 +190,7 @@ class BookingService
                 'final_amount' => $finalAmount,
                 'deposit_percentage' => $depositPercentage,
                 'deposit_amount' => $depositAmount,
-                'status' => in_array($paymentMethod, ['vnpay', 'momo', 'zalopay'], true) && $amountDueNow > 0 ? 'pending_payment' : 'confirmed',
+                'status' => $paymentMethod === 'vnpay' && $amountDueNow > 0 ? 'pending_payment' : 'confirmed',
                 'payment_status' => $isPaidImmediately ? 'paid' : ($isPartiallyPaidImmediately ? 'partially_paid' : 'unpaid'),
                 'payment_method' => $paymentMethod,
                 'check_in_token' => $checkInToken,
@@ -200,6 +204,7 @@ class BookingService
                 'gateway' => $paymentMethod === 'pay_at_venue' ? 'cash' : $paymentMethod,
                 'payment_phase' => $paymentMode === 'deposit' && ! $isFullyPaidAtCreation ? 'deposit' : 'full',
                 'amount' => $amountDueNow,
+                ...PlatformPaymentSettings::feeSnapshot($paymentMethod === 'pay_at_venue' ? 'cash' : $paymentMethod, $amountDueNow),
                 'currency' => 'VND',
                 'status' => $paymentMethod === 'wallet' || $finalAmount <= 0 ? 'succeeded' : 'pending',
                 'paid_at' => $paymentMethod === 'wallet' || $finalAmount <= 0 ? now() : null,
@@ -247,7 +252,7 @@ class BookingService
                 'reason' => $paymentMode === 'deposit'
                     ? ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán cọc bằng Ví GoSport' : 'Đặt sân, chờ thanh toán cọc qua '.$this->gatewayLabel($paymentMethod))
                     : ($walkInCustomer !== null ? 'Nhân viên tạo đơn trực tiếp tại quầy'
-                        : ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán đủ bằng Ví GoSport' : (in_array($paymentMethod, ['vnpay', 'momo', 'zalopay'], true) ? 'Đặt sân, chờ thanh toán đủ qua '.$this->gatewayLabel($paymentMethod) : 'Đặt sân, thanh toán tiền mặt tại sân'))),
+                        : ($paymentMethod === 'wallet' ? 'Đặt sân và thanh toán đủ bằng Ví GoSport' : ($paymentMethod === 'vnpay' ? 'Đặt sân, chờ thanh toán đủ qua '.$this->gatewayLabel($paymentMethod) : 'Đặt sân, thanh toán tiền mặt tại sân'))),
             ]);
 
             if ($booking->payment_status === 'paid') {
@@ -265,8 +270,6 @@ class BookingService
     private function gatewayLabel(string $gateway): string
     {
         return match ($gateway) {
-            'momo' => 'MoMo',
-            'zalopay' => 'ZaloPay',
             default => 'VNPay',
         };
     }

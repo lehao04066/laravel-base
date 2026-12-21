@@ -17,6 +17,10 @@ class VnpayService
 
     public function createPaymentUrl(Booking $booking, string $ipAddress, ?string $callbackUrl = null): string
     {
+        if (! PlatformPaymentSettings::gatewayEnabled('vnpay')) {
+            throw new RuntimeException('Cổng VNPay hiện đang tạm ngưng. Vui lòng chọn phương thức khác.');
+        }
+
         return DB::transaction(function () use ($booking, $ipAddress, $callbackUrl) {
             $lockedBooking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
             $holdExpired = $lockedBooking->status === 'pending_payment'
@@ -106,6 +110,7 @@ class VnpayService
                 'gateway' => 'vnpay',
                 'payment_phase' => $paidAmount > 0 ? 'balance' : (((float) $booking->deposit_amount > 0 && (float) $booking->deposit_amount < (float) $booking->final_amount) ? 'deposit' : 'full'),
                 'amount' => $amount,
+                ...PlatformPaymentSettings::feeSnapshot('vnpay', $amount),
                 'currency' => 'VND',
                 'status' => 'pending',
             ]);

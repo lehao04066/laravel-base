@@ -89,7 +89,7 @@
     <section class="space-y-5 rounded-2xl border border-amber-400/20 bg-slate-900 p-6">
         <div>
             <h2 class="font-headline text-xl font-bold text-white">Bảng kê đối soát & lệnh rút</h2>
-            <p class="mt-1 text-xs text-slate-400">Phí nền tảng 5% được tính trên tiền thu thành công sau khi trừ hoàn tiền đã xử lý.</p>
+            <p class="mt-1 text-xs text-slate-400">Phí nền tảng được chụp theo tỷ lệ tại thời điểm tạo từng giao dịch online; bảng kê cộng phí các giao dịch thành công và khấu trừ phần phí tương ứng với khoản hoàn.</p>
         </div>
         @if(session('error'))<div class="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-300">{{ session('error') }}</div>@endif
         @if($errors->any())<div class="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-300">{{ $errors->first() }}</div>@endif

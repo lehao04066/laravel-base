@@ -6,6 +6,7 @@ use App\Models\BookingItem;
 use App\Models\Court;
 use App\Models\Product;
 use App\Models\PlatformSetting;
+use App\Services\PlatformPaymentSettings;
 use App\Models\Venue;
 use App\Services\BookingNotifier;
 use App\Services\BookingService;
@@ -153,13 +154,15 @@ class CourtBookingController extends Controller
             ->get();
         $defaultCancellationCutoffHours = PlatformSetting::read('booking_cancel_cutoff_hours', (int) config('booking.cancellation.cutoff_hours', 24));
         $defaultCancellationRefundPercentage = PlatformSetting::read('booking_refund_percentage', (float) config('booking.cancellation.refund_percentage', 100));
+        $paymentGateways = collect(PlatformPaymentSettings::ONLINE_GATEWAYS)
+            ->mapWithKeys(fn (string $gateway) => [$gateway => PlatformPaymentSettings::gatewayEnabled($gateway)])->all();
 
         return view('customer.venue_detail', compact(
             'venue', 'courts', 'selectedDate', 'courtSlotsData', 'timeFilters',
             'selectedTimeSlot', 'slotAvailabilityByCourt', 'savedVouchers', 'initialSelection',
             'selectedOpeningTime', 'selectedClosingTime', 'isClosedOnSelectedDate',
             'venueRatingAverage', 'venueReviewsCount', 'approvedReviews', 'isFavorite', 'products',
-            'defaultCancellationCutoffHours', 'defaultCancellationRefundPercentage'
+            'defaultCancellationCutoffHours', 'defaultCancellationRefundPercentage', 'paymentGateways'
         ));
     }
 
@@ -207,7 +210,7 @@ class CourtBookingController extends Controller
             'services.*' => ['nullable', 'integer', 'min:0', 'max:20'],
             'notes' => ['nullable', 'string', 'max:500'],
             'voucher_code' => ['nullable', 'string', 'max:50'],
-            'payment_method' => ['required_with:payment_mode', 'in:wallet,vnpay,momo,zalopay,cash'],
+            'payment_method' => ['required_with:payment_mode', 'in:wallet,vnpay,cash'],
             'payment_mode' => ['required_with:payment_method', 'in:deposit,full'],
         ], [
             'slots.required' => 'Vui lòng chọn ít nhất một khung giờ sân để đặt.',

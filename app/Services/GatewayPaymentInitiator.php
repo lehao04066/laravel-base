@@ -14,8 +14,11 @@ class GatewayPaymentInitiator
 
     public function begin(Booking $booking, string $gateway, ?string $ip): PaymentTransaction
     {
-        if (! in_array($gateway, ['momo', 'zalopay'], true)) {
+        if ($gateway !== 'vnpay') {
             throw new RuntimeException('Cổng thanh toán không hợp lệ.');
+        }
+        if (! PlatformPaymentSettings::gatewayEnabled($gateway)) {
+            throw new RuntimeException('Cổng thanh toán này hiện đang tạm ngưng. Vui lòng chọn phương thức khác.');
         }
 
         return DB::transaction(function () use ($booking, $gateway, $ip): PaymentTransaction {
@@ -75,6 +78,7 @@ class GatewayPaymentInitiator
                 'gateway' => $gateway,
                 'payment_phase' => $paid > 0 ? 'balance' : (((float) $lockedBooking->deposit_amount > 0 && (float) $lockedBooking->deposit_amount < (float) $lockedBooking->final_amount) ? 'deposit' : 'full'),
                 'amount' => $amount,
+                ...PlatformPaymentSettings::feeSnapshot($gateway, $amount),
                 'currency' => 'VND',
                 'status' => 'pending',
             ]);

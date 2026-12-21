@@ -537,18 +537,10 @@
                     <input type="radio" name="payment_method" value="wallet" @checked(old('payment_method', 'vnpay') === 'wallet') class="mt-1 accent-blue-600">
                     <span><strong class="block text-sm text-slate-800">Ví GoSport</strong><span class="text-xs text-slate-500">Trừ đúng khoản đến hạn</span></span>
                 </label>
-                <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                @if($paymentGateways['vnpay'] ?? true)<label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
                     <input type="radio" name="payment_method" value="vnpay" @checked(old('payment_method', 'vnpay') === 'vnpay') class="mt-1 accent-blue-600">
                     <span><strong class="block text-sm text-slate-800">VNPay</strong><span class="text-xs text-slate-500">Thanh toán trực tuyến khoản đến hạn</span></span>
-                </label>
-                <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-pink-400 has-[:checked]:border-pink-600 has-[:checked]:bg-pink-50">
-                    <input type="radio" name="payment_method" value="momo" @checked(old('payment_method') === 'momo') class="mt-1 accent-pink-600">
-                    <span><strong class="block text-sm text-slate-800">MoMo</strong><span class="text-xs text-slate-500">Thanh toán trực tuyến bằng ví MoMo</span></span>
-                </label>
-                <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-cyan-400 has-[:checked]:border-cyan-600 has-[:checked]:bg-cyan-50">
-                    <input type="radio" name="payment_method" value="zalopay" @checked(old('payment_method') === 'zalopay') class="mt-1 accent-cyan-600">
-                    <span><strong class="block text-sm text-slate-800">ZaloPay</strong><span class="text-xs text-slate-500">Thanh toán trực tuyến bằng ZaloPay</span></span>
-                </label>
+                </label>@endif
                 <label class="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-4 transition hover:border-blue-400 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
                     <input type="radio" name="payment_method" value="cash" :disabled="paymentMode === 'deposit'" @checked(old('payment_method') === 'cash') class="mt-1 accent-blue-600 disabled:opacity-40">
                     <span><strong class="block text-sm text-slate-800">Tiền mặt</strong><span class="text-xs text-slate-500">Thanh toán tại quầy</span></span>

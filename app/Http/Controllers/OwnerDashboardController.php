@@ -7,6 +7,7 @@ use App\Models\Court;
 use App\Models\Venue;
 use App\Models\VenueFinancialStatement;
 use App\Models\VenueWithdrawal;
+use App\Services\PlatformPaymentSettings;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
@@ -206,9 +207,19 @@ class OwnerDashboardController extends Controller
 
             $gross = (float) (clone $payments)->sum('pt.amount');
             $refundTotal = (float) (clone $refunds)->sum('r.amount');
-            $feeRate = min(100, max(0, (float) config('platform.fee_rate_percent', 5)));
-            $feeBase = max(0, $gross - $refundTotal);
-            $platformFee = round($feeBase * $feeRate / 100, 0);
+            $platformFeeGross = (float) (clone $payments)->sum(DB::raw("CASE
+                WHEN pt.platform_fee_rate IS NULL AND pt.gateway IN ('vnpay', 'momo', 'zalopay', 'vietqr')
+                    THEN ROUND(pt.amount * ".PlatformPaymentSettings::feeRate()." / 100, 0)
+                ELSE COALESCE(pt.platform_fee_amount, 0)
+            END"));
+            $linkedRefundFee = (float) DB::table('refunds as r')
+                ->join('payment_transactions as pt', 'pt.id', '=', 'r.payment_transaction_id')
+                ->join('bookings as b', 'b.id', '=', 'r.booking_id')
+                ->where('b.venue_id', $venue->id)->whereNull('b.deleted_at')
+                ->where('r.status', 'processed')->whereBetween('r.updated_at', [$start, $end])
+                ->sum(DB::raw("CASE WHEN pt.gateway IN ('vnpay', 'momo', 'zalopay', 'vietqr') THEN ROUND(r.amount * COALESCE(pt.platform_fee_rate, ".PlatformPaymentSettings::feeRate().") / 100, 0) ELSE 0 END"));
+            $feeRate = $gross > 0 ? round($platformFeeGross / $gross * 100, 2) : PlatformPaymentSettings::feeRate();
+            $platformFee = max(0, $platformFeeGross - $linkedRefundFee);
             $ownerNet = $gross - $refundTotal - $platformFee;
 
             $created = VenueFinancialStatement::create([
@@ -233,7 +244,7 @@ class OwnerDashboardController extends Controller
             return back()->with('error', 'Khoảng ngày này chồng lấn với bảng kê đã tạo cho cụm sân. Không tạo bảng kê để tránh tính trùng doanh thu.');
         }
 
-        $configuredFeeRate = min(100, max(0, (float) config('platform.fee_rate_percent', 5)));
+        $configuredFeeRate = PlatformPaymentSettings::feeRate();
 
         return redirect()->route('owner.dashboard')->with(
             'success', $statement['created']
