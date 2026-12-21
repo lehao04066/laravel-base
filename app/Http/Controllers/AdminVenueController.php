@@ -6,6 +6,7 @@ use App\Models\Amenity;
 use App\Models\Court;
 use App\Models\CourtType;
 use App\Models\OperatingHour;
+use App\Models\PlatformSetting;
 use App\Models\Role;
 use App\Models\Venue;
 use App\Models\VenueLocation;
@@ -176,8 +177,10 @@ class AdminVenueController extends Controller
         $courtTypes = CourtType::all();
         $amenities = Amenity::query()->orderBy('name')->get();
         $locations = VenueLocation::query()->orderBy('city')->orderBy('district')->get();
+        $defaultCancellationCutoffHours = PlatformSetting::read('booking_cancel_cutoff_hours', (int) config('booking.cancellation.cutoff_hours', 24));
+        $defaultCancellationRefundPercentage = PlatformSetting::read('booking_refund_percentage', (float) config('booking.cancellation.refund_percentage', 100));
 
-        return view('admin.venues.edit', compact('venue', 'courtTypes', 'amenities', 'locations'));
+        return view('admin.venues.edit', compact('venue', 'courtTypes', 'amenities', 'locations', 'defaultCancellationCutoffHours', 'defaultCancellationRefundPercentage'));
     }
 
     public function update(Request $request, int $id)
@@ -205,8 +208,8 @@ class AdminVenueController extends Controller
             }],
             'minimum_booking_minutes' => ['sometimes', 'required', 'integer', 'min:30', 'max:240', 'multiple_of:30'],
             'maximum_advance_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:730'],
-            'cancellation_cutoff_hours' => ['sometimes', 'required', 'integer', 'min:0', 'max:8760'],
-            'cancellation_refund_percentage' => ['sometimes', 'required', 'numeric', 'min:0', 'max:100'],
+            'cancellation_cutoff_hours' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8760'],
+            'cancellation_refund_percentage' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
             'amenity_ids' => ['nullable', 'array'],
             'amenity_ids.*' => ['integer', 'distinct', 'exists:amenities,id'],
         ], [
@@ -260,8 +263,8 @@ class AdminVenueController extends Controller
                 'closing_time' => $closingTime,
                 'minimum_booking_minutes' => $validated['minimum_booking_minutes'] ?? $venue->minimum_booking_minutes ?? $venue->slot_duration_minutes ?? 60,
                 'maximum_advance_days' => array_key_exists('maximum_advance_days', $validated) ? $validated['maximum_advance_days'] : $venue->maximum_advance_days,
-                'cancellation_cutoff_hours' => $validated['cancellation_cutoff_hours'] ?? $venue->cancellation_cutoff_hours ?? config('booking.cancellation.cutoff_hours', 24),
-                'cancellation_refund_percentage' => $validated['cancellation_refund_percentage'] ?? $venue->cancellation_refund_percentage ?? config('booking.cancellation.refund_percentage', 100),
+                'cancellation_cutoff_hours' => array_key_exists('cancellation_cutoff_hours', $validated) ? $validated['cancellation_cutoff_hours'] : $venue->cancellation_cutoff_hours,
+                'cancellation_refund_percentage' => array_key_exists('cancellation_refund_percentage', $validated) ? $validated['cancellation_refund_percentage'] : $venue->cancellation_refund_percentage,
             ]);
             VenueLocation::firstOrCreate([
                 'city' => $venue->city ?: 'Hà Nội',

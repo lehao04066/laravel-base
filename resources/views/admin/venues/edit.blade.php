@@ -133,12 +133,14 @@
                         </div>
                         <div>
                             <label class="mb-1 block text-xs font-bold text-slate-700">Mốc hoàn tiền đủ trước giờ chơi (giờ)</label>
-                            <input type="number" min="0" max="8760" name="cancellation_cutoff_hours" value="{{ old('cancellation_cutoff_hours', $venue->cancellation_cutoff_hours ?? config('booking.cancellation.cutoff_hours', 24)) }}" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                            <input type="number" min="0" max="8760" name="cancellation_cutoff_hours" value="{{ old('cancellation_cutoff_hours', $venue->cancellation_cutoff_hours) }}" placeholder="Để trống: dùng mặc định {{ $defaultCancellationCutoffHours }} giờ" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                            <p class="mt-1 text-xs text-slate-500">Để trống để cụm sân tiếp tục nhận mặc định từ Chính sách chung ({{ $defaultCancellationCutoffHours }} giờ).</p>
                             @error('cancellation_cutoff_hours')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
                         </div>
                         <div>
                             <label class="mb-1 block text-xs font-bold text-slate-700">Tỷ lệ hoàn tiền đủ điều kiện (%)</label>
-                            <input type="number" min="0" max="100" step="0.01" name="cancellation_refund_percentage" value="{{ old('cancellation_refund_percentage', $venue->cancellation_refund_percentage ?? config('booking.cancellation.refund_percentage', 100)) }}" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                            <input type="number" min="0" max="100" step="0.01" name="cancellation_refund_percentage" value="{{ old('cancellation_refund_percentage', $venue->cancellation_refund_percentage) }}" placeholder="Để trống: dùng mặc định {{ $defaultCancellationRefundPercentage }}%" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                            <p class="mt-1 text-xs text-slate-500">Để trống để cụm sân tiếp tục nhận mặc định từ Chính sách chung ({{ $defaultCancellationRefundPercentage }}%).</p>
                             @error('cancellation_refund_percentage')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
                         </div>
                     </div>
