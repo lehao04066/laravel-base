@@ -6,6 +6,7 @@ use App\Http\Middleware\OwnerMiddleware;
 use App\Http\Middleware\StaffMiddleware;
 use App\Http\Middleware\StaffPermission;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\ForceHttps;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,6 +20,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $trustedProxies = array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', '')))));
+        if ($trustedProxies !== []) {
+            $middleware->trustProxies(at: $trustedProxies);
+        }
+
+        $middleware->prependToGroup('web', [ForceHttps::class]);
         $middleware->appendToGroup('web', [
             'auth.session',
             EnsureActiveUser::class,

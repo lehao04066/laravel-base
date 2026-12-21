@@ -780,9 +780,24 @@ class GoSportCondensedFeatureTest extends TestCase
     {
         $this->assertNotSame('password123', $this->client1->password);
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check('password123', $this->client1->password));
-        $text = '<em>CHECKLIST</em>';
-        $this->get(route('explore', ['q' => $text]))->assertOk()->assertSee($text)
-            ->assertDontSee($text, false)->assertDontSee($this->venue->name);
+        $xssPayload = '<script>alert("xss")</script>';
+        $this->get(route('explore', ['q' => $xssPayload]))->assertOk()->assertSee($xssPayload)
+            ->assertDontSee($xssPayload, false)->assertDontSee($this->venue->name);
+
+        $sqlInjectionPayload = "' OR 1=1 --";
+        $this->get(route('explore', ['q' => $sqlInjectionPayload]))
+            ->assertOk()->assertDontSee($this->venue->name);
+    }
+
+    public function test_nf01_production_redirects_http_to_configured_https_url(): void
+    {
+        $this->app->detectEnvironment(fn () => 'production');
+        config(['app.env' => 'production', 'app.url' => 'https://gosport.test']);
+
+        $this->withServerVariables(['HTTPS' => 'off', 'HTTP_HOST' => 'internal.test'])
+            ->get('/login?next=profile')
+            ->assertStatus(308)
+            ->assertRedirect('https://gosport.test/login?next=profile');
     }
 
     public function test_c04_google_callback_reuses_existing_verified_email_account(): void
