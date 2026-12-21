@@ -13,7 +13,7 @@ class ContentHubController extends Controller
     {
         $query = Post::with('category')
             ->published()
-            ->where('kind', '!=', 'terms')
+            ->where('kind', 'news')
             ->latest('published_at');
 
         if ($request->filled('q')) {
@@ -30,7 +30,7 @@ class ContentHubController extends Controller
         }
 
         $posts = $query->paginate(6)->withQueryString();
-        $categories = PostCategory::withCount(['posts' => fn ($post) => $post->published()])
+        $categories = PostCategory::withCount(['posts' => fn ($post) => $post->published()->where('kind', 'news')])
             ->orderBy('name')->get();
 
         return view('customer.hub', compact('posts', 'categories'));
@@ -38,12 +38,17 @@ class ContentHubController extends Controller
 
     public function show(Post $post)
     {
-        abort_unless($post->is_published && (!$post->published_at || $post->published_at->isPast()), 404);
+        abort_unless(
+            in_array($post->kind, ['news', 'banner'], true)
+                && $post->is_published
+                && (!$post->published_at || $post->published_at->lte(now())),
+            404
+        );
         $post->load('category');
 
         $relatedPosts = Post::with('category')
             ->published()
-            ->where('kind', '!=', 'terms')
+            ->where('kind', 'news')
             ->whereKeyNot($post->id)
             ->when($post->post_category_id, fn ($query) => $query->where('post_category_id', $post->post_category_id))
             ->latest('published_at')->take(3)->get();
@@ -51,7 +56,7 @@ class ContentHubController extends Controller
         if ($relatedPosts->isEmpty()) {
             $relatedPosts = Post::with('category')
                 ->published()
-                ->where('kind', '!=', 'terms')
+                ->where('kind', 'news')
                 ->whereKeyNot($post->id)
                 ->latest('published_at')
                 ->take(3)
@@ -79,5 +84,19 @@ class ContentHubController extends Controller
         $terms = Post::query()->published()->where('kind', 'terms')->latest('published_at')->latest('id')->first();
 
         return view('customer.terms', compact('terms'));
+    }
+
+    public function about()
+    {
+        $about = Post::published()->where('kind', 'about')->latest('published_at')->latest('id')->first();
+
+        return view('customer.about', compact('about'));
+    }
+
+    public function faq()
+    {
+        $faqs = Post::published()->where('kind', 'faq')->orderByDesc('published_at')->orderByDesc('id')->get();
+
+        return view('customer.faq', compact('faqs'));
     }
 }

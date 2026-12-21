@@ -50,11 +50,15 @@
                         <a href="{{ route('home') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('home', 'explore', 'venues.*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Khám Phá Sân</a>
                         @guest
                             <a href="{{ route('hub') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('hub*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Cẩm Nang</a>
+                            <a href="{{ route('about') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('about') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Giới Thiệu</a>
+                            <a href="{{ route('faq') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('faq') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">FAQ</a>
                             <a href="{{ route('explore', ['favorites' => 1]) }}" class="px-3 py-2 rounded-lg {{ request()->boolean('favorites') ? 'text-rose-600 bg-rose-50 font-bold' : 'hover:text-rose-600 hover:bg-rose-50/50' }} transition">Sân Yêu Thích</a>
                         @endguest
                         <a href="{{ route('promotions.index') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('promotions.*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Ưu Đãi & Voucher</a>
                         @auth
                             <a href="{{ route('hub') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('hub*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Cẩm Nang</a>
+                            <a href="{{ route('about') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('about') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Giới Thiệu</a>
+                            <a href="{{ route('faq') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('faq') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">FAQ</a>
                             <a href="{{ route('matchmaking') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('matchmaking*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Ghép Kèo</a>
                             <a href="{{ route('match-history.index') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('match-history.*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Lịch Sử Trận Đấu</a>
                             <a href="{{ route('my-bookings') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('my-bookings*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Đơn Đặt Của Tôi</a>
@@ -151,12 +155,16 @@
                 <a href="{{ route('home') }}" class="block px-3 py-2 rounded-xl text-sm font-bold text-blue-600 bg-blue-50">Khám Phá Sân</a>
                 @guest
                     <a href="{{ route('hub') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Cẩm Nang</a>
+                    <a href="{{ route('about') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Giới Thiệu</a>
+                    <a href="{{ route('faq') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">FAQ</a>
                     <a href="{{ route('explore', ['favorites' => 1]) }}" class="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-rose-700 hover:bg-rose-50"><span class="material-symbols-outlined text-lg">favorite</span><span>Sân Yêu Thích</span></a>
                 @endguest
                 <a href="{{ route('promotions.index') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Ưu Đãi & Voucher</a>
                 @auth
                     <a href="{{ route('inbox') }}" class="block px-3 py-2">Thông báo ({{ auth()->user()->visibleNotifications()->whereNull('read_at')->count() }} chưa đọc)</a>
                     <a href="{{ route('hub') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Cẩm Nang</a>
+                    <a href="{{ route('about') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Giới Thiệu</a>
+                    <a href="{{ route('faq') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">FAQ</a>
                     <a href="{{ route('matchmaking') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Ghép Kèo</a>
                     <a href="{{ route('my-bookings') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Đơn Đặt Của Tôi</a>
                     <a href="{{ route('support.index') }}" class="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-blue-700 hover:bg-blue-50"><span class="material-symbols-outlined text-lg">support_agent</span><span>Hỗ Trợ & Khiếu Nại</span></a>
@@ -232,6 +240,8 @@
                     @endguest
                     <li><a href="{{ route('home') }}" class="hover:text-white transition">Khám Phá Cụm Sân</a></li>
                     <li><a href="{{ route('terms') }}" class="hover:text-white transition">Điều Khoản Sử Dụng</a></li>
+                    <li><a href="{{ route('about') }}" class="hover:text-white transition">Giới Thiệu</a></li>
+                    <li><a href="{{ route('faq') }}" class="hover:text-white transition">Câu Hỏi Thường Gặp</a></li>
                     @auth
                         <li><a href="{{ route('hub') }}" class="hover:text-white transition">Cẩm Nang</a></li>
                         <li><a href="{{ route('matchmaking') }}" class="hover:text-white transition">Ghép Kèo</a></li>

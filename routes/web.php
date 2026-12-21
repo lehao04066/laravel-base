@@ -60,6 +60,8 @@ Route::get('/venues/{slug}', [CourtBookingController::class, 'showVenue'])->name
 Route::get('/venue/{slug}', [CourtBookingController::class, 'showVenue'])->name('explore.venue');
 Route::get('/hub', [ContentHubController::class, 'index'])->name('hub');
 Route::get('/terms', [ContentHubController::class, 'terms'])->name('terms');
+Route::get('/about', [ContentHubController::class, 'about'])->name('about');
+Route::get('/faq', [ContentHubController::class, 'faq'])->name('faq');
 Route::get('/hub/{post:slug}', [ContentHubController::class, 'show'])->name('hub.show');
 Route::get('/promotions', [PromotionController::class, 'index'])->name('promotions.index');
 Route::get('/api/courts/{id}/slots', [CourtBookingController::class, 'getSlotsApi'])->name('api.courts.slots');
