@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Post;
 use App\Models\PostCategory;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class ContentHubController extends Controller
 {
@@ -47,7 +48,30 @@ class ContentHubController extends Controller
             ->when($post->post_category_id, fn ($query) => $query->where('post_category_id', $post->post_category_id))
             ->latest('published_at')->take(3)->get();
 
-        return view('customer.hub_detail', compact('post', 'relatedPosts'));
+        if ($relatedPosts->isEmpty()) {
+            $relatedPosts = Post::with('category')
+                ->published()
+                ->where('kind', '!=', 'terms')
+                ->whereKeyNot($post->id)
+                ->latest('published_at')
+                ->take(3)
+                ->get();
+        }
+
+        $contentHtml = Str::markdown($post->content, [
+            'html_input' => 'strip',
+            'allow_unsafe_links' => false,
+        ]);
+        $coverUrl = filled($post->thumbnail)
+            ? (Str::startsWith($post->thumbnail, ['https://', 'http://']) ? $post->thumbnail : asset(ltrim($post->thumbnail, '/')))
+            : asset('images/smash-handbook-cover.svg');
+        $mobileCoverUrl = $post->slug === 'bi-quyet-smash-240kmh'
+            && str_ends_with($coverUrl, '/smash-handbook-cover.svg')
+                ? asset('images/smash-handbook-cover-mobile.svg')
+                : null;
+        $readingMinutes = max(3, (int) ceil(mb_strlen(strip_tags($post->content)) / 1100));
+
+        return view('customer.hub_detail', compact('post', 'relatedPosts', 'contentHtml', 'coverUrl', 'mobileCoverUrl', 'readingMinutes'));
     }
 
     public function terms()

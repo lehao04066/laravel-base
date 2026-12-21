@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 675" role="img" aria-labelledby="title desc">
+  <title id="title">Cẩm nang smash cầu lông trên điện thoại</title>
+  <desc id="desc">Vận động viên cầu lông bật nhảy thực hiện cú đập</desc>
+  <defs>
+    <linearGradient id="bgm" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#07152f"/><stop offset=".58" stop-color="#154474"/><stop offset="1" stop-color="#07858b"/>
+    </linearGradient>
+    <radialGradient id="glowm"><stop stop-color="#38bdf8" stop-opacity=".42"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="floorm" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#2dd4bf" stop-opacity=".08"/><stop offset="1" stop-color="#67e8f9" stop-opacity=".32"/></linearGradient>
+  </defs>
+  <rect width="900" height="675" fill="url(#bgm)"/>
+  <circle cx="495" cy="275" r="390" fill="url(#glowm)"/>
+  <path d="M0 438 900 350v325H0Z" fill="url(#floorm)"/>
+  <g fill="none" stroke="#a5f3fc" stroke-opacity=".52" stroke-width="3">
+    <path d="M0 522 900 438M0 610 900 526M120 426v249m330-281v281m330-313v313"/>
+    <path d="M0 460 450 536 900 390M0 675l450-139 450-146"/>
+  </g>
+  <g fill="#d9f7ff" opacity=".8"><circle cx="138" cy="150" r="3"/><circle cx="248" cy="260" r="2"/><circle cx="680" cy="158" r="3"/><circle cx="778" cy="280" r="2"/></g>
+  <path d="M75 110h190M75 136h110" stroke="#67e8f9" stroke-opacity=".32" stroke-width="7" stroke-linecap="round"/>
+  <g stroke="#07152d" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="447" cy="204" r="34" fill="#f2c7a5" stroke-width="7"/>
+    <path d="M416 197q26-48 65-13l10 19q-39-14-73 13Z" fill="#102343" stroke="none"/>
+    <path d="M427 240q42-15 71 15l31 102-67 31-57-91Z" fill="#f97362" stroke-width="8"/>
+    <path d="m449 258-59-69-57-34" fill="none" stroke="#f2c7a5" stroke-width="19"/>
+    <path d="m391 189-43-50" fill="none" stroke="#f2c7a5" stroke-width="15"/>
+    <path d="m350 142 118-92" fill="none" stroke="#dbeafe" stroke-width="6"/>
+    <ellipse cx="497" cy="76" rx="56" ry="29" transform="rotate(-38 497 76)" fill="none" stroke="#e0f2fe" stroke-width="7"/>
+    <path d="m472 98 51-44m-64 31 50 17m-36-39 50 17" fill="none" stroke="#e0f2fe" stroke-opacity=".65" stroke-width="2"/>
+    <path d="m501 342-68 94-71 53" fill="none" stroke="#12355d" stroke-width="27"/>
+    <path d="m531 343 64 80 81 13" fill="none" stroke="#12355d" stroke-width="27"/>
+    <path d="m362 489-36 47m320-100 49 9" fill="none" stroke="#f2c7a5" stroke-width="17"/>
+    <path d="m323 542 52 5m325-111 37 18" fill="none" stroke="#0b1731" stroke-width="16"/>
+  </g>
+  <g transform="translate(674 139) rotate(34)" fill="#f8fafc" stroke="#67e8f9" stroke-width="3">
+    <path d="M0 0 28-32 56 0 40 11H16Z"/><path d="M15 11 8 47m15-36-2 38m17-38 6 36m-24 1h24" fill="none"/>
+  </g>
+  <path d="M603 167q47 14 72 42" fill="none" stroke="#67e8f9" stroke-width="4" stroke-dasharray="9 11" opacity=".75"/>
+</svg>
