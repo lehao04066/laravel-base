@@ -5,8 +5,11 @@ namespace App\Services;
 use App\Models\Booking;
 use App\Models\User;
 use App\Notifications\BookingActivity;
+use App\Notifications\BookingConfirmation;
+use App\Support\CourtTime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Throwable;
 
 class BookingNotifier
 {
@@ -23,6 +26,25 @@ class BookingNotifier
             'booking_confirmed',
             "Đơn {$booking->booking_code} tại {$venueName} ngày {$booking->booking_date->format('d/m/Y')} đã được xác nhận."
         );
+
+        // A confirmation email must not go out if the booking transaction rolls back.
+        DB::afterCommit(function () use ($booking): void {
+            $confirmedBooking = Booking::with(['user', 'items'])->find($booking->id);
+            $customer = $confirmedBooking?->user;
+            $startTime = $confirmedBooking?->items->min('start_time');
+
+            if (! $confirmedBooking || ! $customer || ! filled($customer->email) || ! $startTime) {
+                return;
+            }
+
+            try {
+                $start = CourtTime::at($confirmedBooking->booking_date->toDateString(), (string) $startTime);
+                $customer->notify(new BookingConfirmation($confirmedBooking, $start->format('H:i d/m/Y')));
+                $confirmedBooking->forceFill(['confirmation_email_pending' => false])->saveQuietly();
+            } catch (Throwable $error) {
+                report($error);
+            }
+        });
     }
 
     /**
