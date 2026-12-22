@@ -184,7 +184,6 @@
                 @if($pendingGateway === 'vietqr')
                     <p class="pt-3 text-xs text-amber-700">Chuyển sang VNPay sẽ hủy hiệu lực giao dịch VietQR đang chờ. Nếu bạn đã chuyển khoản, vui lòng chờ đối soát và không thanh toán lại.</p>
                 @endif
-                @else
                 @if($paymentGateways['vnpay'] ?? true)
                 <form id="booking-vnpay-form" method="POST" action="{{ route('my-bookings.vnpay', $booking->booking_code) }}" class="pt-3">
                     @csrf
@@ -203,7 +202,6 @@
                         <div class="grid gap-2 pt-2 sm:grid-cols-2">
                         </div>
                     @endif
-                @endif
             @endif
             <div class="pt-2 border-t border-slate-200 flex justify-between text-sm">
                 <strong class="text-slate-900">Tổng thanh toán:</strong>
