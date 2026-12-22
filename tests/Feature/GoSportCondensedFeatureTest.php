@@ -611,6 +611,8 @@ class GoSportCondensedFeatureTest extends TestCase
             ]);
         }
 
+        $this->assertSame([(int) $this->venue->id], $this->admin->managedVenueIds());
+
         $managerResponse = $this->actingAs($this->admin)
             ->get(route('admin.crm.index', ['search' => $this->client1->phone]))
             ->assertOk();

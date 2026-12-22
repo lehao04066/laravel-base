@@ -34,10 +34,10 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex items-center justify-between h-18">
                 <!-- Brand Logo -->
-                <div class="flex items-center gap-8">
+                <div class="flex min-w-0 items-center gap-3 xl:gap-5 2xl:gap-8">
                     <a href="{{ route('home') }}" class="flex items-center gap-2 group">
                         <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 group-hover:scale-105 transition">
-                            <span class="material-symbols-outlined text-2xl">sports_tennis</span>
+                            <svg aria-hidden="true" viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="15" cy="7" rx="4.1" ry="5.5" transform="rotate(38 15 7)"/><path d="m12.1 11.5-7.5 7.4m-1.4 1.4-1 1m4.7-4.6 2.2 2.2m-5.8-1.1 2.3 2.3m7.7-16 4.5 4.5m-6.3-2.5 5.7 5.7m-6.9-.4 5.1-5.1"/></svg>
                         </div>
                         <div>
                             <span class="font-headline font-bold text-2xl tracking-tight text-slate-900">Go<span class="text-blue-600">Sport</span></span>
@@ -46,7 +46,7 @@
                     </a>
 
                     <!-- Desktop Navigation Links -->
-                    <nav class="hidden md:flex items-center gap-1 text-sm font-semibold text-slate-600">
+                    <nav class="hidden md:flex min-w-0 items-center gap-0.5 whitespace-nowrap text-[11px] xl:text-xs 2xl:text-sm font-semibold text-slate-600">
                         <a href="{{ route('home') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('home', 'explore', 'venues.*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Khám Phá Sân</a>
                         @guest
                             <a href="{{ route('hub') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('hub*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Cẩm Nang</a>
@@ -71,7 +71,7 @@
                 <div class="flex items-center gap-3">
                     @auth
                         @if(Auth::user()->isAdmin())
-                            <a href="{{ route('admin.dashboard') }}" class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm shadow-indigo-500/20 transition">
+                            <a href="{{ route('admin.dashboard') }}" class="hidden sm:inline-flex items-center gap-1 px-2 xl:px-2.5 2xl:px-3.5 py-2 rounded-xl text-[10px] 2xl:text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm shadow-indigo-500/20 transition">
                                 <span class="material-symbols-outlined text-base">admin_panel_settings</span>
                                 <span>Khu Vực Quản Trị</span>
                             </a>
@@ -135,10 +135,10 @@
                             </div>
                         </div>
                     @else
-                        <a href="{{ route('login') }}" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100 transition">
+                        <a href="{{ route('login') }}" class="px-2 xl:px-3 2xl:px-4 py-2 rounded-xl text-xs 2xl:text-sm font-semibold text-slate-700 hover:bg-slate-100 transition whitespace-nowrap">
                             Đăng nhập
                         </a>
-                        <a href="{{ route('register') }}" class="px-4 py-2 rounded-xl text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-500/20 transition">
+                        <a href="{{ route('register') }}" class="px-2 xl:px-3 2xl:px-4 py-2 rounded-xl text-xs 2xl:text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-500/20 transition whitespace-nowrap">
                             Đăng ký
                         </a>
                     @endauth
@@ -151,7 +151,7 @@
             </div>
 
             <!-- Mobile Navigation Drawer -->
-            <div x-show="mobileMenuOpen" x-transition class="md:hidden py-4 border-t border-slate-200 space-y-2">
+            <div x-show="mobileMenuOpen" x-transition class="md:hidden max-h-[calc(100vh-4.5rem)] overflow-y-auto overscroll-contain py-4 border-t border-slate-200 space-y-2">
                 <a href="{{ route('home') }}" class="block px-3 py-2 rounded-xl text-sm font-bold text-blue-600 bg-blue-50">Khám Phá Sân</a>
                 @guest
                     <a href="{{ route('hub') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Cẩm Nang</a>
