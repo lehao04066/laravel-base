@@ -91,7 +91,7 @@ class AdminCrmController extends Controller
             'day_of_month' => ['nullable', 'integer', 'between:1,31', 'required_if:frequency,monthly'],
             'start_time' => ['required', 'date_format:H:i'], 'end_time' => ['required', 'date_format:H:i'],
             'start_date' => ['required', 'date'], 'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
-            'weekly_amount' => ['required', 'numeric', 'min:0'], 'notes' => ['nullable', 'string', 'max:1000'],
+            'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
         if ($data['end_time'] === $data['start_time']) {
@@ -110,6 +110,8 @@ class AdminCrmController extends Controller
         }
 
         RecurringContract::create($data + [
+            // Legacy field; each generated booking uses the live court price.
+            'weekly_amount' => 0,
             'day_of_week' => $data['day_of_week'] ?? 1,
             'day_of_month' => $data['frequency'] === 'monthly' ? ($data['day_of_month'] ?? 1) : null,
             'status' => 'active',
@@ -120,14 +122,7 @@ class AdminCrmController extends Controller
     public function generateContract(RecurringContract $contract, RecurringBookingService $recurringService)
     {
         $this->authorizeVenue((int) $contract->venue_id);
-
-        try {
-            $result = $recurringService->generate($contract);
-        } catch (Exception $exception) {
-            return back()->with('error', $exception->getMessage());
-        }
-
-        return back()->with('success', $this->generatedMessage($result));
+        return back()->with('info', 'Các buổi định kỳ được tạo riêng khi khách hàng bắt đầu thanh toán, để không giữ sân trước khi trả tiền.');
     }
 
     public function updateContract(Request $request, RecurringContract $contract, RecurringBookingService $recurringService)
@@ -157,7 +152,7 @@ class AdminCrmController extends Controller
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Đã đổi lịch cả chuỗi. '.$this->generatedMessage($result));
+        return back()->with('success', 'Đã đổi lịch cả chuỗi. Các buổi mới sẽ được tạo khi khách bắt đầu thanh toán gần ngày chơi.');
     }
 
     public function cancelContract(Request $request, RecurringContract $contract, RecurringBookingService $recurringService)

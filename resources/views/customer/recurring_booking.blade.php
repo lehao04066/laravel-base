@@ -9,7 +9,7 @@
             <span class="material-symbols-outlined text-sm">arrow_back</span> Quay lại khám phá sân
         </a>
         <h1 class="mt-3 font-headline text-3xl font-extrabold text-slate-900">Đặt lịch sân định kỳ</h1>
-        <p class="mt-2 text-sm text-slate-500">Chọn lịch hàng tuần hoặc hàng tháng. Hệ thống sẽ kiểm tra các buổi bị trùng trước khi xác nhận.</p>
+        <p class="mt-2 text-sm text-slate-500">Chọn lịch hàng tuần hoặc hàng tháng. Lịch được lưu trước; từng buổi chỉ được giữ sân khi bạn chọn thanh toán gần ngày chơi.</p>
     </div>
 
     <form method="POST" action="{{ route('recurring-bookings.preview') }}" class="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8" novalidate>
@@ -82,10 +82,9 @@
                 <input type="date" name="end_date" value="{{ old('end_date', now()->addMonths(2)->format('Y-m-d')) }}" class="h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
                 @error('end_date')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
             </div>
-            <div>
-                <label class="mb-1.5 block text-xs font-bold uppercase text-slate-700">Giá tham khảo mỗi buổi</label>
-                <input type="number" name="weekly_amount" min="0" step="1000" value="{{ old('weekly_amount', 0) }}" placeholder="Để 0 nếu tính theo bảng giá" class="h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
-                @error('weekly_amount')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
+            <div class="rounded-xl border border-blue-100 bg-blue-50 p-4 sm:col-span-2">
+                <p class="text-sm font-bold text-blue-900">Ưu đãi lịch định kỳ: giảm {{ rtrim(rtrim(number_format((float) config('booking.recurring_discount_percentage', 5), 2), '0'), '.') }}% mỗi buổi</p>
+                <p class="mt-1 text-xs leading-5 text-blue-800">Giá được tính tự động theo bảng giá sân của từng ngày và khung giờ. Bạn không cần nhập giá; khoản giảm sẽ được ghi trực tiếp vào từng đơn đặt.</p>
             </div>
         </div>
 

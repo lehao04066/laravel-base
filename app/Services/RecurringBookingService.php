@@ -52,6 +52,88 @@ class RecurringBookingService
         return compact('occurrences', 'conflicts');
     }
 
+    /** Return the next dates defined by a contract without reserving any court. */
+    public function upcomingOccurrences(RecurringContract $contract, int $limit = 8): array
+    {
+        if ($contract->status !== 'active') {
+            return [];
+        }
+
+        $dates = $this->occurrenceDates([
+            'frequency' => $contract->frequency ?: 'weekly',
+            'day_of_week' => $contract->day_of_week,
+            'day_of_month' => $contract->day_of_month,
+            'start_date' => max($contract->start_date->toDateString(), today()->toDateString()),
+            'end_date' => $contract->end_date?->toDateString(),
+        ], $limit);
+
+        return array_slice(array_values(array_filter($dates, function (Carbon $date) use ($contract): bool {
+            return ! ($date->isToday() && $contract->start_time <= now()->format('H:i:s'));
+        })), 0, $limit);
+    }
+
+    /** Create and charge one occurrence only when the customer starts payment. */
+    public function bookSession(RecurringContract $contract, User $user, string $date, string $paymentMethod, string $paymentMode): Booking
+    {
+        if ($contract->status !== 'active' || ! $contract->court_id) {
+            throw new Exception('Lịch định kỳ này hiện không thể đặt buổi mới.');
+        }
+        if (! in_array($paymentMethod, ['wallet', 'vnpay'], true)) {
+            throw new Exception('Vui lòng chọn Ví GoSport hoặc VNPay.');
+        }
+        if (! in_array($paymentMode, ['deposit', 'full'], true)) {
+            throw new Exception('Vui lòng chọn đặt cọc hoặc thanh toán toàn bộ.');
+        }
+
+        $isOccurrence = collect($this->upcomingOccurrences($contract, 100))
+            ->contains(fn (Carbon $occurrence) => $occurrence->toDateString() === $date);
+        if (! $isOccurrence) {
+            throw new Exception('Ngày này không thuộc lịch định kỳ hoặc đã qua giờ bắt đầu.');
+        }
+        $paymentWindowDays = max(1, (int) config('booking.recurring_payment_window_days', 7));
+        if (Carbon::parse($date)->startOfDay()->gt(today()->addDays($paymentWindowDays))) {
+            throw new Exception('Bạn có thể thanh toán buổi định kỳ trong vòng '.$paymentWindowDays.' ngày trước ngày chơi.');
+        }
+        $existingBooking = Booking::query()
+            ->where('recurring_contract_id', $contract->id)
+            ->whereDate('booking_date', $date)
+            ->latest('id')->first();
+        if ($existingBooking?->status === 'pending_payment'
+            && $existingBooking->created_at->lte(now()->subMinutes((int) config('booking.payment_hold_minutes', 3)))) {
+            $existingBooking->update(['status' => 'expired']);
+            $existingBooking->statusHistories()->create([
+                'old_status' => 'pending_payment',
+                'new_status' => 'expired',
+                'changed_by_user_id' => null,
+                'reason' => 'Hết thời gian giữ sân 3 phút khi thanh toán buổi định kỳ.',
+            ]);
+            $this->bookingService->releaseServiceInventory($existingBooking);
+        }
+        if ($this->sessionExists($contract, Carbon::parse($date))) {
+            throw new Exception('Buổi này đã có đơn đặt. Hãy mở đơn đó để xem trạng thái thanh toán.');
+        }
+
+        $booking = $this->bookingService->createBooking(
+            $user,
+            $contract->venue,
+            $date,
+            [['court_id' => $contract->court_id, 'start_time' => $contract->start_time, 'end_time' => $contract->end_time]],
+            'Lịch cố định #'.$contract->id,
+            null,
+            $paymentMethod,
+            $paymentMode,
+            null,
+            null,
+            false,
+            null,
+            (float) config('booking.recurring_discount_percentage', 5)
+        );
+
+        $booking->update(['recurring_contract_id' => $contract->id]);
+
+        return $booking;
+    }
+
     /**
      * Tạo đơn cho từng buổi trong khoảng hợp đồng (tối đa $weeks tuần tới nếu không có ngày kết thúc).
      *
@@ -89,7 +171,12 @@ class RecurringBookingService
                     'Lịch cố định #'.$contract->id,
                     null,
                     'cash',
-                    'full'
+                    'full',
+                    null,
+                    null,
+                    false,
+                    null,
+                    (float) config('booking.recurring_discount_percentage', 5)
                 );
                 $booking->update(['recurring_contract_id' => $contract->id]);
                 $created++;
@@ -144,7 +231,7 @@ class RecurringBookingService
         $this->cancelFutureSessions($contract, $admin, 'Đổi lịch cố định');
         $contract->update($data);
 
-        return $this->generate($contract->fresh());
+        return ['created' => 0, 'skipped' => []];
     }
 
     /**

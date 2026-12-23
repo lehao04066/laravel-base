@@ -4,6 +4,12 @@
 
 @section('content')
 <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    @if(session('success'))
+        <div class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">{{ session('success') }}</div>
+    @endif
+    @if(session('error'))
+        <div class="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-800">{{ session('error') }}</div>
+    @endif
     <div class="bg-white rounded-3xl p-8 sm:p-10 border border-slate-200/80 shadow-xl space-y-6">
         
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
@@ -198,10 +204,6 @@
                     <button class="w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">{{ $vnpayLabel }} · {{ number_format($vnpayAmount, 0, ',', '.') }} đ</button>
                 </form>
                 @endif
-                    @if(! $pendingGateway)
-                        <div class="grid gap-2 pt-2 sm:grid-cols-2">
-                        </div>
-                    @endif
             @endif
             <div class="pt-2 border-t border-slate-200 flex justify-between text-sm">
                 <strong class="text-slate-900">Tổng thanh toán:</strong>
@@ -209,7 +211,7 @@
             </div>
             @if((float) $booking->discount_amount > 0)
                 <div class="flex justify-between text-sm text-emerald-600">
-                    <span>Giảm giá voucher:</span>
+                    <span>Giảm giá / ưu đãi:</span>
                     <strong>-{{ number_format((float) $booking->discount_amount, 0, ',', '.') }} đ</strong>
                 </div>
                 <div class="flex justify-between text-xs text-slate-500">

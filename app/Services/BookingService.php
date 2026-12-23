@@ -62,7 +62,8 @@ class BookingService
         ?array $walkInCustomer = null,
         ?int $parentBookingId = null,
         bool $allowStartAtNow = false,
-        ?array $serviceItems = null
+        ?array $serviceItems = null,
+        float $automaticDiscountPercentage = 0
     ): Booking {
         if (empty($slots)) {
             throw new Exception('Vui lòng chọn ít nhất một khung giờ đặt sân.');
@@ -102,7 +103,7 @@ class BookingService
             throw new Exception('Vui lòng nhập tên và số điện thoại khách hàng.');
         }
 
-        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod, $paymentMode, $walkInCustomer, $parentBookingId, $allowStartAtNow, $serviceItems) {
+        return DB::transaction(function () use ($user, $venue, $date, $slots, $notes, $voucherCode, $paymentMethod, $paymentMode, $walkInCustomer, $parentBookingId, $allowStartAtNow, $serviceItems, $automaticDiscountPercentage) {
             $courtIds = array_unique(array_column($slots, 'court_id'));
             $courts = Court::whereIn('id', $courtIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             if ($courts->count() !== count($courtIds)) {
@@ -152,6 +153,13 @@ class BookingService
 
                 $discountAmount = $voucherResult['discount'];
                 $voucher = $voucherResult['voucher'];
+            }
+
+            // Recurring bookings receive a server-calculated discount. It is
+            // applied after any voucher and cannot be set by the customer.
+            $automaticDiscountPercentage = min(100, max(0, $automaticDiscountPercentage));
+            if ($automaticDiscountPercentage > 0) {
+                $discountAmount += round(max(0, $totalAmount - $discountAmount) * $automaticDiscountPercentage / 100);
             }
 
             // 5. Generate unique booking code & check-in token

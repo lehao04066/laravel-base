@@ -102,7 +102,7 @@
 
         <div class="summary">
             <div><span>Tạm tính</span><strong>{{ number_format((float) $booking->invoice->subtotal, 0, ',', '.') }} đ</strong></div>
-            <div><span>Giảm giá voucher</span><strong class="paid">-{{ number_format((float) $booking->discount_amount, 0, ',', '.') }} đ</strong></div>
+            <div><span>Giảm giá / ưu đãi</span><strong class="paid">-{{ number_format((float) $booking->discount_amount, 0, ',', '.') }} đ</strong></div>
             <div class="total"><span>Tổng thanh toán</span><span>{{ number_format((float) $booking->invoice->total, 0, ',', '.') }} đ</span></div>
             <div><span>Đã thanh toán</span><strong class="paid">{{ number_format($paidAmount, 0, ',', '.') }} đ</strong></div>
             <div><span>Còn phải thanh toán</span><strong>0 đ</strong></div>

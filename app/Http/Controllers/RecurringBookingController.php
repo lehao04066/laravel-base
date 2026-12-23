@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Court;
+use App\Models\Booking;
 use App\Models\RecurringContract;
 use App\Models\Venue;
 use App\Services\RecurringBookingService;
@@ -56,24 +57,87 @@ class RecurringBookingController extends Controller
             'end_time' => $data['end_time'],
             'start_date' => $data['start_date'],
             'end_date' => $data['end_date'],
-            'weekly_amount' => (float) ($data['weekly_amount'] ?? 0),
+            // Kept as zero for compatibility with the legacy database column.
+            'weekly_amount' => 0,
             'status' => 'active',
             'notes' => $data['notes'] ?? null,
         ]);
 
+        return redirect()->route('my-recurring-bookings')
+            ->with('success', 'Đã lưu lịch định kỳ. Sân chỉ được giữ khi bạn bắt đầu thanh toán cho từng buổi.');
+    }
+
+    public function mine(Request $request, RecurringBookingService $recurringService)
+    {
+        $contracts = RecurringContract::query()
+            ->where('user_id', $request->user()->id)
+            ->with(['venue', 'court'])
+            ->latest()
+            ->get();
+
+        $schedules = $contracts->map(function (RecurringContract $contract) use ($recurringService) {
+            $dates = $recurringService->upcomingOccurrences($contract);
+            $bookings = Booking::query()
+                ->where('recurring_contract_id', $contract->id)
+                ->whereIn('booking_date', array_map(fn ($date) => $date->toDateString(), $dates))
+                ->latest('id')->get()->keyBy(fn (Booking $booking) => $booking->booking_date->toDateString());
+
+            return [
+                'contract' => $contract,
+                'sessions' => collect($dates)->map(function ($date) use ($bookings) {
+                    $booking = $bookings->get($date->toDateString());
+                    if ($booking?->status === 'pending_payment'
+                        && $booking->created_at->lte(now()->subMinutes((int) config('booking.payment_hold_minutes', 3)))) {
+                        $booking = null;
+                    }
+
+                    return ['date' => $date, 'booking' => $booking];
+                }),
+            ];
+        });
+
+        $paymentGateways = [
+            'vnpay' => \App\Services\PlatformPaymentSettings::gatewayEnabled('vnpay'),
+        ];
+
+        return view('customer.my_recurring_bookings', compact('schedules', 'paymentGateways'));
+    }
+
+    public function bookSession(Request $request, RecurringContract $contract, RecurringBookingService $recurringService)
+    {
+        abort_unless((int) $contract->user_id === (int) $request->user()->id, 404);
+        $data = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'payment_method' => ['required', 'in:wallet,vnpay'],
+            'payment_mode' => ['required', 'in:deposit,full'],
+        ], [
+            'date.required' => 'Vui lòng chọn ngày của buổi định kỳ.',
+            'payment_method.required' => 'Vui lòng chọn phương thức thanh toán.',
+            'payment_method.in' => 'Chỉ hỗ trợ Ví GoSport hoặc VNPay.',
+            'payment_mode.required' => 'Vui lòng chọn hình thức thanh toán.',
+        ]);
+
         try {
-            $result = $recurringService->generate($contract);
+            $booking = $recurringService->bookSession(
+                $contract,
+                $request->user(),
+                $data['date'],
+                $data['payment_method'],
+                $data['payment_mode']
+            );
         } catch (Exception $exception) {
-            $contract->delete();
-            return back()->with('error', $exception->getMessage())->withInput();
+            return back()->with('error', $exception->getMessage());
         }
 
-        $message = "Đã tạo lịch định kỳ và {$result['created']} buổi đặt sân.";
-        if ($result['skipped'] !== []) {
-            $message .= ' Các buổi bị trùng đã được bỏ qua: '.implode(', ', $result['skipped']).'.';
+        if ($data['payment_method'] === 'vnpay') {
+            return redirect()->route('my-bookings.show', $booking->booking_code)
+                ->with('success', 'Đơn đã được tạo. Nhấn nút thanh toán VNPay trong chi tiết đơn để chuyển sang cổng thanh toán. Sân được giữ trong 3 phút.');
         }
 
-        return redirect()->route('my-bookings')->with('success', $message);
+        return redirect()->route('my-bookings.show', $booking->booking_code)
+            ->with('success', $data['payment_mode'] === 'deposit'
+                ? 'Đã thanh toán tiền cọc qua Ví GoSport. Phần còn lại được ghi nhận trong đơn.'
+                : 'Đã thanh toán toàn bộ buổi định kỳ qua Ví GoSport.');
     }
 
     private function validated(Request $request): array
@@ -95,7 +159,6 @@ class RecurringBookingController extends Controller
             }],
             'start_date' => ['required', 'date', 'after_or_equal:today'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
-            'weekly_amount' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ], [
             'venue_id.required' => 'Vui lòng chọn cụm sân.',
@@ -120,8 +183,6 @@ class RecurringBookingController extends Controller
             'end_date.required' => 'Vui lòng chọn ngày kết thúc lịch định kỳ.',
             'end_date.date' => 'Ngày kết thúc không hợp lệ.',
             'end_date.after_or_equal' => 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.',
-            'weekly_amount.numeric' => 'Giá tham khảo phải là số.',
-            'weekly_amount.min' => 'Giá tham khảo không được nhỏ hơn 0.',
             'notes.max' => 'Ghi chú không được vượt quá 1.000 ký tự.',
         ]);
 
