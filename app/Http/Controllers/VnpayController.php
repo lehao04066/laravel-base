@@ -30,13 +30,24 @@ class VnpayController extends Controller
             return redirect()->route('my-bookings')->with('error', 'Thông tin trả về từ VNPay không hợp lệ.');
         }
 
-        $message = match ($input['vnp_ResponseCode'] ?? '') {
-            '00' => 'Đã quay về từ VNPay. Trạng thái đơn được cập nhật khi hệ thống nhận xác nhận từ cổng thanh toán.',
-            '24' => 'Bạn đã hủy giao dịch VNPay.',
-            default => 'Giao dịch VNPay chưa thành công.',
+        // A valid browser return is signed by VNPay and carries the same
+        // transaction fields as IPN. Apply it through the same idempotent
+        // settlement path so local development does not depend on VNPay being
+        // able to reach a localhost IPN endpoint.
+        $settlementCode = $this->vnpay->processCallback($input, 'return_received', $request->ip());
+        $success = ($input['vnp_ResponseCode'] ?? '') === '00'
+            && ($input['vnp_TransactionStatus'] ?? '') === '00'
+            && in_array($settlementCode, ['00', '02'], true);
+
+        $message = match (true) {
+            $success => 'Thanh toán VNPay đã được ghi nhận và trạng thái đơn đã cập nhật.',
+            ($input['vnp_ResponseCode'] ?? '') === '24' => 'Bạn đã hủy giao dịch VNPay; đơn chưa được thanh toán.',
+            $settlementCode === '04' => 'Số tiền VNPay trả về không khớp với đơn đặt. Vui lòng liên hệ GoSport để đối soát.',
+            $settlementCode === '01' => 'Không tìm thấy giao dịch VNPay tương ứng với đơn đặt.',
+            default => 'Giao dịch VNPay chưa thanh toán thành công; trạng thái đơn chưa được xác nhận.',
         };
 
-        return redirect()->route('my-bookings')->with(($input['vnp_ResponseCode'] ?? '') === '00' ? 'success' : 'error', $message);
+        return redirect()->route('my-bookings')->with($success ? 'success' : 'error', $message);
     }
 
     public function ipn(Request $request)

@@ -5,10 +5,12 @@ namespace App\Services;
 use App\Models\Booking;
 use App\Models\Court;
 use App\Models\RecurringContract;
+use App\Models\PaymentTransaction;
 use App\Models\User;
 use App\Models\Venue;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Support\Facades\DB;
 use App\Services\CourtAvailabilityService;
 
 /**
@@ -100,14 +102,30 @@ class RecurringBookingService
             ->latest('id')->first();
         if ($existingBooking?->status === 'pending_payment'
             && $existingBooking->created_at->lte(now()->subMinutes((int) config('booking.payment_hold_minutes', 3)))) {
-            $existingBooking->update(['status' => 'expired']);
-            $existingBooking->statusHistories()->create([
-                'old_status' => 'pending_payment',
-                'new_status' => 'expired',
-                'changed_by_user_id' => null,
-                'reason' => 'Hết thời gian giữ sân 3 phút khi thanh toán buổi định kỳ.',
-            ]);
-            $this->bookingService->releaseServiceInventory($existingBooking);
+            DB::transaction(function () use ($existingBooking): void {
+                $payments = PaymentTransaction::query()
+                    ->where('booking_id', $existingBooking->id)
+                    ->whereIn('status', ['pending', 'processing'])
+                    ->orderBy('id')->lockForUpdate()->get();
+                $lockedBooking = Booking::query()->whereKey($existingBooking->id)->lockForUpdate()->first();
+
+                if (! $lockedBooking || $lockedBooking->status !== 'pending_payment'
+                    || $lockedBooking->created_at->gt(now()->subMinutes((int) config('booking.payment_hold_minutes', 3)))) {
+                    return;
+                }
+
+                foreach ($payments as $payment) {
+                    $payment->update(['status' => 'expired']);
+                }
+                $lockedBooking->update(['status' => 'expired']);
+                $this->bookingService->releaseServiceInventory($lockedBooking);
+                $lockedBooking->statusHistories()->create([
+                    'old_status' => 'pending_payment',
+                    'new_status' => 'expired',
+                    'changed_by_user_id' => null,
+                    'reason' => 'Hết thời gian giữ sân khi thanh toán buổi định kỳ.',
+                ]);
+            });
         }
         if ($this->sessionExists($contract, Carbon::parse($date))) {
             throw new Exception('Buổi này đã có đơn đặt. Hãy mở đơn đó để xem trạng thái thanh toán.');

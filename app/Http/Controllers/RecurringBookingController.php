@@ -7,9 +7,11 @@ use App\Models\Booking;
 use App\Models\RecurringContract;
 use App\Models\Venue;
 use App\Services\RecurringBookingService;
+use App\Services\VnpayService;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Throwable;
 
 class RecurringBookingController extends Controller
 {
@@ -103,7 +105,7 @@ class RecurringBookingController extends Controller
         return view('customer.my_recurring_bookings', compact('schedules', 'paymentGateways'));
     }
 
-    public function bookSession(Request $request, RecurringContract $contract, RecurringBookingService $recurringService)
+    public function bookSession(Request $request, RecurringContract $contract, RecurringBookingService $recurringService, VnpayService $vnpayService)
     {
         abort_unless((int) $contract->user_id === (int) $request->user()->id, 404);
         $data = $request->validate([
@@ -130,8 +132,12 @@ class RecurringBookingController extends Controller
         }
 
         if ($data['payment_method'] === 'vnpay') {
-            return redirect()->route('my-bookings.show', $booking->booking_code)
-                ->with('success', 'Đơn đã được tạo. Nhấn nút thanh toán VNPay trong chi tiết đơn để chuyển sang cổng thanh toán. Sân được giữ trong 3 phút.');
+            try {
+                return redirect()->away($vnpayService->createPaymentUrl($booking, (string) $request->ip()));
+            } catch (Throwable $exception) {
+                return redirect()->route('my-bookings.show', $booking->booking_code)
+                    ->with('error', $exception->getMessage());
+            }
         }
 
         return redirect()->route('my-bookings.show', $booking->booking_code)
