@@ -23,10 +23,16 @@
             <p class="text-xs sm:text-sm text-slate-500 mt-1">Theo dõi lịch đặt sân, vé điện tử và mã QR check-in.</p>
         </div>
 
-        <a href="{{ route('home') }}" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-sm">add_circle</span>
-            <span>Đặt Thêm Sân Mới</span>
-        </a>
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ route('my-recurring-bookings') }}" class="px-4 py-2.5 border border-blue-200 bg-white hover:bg-blue-50 text-blue-700 font-bold text-xs rounded-xl transition flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-sm">event_repeat</span>
+                <span>Lịch định kỳ</span>
+            </a>
+            <a href="{{ route('home') }}" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-sm">add_circle</span>
+                <span>Đặt Thêm Sân Mới</span>
+            </a>
+        </div>
 
         <a href="{{ route('my-bookings', ['tab' => 'completed']) }}" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 shrink-0 {{ $tab === 'completed' ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100' }}">
             <span>Lịch Sử Đã Chơi</span>

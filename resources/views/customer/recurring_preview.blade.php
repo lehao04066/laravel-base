@@ -9,7 +9,7 @@
             <span class="material-symbols-outlined text-sm">arrow_back</span> Chỉnh lại lịch
         </a>
         <h1 class="mt-3 font-headline text-3xl font-extrabold text-slate-900">Xem trước lịch định kỳ</h1>
-        <p class="mt-2 text-sm text-slate-500">Kiểm tra các buổi bị trùng trước khi hệ thống tạo đơn.</p>
+        <p class="mt-2 text-sm text-slate-500">Kiểm tra lịch và ngày bị trùng. Chưa có buổi nào bị giữ sân ở bước xem trước.</p>
     </div>
 
     <div class="space-y-6">
@@ -38,6 +38,11 @@
                 <p class="mt-1 text-xs">Tất cả các buổi trong khoảng thời gian đang còn trống tại thời điểm kiểm tra.</p>
             </div>
         @endif
+
+        <div class="rounded-2xl border border-blue-100 bg-blue-50 p-5 text-blue-900">
+            <p class="font-bold">Cách thanh toán từng buổi</p>
+            <p class="mt-1 text-xs leading-5">Gần ngày chơi, mở Lịch định kỳ của tôi và chọn buổi cần đặt. Bạn có thể trả cọc {{ rtrim(rtrim(number_format((float) config('booking.deposit_percentage', 30), 2), '0'), '.') }}% hoặc thanh toán toàn bộ bằng Ví GoSport / VNPay. Sân chỉ được giữ trong 3 phút khi bắt đầu thanh toán VNPay.</p>
+        </div>
 
         <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-100 p-5"><h2 class="font-bold text-slate-900">Danh sách buổi dự kiến</h2></div>
