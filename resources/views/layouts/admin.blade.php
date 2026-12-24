@@ -143,7 +143,7 @@
 
             <a href="{{ route('admin.refunds.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.refunds.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                 <span class="material-symbols-outlined text-base">currency_exchange</span>
-                <span>Quản Lý Hoàn Tiền</span>
+                <span>Lịch Sử Hoàn Tiền</span>
             </a>
             <a href="{{ route('admin.debts.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.debts.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                 <span class="material-symbols-outlined text-base">account_balance_wallet</span>

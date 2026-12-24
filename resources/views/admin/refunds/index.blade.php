@@ -1,13 +1,13 @@
 @extends('layouts.admin')
 
-@section('title', 'Quản lý hoàn tiền - GoSport')
-@section('page_title', 'Quản lý hoàn tiền')
+@section('title', 'Lịch sử hoàn tiền - GoSport')
+@section('page_title', 'Lịch sử hoàn tiền')
 
 @section('content')
 @php
     $statusLabels = [
-        'pending' => 'Chờ xử lý',
-        'approved' => 'Đã duyệt',
+        'pending' => 'Dữ liệu cũ chờ xử lý',
+        'approved' => 'Dữ liệu cũ đã duyệt',
         'processed' => 'Đã hoàn',
         'rejected' => 'Đã từ chối',
     ];
@@ -22,24 +22,18 @@
 <div class="space-y-6">
     <div>
         <p class="text-xs font-bold uppercase tracking-wider text-blue-600">Booking / Payment</p>
-        <h1 class="mt-1 text-2xl font-black text-slate-900">Quản lý hoàn tiền</h1>
-        <p class="mt-1 text-sm text-slate-500">Theo dõi, duyệt và xác nhận các yêu cầu hoàn tiền của khách hàng.</p>
+        <h1 class="mt-1 text-2xl font-black text-slate-900">Lịch sử hoàn tiền</h1>
+        <p class="mt-1 text-sm text-slate-500">Chỉ xem lịch sử. Chính sách của chủ sân đã được hệ thống tự động áp dụng, không cần Admin duyệt.</p>
     </div>
 
     <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <form method="GET" action="{{ route('admin.refunds.index') }}" class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_180px_180px_180px_auto]" novalidate>
+        <form method="GET" action="{{ route('admin.refunds.index') }}" class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_180px_180px_auto]" novalidate>
             <input type="text" name="search" value="{{ $search }}" placeholder="Booking, payment, khách, cụm sân..." class="h-11 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
             <select name="status" class="h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
                 <option value="all" @selected($status === 'all')>Tất cả trạng thái</option>
                 @foreach($statusLabels as $value => $label)
                     <option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>
                 @endforeach
-            </select>
-            <select name="approval" class="h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
-                <option value="all" @selected($approval === 'all')>Phản hồi chủ sân</option>
-                <option value="confirmed" @selected($approval === 'confirmed')>Đã xác nhận</option>
-                <option value="pending" @selected($approval === 'pending')>Chờ xác nhận</option>
-                <option value="rejected" @selected($approval === 'rejected')>Đã từ chối</option>
             </select>
             <select name="date" class="h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:bg-white focus:outline-none">
                 <option value="all" @selected($date === 'all')>Ngày yêu cầu</option>
@@ -61,8 +55,8 @@
                     <tr>
                         <th class="px-4 py-4">Booking / Payment</th>
                         <th class="px-4 py-4">Khách hàng</th>
-                        <th class="px-4 py-4">Tài khoản nhận tiền</th>
-                        <th class="px-4 py-4">Owner xác nhận</th>
+                        <th class="px-4 py-4">Tiền hoàn vào</th>
+                        <th class="px-4 py-4">Xử lý hoàn tiền</th>
                         <th class="px-4 py-4">Số tiền</th>
                         <th class="px-4 py-4">Trạng thái</th>
                         <th class="px-4 py-4 text-right">Thao tác</th>
@@ -74,7 +68,7 @@
                             $booking = $refund->booking;
                             $payment = $refund->paymentTransaction;
                             $gateway = $payment?->gateway;
-                            $ownerConfirmed = in_array($refund->status, ['approved', 'processed'], true);
+                            $ownerConfirmed = $refund->status === 'processed';
                             $refundPercentage = $payment && (float) $payment->amount > 0
                                 ? min(100, round(((float) $refund->amount / (float) $payment->amount) * 100))
                                 : 0;
@@ -90,12 +84,12 @@
                                 <span class="mt-1 block text-[11px] text-slate-500">{{ $booking?->customer_phone ?? $booking?->user?->email ?? '—' }}</span>
                             </td>
                             <td class="px-4 py-4">
-                                <span class="block font-semibold text-slate-700">{{ $gatewayLabels[$gateway] ?? ($gateway ?: '—') }}</span>
-                                <span class="mt-1 block text-[11px] text-slate-500">{{ $payment?->gateway_transaction_id ?? 'Theo giao dịch nội bộ' }}</span>
+                                <span class="block font-semibold text-slate-700">Ví GoSport</span>
+                                <span class="mt-1 block text-[11px] text-slate-500">Nguồn: {{ $gatewayLabels[$gateway] ?? ($gateway ?: '—') }} · {{ $payment?->gateway_transaction_id ?? 'Giao dịch nội bộ' }}</span>
                             </td>
                             <td class="px-4 py-4">
                                 <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold {{ $refund->status === 'rejected' ? 'bg-rose-50 text-rose-700' : ($ownerConfirmed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700') }}">
-                                    {{ $refund->status === 'rejected' ? 'Đã từ chối' : ($ownerConfirmed ? 'Đã xác nhận' : 'Chưa xác nhận') }}
+                                    {{ $refund->status === 'rejected' ? 'Dữ liệu cũ bị từ chối' : ($ownerConfirmed ? 'Đã tự động xử lý' : 'Dữ liệu cũ chờ xử lý') }}
                                 </span>
                                 <span class="mt-1 block text-[11px] text-slate-500">
                                     {{ $refund->approved_at?->format('H:i:s d/m/Y') ?? $refund->created_at?->format('H:i:s d/m/Y') ?? '—' }}

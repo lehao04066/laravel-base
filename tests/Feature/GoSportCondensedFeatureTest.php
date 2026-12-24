@@ -552,6 +552,7 @@ class GoSportCondensedFeatureTest extends TestCase
             $this->assertSame($refundable ? 1 : 0, $refunds->count());
             if ($refundable) {
                 $this->assertEquals($booking->final_amount, $refunds->value('amount'));
+                $this->assertSame('processed', $refunds->value('status'));
             }
         }
     }
@@ -974,25 +975,19 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->assertSame($originalAmount, $booking->fresh()->final_amount);
     }
 
-    public function test_qt07_qt18_wallet_refund_credits_once_and_logs_processor(): void
+    public function test_kh18_wallet_refund_is_processed_automatically_without_admin_approval(): void
     {
         $booking = $this->checklistBooking();
         $payment = app(BookingService::class)->recordPayment($booking, $this->admin, 30000, 'cash');
         $payment->update(['gateway' => 'wallet']);
         $wallet = \App\Models\WalletAccount::create(['user_id' => $this->client1->id, 'balance' => 10000]);
-        $refund = \App\Models\Refund::create([
-            'booking_id' => $booking->id, 'payment_transaction_id' => $payment->id,
-            'status' => 'approved', 'amount' => 30000, 'reason' => 'Hoàn tiền kiểm thử',
-        ]);
-        $url = route('admin.refunds.process', $refund);
-        $this->actingAs($this->admin)->post($url)->assertSessionHas('success');
-        $this->post($url)->assertSessionHas('error');
+        $this->actingAs($this->client1)->post(route('my-bookings.cancel', $booking), ['reason' => 'Khách đổi kế hoạch'])
+            ->assertSessionHas('success');
+        $refund = \App\Models\Refund::where('booking_id', $booking->id)->sole();
         $this->assertEquals(40000, $wallet->fresh()->balance);
         $this->assertSame(1, $wallet->ledgerEntries()->where('type', 'refund')->count());
-        $this->assertEquals($this->admin->id, $refund->fresh()->processed_by_user_id);
-        $this->assertDatabaseHas('activity_logs', [
-            'action' => 'refund.processed', 'actor_user_id' => $this->admin->id, 'subject_id' => $refund->id,
-        ]);
+        $this->assertSame('processed', $refund->status);
+        $this->assertNull($refund->processed_by_user_id);
     }
 
     public function test_kh11_monthly_preview_identifies_conflict_and_preserves_end_of_month(): void
