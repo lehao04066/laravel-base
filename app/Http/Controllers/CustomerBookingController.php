@@ -9,6 +9,7 @@ use App\Services\BookingService;
 use App\Services\PlatformPaymentSettings;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
+use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,12 @@ class CustomerBookingController extends Controller
         }
 
         $bookings = $query->paginate(10)->withQueryString();
+        $bookings->getCollection()->transform(function (Booking $booking): Booking {
+            $booking->setAttribute('cancellation_policy', $this->bookingService->cancellationPolicy($booking));
+            $booking->setAttribute('paid_amount', (float) $booking->paymentTransactions->sum('amount'));
+
+            return $booking;
+        });
 
         // Counts for tabs
         $upcomingCount = Booking::where('user_id', $user->id)->where('status', 'confirmed')->count();
@@ -75,6 +82,7 @@ class CustomerBookingController extends Controller
         $paymentTransaction = PaymentTransaction::where('booking_id', $booking->id)
             ->where('status', 'pending')->where('gateway', 'vietqr')->latest('id')->first();
         $paidAmount = (float) PaymentTransaction::where('booking_id', $booking->id)->where('status', 'succeeded')->sum('amount');
+        $refundedAmount = (float) $booking->refunds->where('status', 'processed')->sum('amount');
         $remainingAmount = max(0, (float) $booking->final_amount - $paidAmount);
         $pendingPayment = PaymentTransaction::where('booking_id', $booking->id)
             ->whereIn('status', ['pending', 'processing'])->latest('id')->first();
@@ -89,7 +97,7 @@ class CustomerBookingController extends Controller
         $holdExpired = $holdExpiresAt?->isPast() ?? false;
         $cancellationPolicy = $this->bookingService->cancellationPolicy($booking);
 
-        return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway', 'pendingPaymentAmount', 'pendingPaymentPhase', 'holdExpiresAt', 'holdExpired', 'cancellationPolicy', 'paymentGateways'));
+        return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'refundedAmount', 'remainingAmount', 'pendingGateway', 'pendingPaymentAmount', 'pendingPaymentPhase', 'holdExpiresAt', 'holdExpired', 'cancellationPolicy', 'paymentGateways'));
     }
 
     public function invoice(string|int $id)
@@ -179,7 +187,11 @@ class CustomerBookingController extends Controller
             'reason.required' => 'Vui lòng nhập lý do hủy đặt sân.',
         ]);
 
-        $result = $this->bookingService->cancelBooking($booking, Auth::user(), 'Khách hàng hủy: '.$request->reason);
+        try {
+            $result = $this->bookingService->cancelBooking($booking, Auth::user(), 'Khách hàng hủy: '.$request->reason);
+        } catch (Exception $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
 
         if ($result['success']) {
             $notifier->toVenueAdmins($booking, 'booking_cancelled', "Khách đã hủy đơn {$booking->booking_code}: {$request->reason}");

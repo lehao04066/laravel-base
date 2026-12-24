@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Booking;
 use App\Models\Court;
 use App\Models\Venue;
+use App\Models\VenueCancellationPolicy;
 use App\Models\VenueFinancialStatement;
 use App\Models\VenueWithdrawal;
 use App\Services\PlatformPaymentSettings;
@@ -151,7 +152,10 @@ class OwnerDashboardController extends Controller
     public function showVenue(int $venueId): View
     {
         $venue = Venue::whereIn('id', Auth::user()->managedVenueIds())
-            ->with(['courts' => fn ($query) => $query->orderBy('court_number')])->findOrFail($venueId);
+            ->with([
+                'courts' => fn ($query) => $query->orderBy('court_number'),
+                'cancellationPolicies',
+            ])->findOrFail($venueId);
         $venueIds = [$venue->id];
         $bookings = Booking::where('venue_id', $venue->id)->whereIn('status', self::BOOKED_STATUSES);
         $recentBookings = (clone $bookings)->with('user')->latest()->take(12)->get();
@@ -170,6 +174,73 @@ class OwnerDashboardController extends Controller
         $chartData = $this->chartData($venueIds, $stats['active_courts']);
 
         return view('owner.venue', compact('venue', 'stats', 'recentBookings', 'chartData'));
+    }
+
+    public function cancellationPolicies(): View
+    {
+        $venues = Venue::whereIn('id', Auth::user()->managedVenueIds())
+            ->with('cancellationPolicies')
+            ->orderBy('name')
+            ->get();
+
+        return view('owner.cancellation-policies', compact('venues'));
+    }
+
+    public function updateCancellationPolicies(Request $request, int $venueId)
+    {
+        $venue = Venue::whereIn('id', Auth::user()->managedVenueIds())->findOrFail($venueId);
+        $rawPolicies = collect($request->input('policies', []))
+            ->filter(function ($policy): bool {
+                return is_array($policy)
+                    && (($policy['min_hours_before_start'] ?? '') !== ''
+                        || ($policy['refund_percentage'] ?? '') !== '');
+            })->values()->all();
+        $request->merge(['policies' => $rawPolicies]);
+
+        $validated = $request->validate([
+            'policies' => ['required', 'array', 'min:1', 'max:20'],
+            'policies.*.min_hours_before_start' => ['required', 'integer', 'min:0', 'max:8760'],
+            'policies.*.refund_percentage' => ['required', 'numeric', 'min:0', 'max:100'],
+        ], [
+            'policies.max' => 'Chỉ được tạo tối đa 20 mốc hoàn tiền.',
+            'policies.required' => 'Vui lòng nhập ít nhất một mốc hoàn tiền.',
+            'policies.min' => 'Vui lòng nhập ít nhất một mốc hoàn tiền.',
+            'policies.*.min_hours_before_start.required' => 'Vui lòng nhập số giờ của mốc hoàn tiền.',
+            'policies.*.min_hours_before_start.integer' => 'Số giờ phải là số nguyên.',
+            'policies.*.min_hours_before_start.min' => 'Số giờ không được nhỏ hơn 0.',
+            'policies.*.refund_percentage.required' => 'Vui lòng nhập tỷ lệ hoàn tiền.',
+            'policies.*.refund_percentage.numeric' => 'Tỷ lệ hoàn tiền phải là số.',
+            'policies.*.refund_percentage.min' => 'Tỷ lệ hoàn tiền không được nhỏ hơn 0%.',
+            'policies.*.refund_percentage.max' => 'Tỷ lệ hoàn tiền không được lớn hơn 100%.',
+        ]);
+
+        $policies = collect($validated['policies'] ?? [])
+            ->map(fn (array $policy): array => [
+                'min_hours_before_start' => (int) $policy['min_hours_before_start'],
+                'refund_percentage' => min(100, max(0, (float) $policy['refund_percentage'])),
+            ])->sortByDesc('min_hours_before_start')->values();
+        if ($policies->pluck('min_hours_before_start')->duplicates()->isNotEmpty()) {
+            return back()->withErrors(['policies' => 'Mỗi số giờ chỉ được dùng một lần.'])->withInput();
+        }
+
+        DB::transaction(function () use ($venue, $policies): void {
+            $venue->cancellationPolicies()->delete();
+            foreach ($policies as $policy) {
+                VenueCancellationPolicy::create([
+                    'venue_id' => $venue->id,
+                    ...$policy,
+                ]);
+            }
+
+            // The old pair of columns is kept only as a fallback for venues
+            // that have not configured the new multi-rule policy yet.
+            $venue->update([
+                'cancellation_cutoff_hours' => null,
+                'cancellation_refund_percentage' => null,
+            ]);
+        });
+
+        return back()->with('success', 'Đã lưu chính sách hủy và hoàn tiền tự động cho cụm sân.');
     }
 
     public function createStatement(Request $request)

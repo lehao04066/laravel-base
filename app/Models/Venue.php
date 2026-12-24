@@ -128,6 +128,12 @@ class Venue extends Model
         return $this->hasMany(CourtPricingRule::class);
     }
 
+    public function cancellationPolicies(): HasMany
+    {
+        return $this->hasMany(VenueCancellationPolicy::class)
+            ->orderByDesc('min_hours_before_start');
+    }
+
     public function holidays(): HasMany
     {
         return $this->hasMany(VenueHoliday::class);

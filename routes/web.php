@@ -150,7 +150,9 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
 
 Route::middleware(['auth', 'owner'])->prefix('owner')->name('owner.')->group(function () {
     Route::get('/', [OwnerDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/refund-policies', [OwnerDashboardController::class, 'cancellationPolicies'])->name('refund-policies.index');
     Route::get('/venues/{venueId}', [OwnerDashboardController::class, 'showVenue'])->name('venues.show');
+    Route::post('/venues/{venueId}/cancellation-policies', [OwnerDashboardController::class, 'updateCancellationPolicies'])->name('venues.cancellation-policies.update');
     Route::post('/financial-statements', [OwnerDashboardController::class, 'createStatement'])->name('financial-statements.store');
     Route::post('/financial-statements/{statement}/withdrawals', [OwnerDashboardController::class, 'createWithdrawal'])->name('withdrawals.store');
 });
@@ -218,9 +220,6 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/schedule', [AdminScheduleController::class, 'index'])->name('schedule.index');
     Route::get('/debts', [AdminDebtController::class, 'index'])->name('debts.index');
     Route::get('/refunds', [AdminRefundController::class, 'index'])->name('refunds.index');
-    Route::post('/refunds/{refund}/approve', [AdminBookingController::class, 'approveRefund'])->name('refunds.approve');
-    Route::post('/refunds/{refund}/reject', [AdminBookingController::class, 'rejectRefund'])->name('refunds.reject');
-    Route::post('/refunds/{refund}/process', [AdminBookingController::class, 'processRefund'])->name('refunds.process');
 
     // System Voucher Warehouse (Kho voucher hệ thống)
     Route::get('/vouchers', [AdminVoucherController::class, 'index'])->name('vouchers.index');

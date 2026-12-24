@@ -69,6 +69,12 @@
     @else
         <div class="space-y-6">
             @foreach($bookings as $booking)
+                @php
+                    $cancellationPolicy = $booking->cancellation_policy;
+                    $estimatedRefund = $cancellationPolicy['refund_eligible']
+                        ? round((float) $booking->paid_amount * (float) $cancellationPolicy['refund_percentage'] / 100, 0)
+                        : 0;
+                @endphp
                 <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-md hover:shadow-lg transition">
                     <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
                         <div class="flex items-center gap-4">
@@ -169,14 +175,19 @@
                                 <span class="text-xs font-medium text-slate-400">Mã check-in hiện sau khi thanh toán đủ</span>
                             @endif
                             @if($booking->status === 'confirmed')
-                                <form method="POST" action="{{ route('my-bookings.cancel', $booking->booking_code) }}" onsubmit="return confirm('Bạn có chắc chắn muốn hủy đơn đặt sân này? Khung giờ sẽ được giải phóng.')">
-                                    @csrf
-                                    <input type="hidden" name="reason" value="Khách hàng chủ động yêu cầu hủy trên website">
-                                    <button type="submit" class="text-rose-600 hover:text-rose-700 hover:underline font-semibold flex items-center gap-1 cursor-pointer">
-                                        <span class="material-symbols-outlined text-sm">cancel</span>
-                                        <span>Hủy đặt sân</span>
-                                    </button>
-                                </form>
+                                <button type="button" x-on:click='openCancelModal(@js([
+                                    "action" => route("my-bookings.cancel", $booking->booking_code),
+                                    "code" => $booking->booking_code,
+                                    "venue" => $booking->venue->name ?? "GoSport",
+                                    "message" => $cancellationPolicy["message"],
+                                    "refundEligible" => $cancellationPolicy["refund_eligible"],
+                                    "refundPercentage" => (float) $cancellationPolicy["refund_percentage"],
+                                    "refundAmount" => $estimatedRefund,
+                                    "rules" => $cancellationPolicy["rules"] ?? [],
+                                ]))' class="text-rose-600 hover:text-rose-700 hover:underline font-semibold flex items-center gap-1 cursor-pointer">
+                                    <span class="material-symbols-outlined text-sm">cancel</span>
+                                    <span>Hủy đặt sân</span>
+                                </button>
                             @endif
 
                             <a href="{{ route('my-bookings.show', $booking->booking_code) }}" class="text-blue-600 hover:text-blue-700 hover:underline font-bold flex items-center gap-1">
@@ -213,12 +224,54 @@
     </div>
 </div>
 
+<div x-cloak x-show="showCancel" x-transition class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" @click.self="closeCancelModal()" role="dialog" aria-modal="true" aria-labelledby="cancel-modal-title">
+    <div class="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+        <div class="flex items-start justify-between gap-4">
+            <div>
+                <h2 id="cancel-modal-title" class="text-lg font-extrabold text-slate-900">Xác nhận hủy đơn</h2>
+                <p class="mt-1 text-xs text-slate-500">Mã đơn: <strong class="font-mono text-slate-800" x-text="cancelBooking.code"></strong></p>
+                <p class="mt-1 text-xs text-slate-500" x-text="cancelBooking.venue"></p>
+            </div>
+            <button type="button" @click="closeCancelModal()" class="text-slate-400 hover:text-slate-700" aria-label="Đóng">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
+
+        <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p class="font-bold">Chính sách hủy và hoàn tiền</p>
+            <p class="mt-1" x-text="cancelBooking.message"></p>
+            <template x-if="cancelBooking.rules && cancelBooking.rules.length">
+                <div class="mt-3 border-t border-amber-900/10 pt-3">
+                    <p class="text-xs font-bold">Các mốc của cụm sân:</p>
+                    <ul class="mt-1 space-y-1 text-xs"><template x-for="rule in cancelBooking.rules" :key="rule.min_hours_before_start"><li x-text="`Hủy trước ${rule.min_hours_before_start} giờ: hoàn ${Number(rule.refund_percentage)}%.`"></li></template></ul>
+                </div>
+            </template>
+            <p x-show="cancelBooking.refundEligible" class="mt-2 font-bold">Dự kiến hoàn: <span x-text="formatMoney(cancelBooking.refundAmount)"></span> (<span x-text="cancelBooking.refundPercentage"></span>%).</p>
+            <p x-show="!cancelBooking.refundEligible" class="mt-2 font-bold">Dự kiến hoàn: 0 đ.</p>
+        </div>
+
+        <p class="mt-4 text-sm text-slate-600">Sau khi xác nhận, đơn sẽ bị hủy, khung giờ được trả lại và khoản hoàn theo chính sách sẽ tự cộng vào Ví GoSport của bạn.</p>
+
+        <form method="POST" :action="cancelBooking.action" class="mt-6 flex justify-end gap-2">
+            @csrf
+            <input type="hidden" name="reason" value="Khách hàng chủ động yêu cầu hủy trên website">
+            <button type="button" @click="closeCancelModal()" class="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50">Quay lại</button>
+            <button type="submit" class="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-700">Xác nhận hủy đơn</button>
+        </form>
+    </div>
+</div>
+
 <script>
     function myBookingsApp() {
         return {
             showQr: false, bookingCode: '', venue: '', qrUrl: '',
+            showCancel: false,
+            cancelBooking: { action: '', code: '', venue: '', message: '', refundEligible: false, refundPercentage: 0, refundAmount: 0, rules: [] },
             openQrModal(url, code, venue) { this.qrUrl = url; this.bookingCode = code; this.venue = venue; this.showQr = true; },
-            closeQrModal() { this.showQr = false; }
+            closeQrModal() { this.showQr = false; },
+            openCancelModal(booking) { this.cancelBooking = booking; this.showCancel = true; },
+            closeCancelModal() { this.showCancel = false; },
+            formatMoney(value) { return new Intl.NumberFormat('vi-VN').format(Number(value || 0)) + ' đ'; }
         };
     }
 </script>

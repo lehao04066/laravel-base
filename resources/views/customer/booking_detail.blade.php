@@ -2,6 +2,12 @@
 
 @section('title', 'Chi Tiết Đơn Đặt Sân - ' . $booking->booking_code)
 
+@php
+    $estimatedRefund = $cancellationPolicy['refund_eligible']
+        ? round((float) $paidAmount * (float) $cancellationPolicy['refund_percentage'] / 100, 0)
+        : 0;
+@endphp
+
 @section('content')
 <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
     @if(session('success'))
@@ -162,9 +168,12 @@
             <div class="flex justify-between">
                 <span class="text-slate-500">Trạng thái thanh toán:</span>
                 <span class="font-bold {{ $booking->payment_status === 'paid' ? 'text-emerald-600' : 'text-amber-600' }}">
-                    {{ $booking->payment_status === 'paid' ? 'Đã thanh toán đủ' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa thanh toán') }}
+                    {{ $booking->status === 'cancelled' && $refundedAmount > 0 ? 'Đã hoàn vào Ví GoSport' : ($booking->payment_status === 'paid' ? 'Đã thanh toán đủ' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa thanh toán')) }}
                 </span>
             </div>
+            @if($booking->status === 'cancelled' && $refundedAmount > 0)
+                <div class="flex justify-between text-xs"><span class="text-slate-500">Đã hoàn vào Ví GoSport:</span><strong class="text-emerald-600">{{ number_format($refundedAmount, 0, ',', '.') }} đ</strong></div>
+            @endif
             <div class="flex justify-between"><span class="text-slate-500">Đã thanh toán:</span><strong class="text-emerald-700">{{ number_format($paidAmount, 0, ',', '.') }} đ</strong></div>
             <div class="flex justify-between"><span class="text-slate-500">Còn phải thanh toán:</span><strong class="text-amber-700">{{ number_format($remainingAmount, 0, ',', '.') }} đ</strong></div>
             @if($booking->services->isNotEmpty())
@@ -246,17 +255,17 @@
 
         @if($booking->refunds->isNotEmpty())
             <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                <h3 class="font-bold">Yêu cầu hoàn tiền</h3>
+                <h3 class="font-bold">Hoàn tiền theo chính sách</h3>
                 @foreach($booking->refunds as $refund)
                     <div class="mt-2 text-xs">
                         <p>
                             {{ number_format($refund->amount, 0, ',', '.') }} đ —
-                            {{ ['pending' => 'Chờ xử lý', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối', 'processed' => 'Đã hoàn'][strtolower($refund->status)] ?? $refund->status }}
+                            {{ ['pending' => 'Dữ liệu cũ chờ xử lý', 'approved' => 'Dữ liệu cũ đã duyệt', 'rejected' => 'Dữ liệu cũ bị từ chối', 'processed' => 'Đã hoàn tự động'][strtolower($refund->status)] ?? $refund->status }}
                         </p>
                         @if($refund->status === 'rejected' && $refund->rejection_reason)
                             <p class="mt-1 text-rose-700">Lý do từ chối: {{ $refund->rejection_reason }}</p>
                         @elseif($refund->status === 'processed' && $refund->processed_at)
-                            <p class="mt-1 text-emerald-700">Đã hoàn lúc {{ $refund->processed_at->format('H:i d/m/Y') }}.</p>
+                            <p class="mt-1 text-emerald-700">Đã cộng vào Ví GoSport lúc {{ $refund->processed_at->format('H:i d/m/Y') }}.</p>
                         @endif
                     </div>
                 @endforeach
@@ -295,13 +304,9 @@
                 @endif
 
                 @if($cancellationPolicy['can_cancel'] && in_array($booking->status, ['pending_payment', 'confirmed'], true))
-                    <form method="POST" action="{{ route('my-bookings.cancel', $booking->booking_code) }}" onsubmit="return confirm('Bạn có chắc chắn muốn hủy đơn đặt sân này? Khung giờ sẽ được giải phóng.')">
-                        @csrf
-                        <input type="hidden" name="reason" value="Khách hàng chủ động yêu cầu hủy trên website">
-                        <button type="submit" class="px-5 py-2.5 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold rounded-xl border border-rose-200 transition">
-                            Hủy Đơn Đặt Sân
-                        </button>
-                    </form>
+                    <button type="button" onclick="openCancelPolicyModal()" class="px-5 py-2.5 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold rounded-xl border border-rose-200 transition">
+                        Hủy Đơn Đặt Sân
+                    </button>
                 @endif
 
                 <button type="button" onclick="window.print()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-1.5">
@@ -311,6 +316,49 @@
             </div>
         </div>
 
+    </div>
+</div>
+
+<div id="cancel-policy-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="cancel-policy-title">
+    <div class="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex items-start justify-between gap-4">
+            <div>
+                <h2 id="cancel-policy-title" class="text-lg font-extrabold text-slate-900">Xác nhận hủy đơn</h2>
+                <p class="mt-1 text-xs text-slate-500">Mã đơn: <strong class="font-mono text-slate-800">{{ $booking->booking_code }}</strong></p>
+            </div>
+            <button type="button" onclick="closeCancelPolicyModal()" class="text-slate-400 hover:text-slate-700" aria-label="Đóng">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
+
+        <div class="mt-5 rounded-xl border {{ $cancellationPolicy['refund_eligible'] ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : ($cancellationPolicy['can_cancel'] ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-rose-200 bg-rose-50 text-rose-900') }} p-4 text-sm">
+            <p class="font-bold">Chính sách hủy và hoàn tiền</p>
+            <p class="mt-1">{{ $cancellationPolicy['message'] }}</p>
+            @if(!empty($cancellationPolicy['rules']))
+                <div class="mt-3 border-t border-current/10 pt-3">
+                    <p class="text-xs font-bold">Các mốc của cụm sân:</p>
+                    <ul class="mt-1 space-y-1 text-xs">
+                        @foreach($cancellationPolicy['rules'] as $rule)
+                            <li>Hủy trước {{ $rule['min_hours_before_start'] }} giờ: hoàn {{ number_format((float) $rule['refund_percentage'], 0) }}%.</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+            @if($cancellationPolicy['refund_eligible'])
+                <p class="mt-2 font-bold">Dự kiến hoàn: {{ number_format($estimatedRefund, 0, ',', '.') }} đ ({{ number_format((float) $cancellationPolicy['refund_percentage'], 0) }}% số tiền đã thanh toán).</p>
+            @elseif($cancellationPolicy['can_cancel'])
+                <p class="mt-2 font-bold">Dự kiến hoàn: 0 đ.</p>
+            @endif
+        </div>
+
+        <p class="mt-4 text-sm text-slate-600">Sau khi xác nhận, đơn sẽ chuyển sang trạng thái đã hủy, khung giờ được trả lại và khoản hoàn theo chính sách sẽ tự cộng vào Ví GoSport của bạn.</p>
+
+        <form method="POST" action="{{ route('my-bookings.cancel', $booking->booking_code) }}" class="mt-6 flex justify-end gap-2">
+            @csrf
+            <input type="hidden" name="reason" value="Khách hàng chủ động yêu cầu hủy trên website">
+            <button type="button" onclick="closeCancelPolicyModal()" class="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50">Quay lại</button>
+            <button type="submit" class="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-700">Xác nhận hủy đơn</button>
+        </form>
     </div>
 </div>
 @endsection
@@ -356,6 +404,26 @@
 
         updateCountdown();
         if (expiresAt > Date.now()) timer = window.setInterval(updateCountdown, 1000);
+    });
+
+    function openCancelPolicyModal() {
+        const modal = document.getElementById('cancel-policy-modal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        document.body.classList.add('overflow-hidden');
+    }
+
+    function closeCancelPolicyModal() {
+        const modal = document.getElementById('cancel-policy-modal');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        document.body.classList.remove('overflow-hidden');
+    }
+
+    document.getElementById('cancel-policy-modal')?.addEventListener('click', (event) => {
+        if (event.target.id === 'cancel-policy-modal') closeCancelPolicyModal();
     });
 </script>
 @endpush
