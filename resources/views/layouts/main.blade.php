@@ -294,6 +294,7 @@
                     @endguest
                     <li><a href="{{ route('home') }}" class="hover:text-white transition">Khám Phá Cụm Sân</a></li>
                     <li><a href="{{ route('terms') }}" class="hover:text-white transition">Điều Khoản Sử Dụng</a></li>
+                    <li><a href="{{ route('customer-support-policy') }}" class="hover:text-white transition">Chính Sách Chăm Sóc Khách Hàng</a></li>
                     <li><a href="{{ route('about') }}" class="hover:text-white transition">Giới Thiệu</a></li>
                     <li><a href="{{ route('faq') }}" class="hover:text-white transition">Câu Hỏi Thường Gặp</a></li>
                     @auth

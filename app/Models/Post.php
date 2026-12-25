@@ -7,7 +7,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Post extends Model
 {
-    public const KINDS = ['news' => 'Tin tức', 'banner' => 'Banner', 'about' => 'Giới thiệu', 'faq' => 'FAQ', 'terms' => 'Điều khoản sử dụng'];
+    public const KINDS = [
+        'news' => 'Tin tức',
+        'banner' => 'Banner',
+        'about' => 'Giới thiệu',
+        'faq' => 'FAQ',
+        'terms' => 'Điều khoản sử dụng',
+        'support_policy' => 'Chính sách chăm sóc khách hàng',
+    ];
 
     public function scopePublished($query)
     {

@@ -60,6 +60,7 @@ Route::get('/venues/{slug}', [CourtBookingController::class, 'showVenue'])->name
 Route::get('/venue/{slug}', [CourtBookingController::class, 'showVenue'])->name('explore.venue');
 Route::get('/hub', [ContentHubController::class, 'index'])->name('hub');
 Route::get('/terms', [ContentHubController::class, 'terms'])->name('terms');
+Route::get('/customer-support-policy', [ContentHubController::class, 'customerSupportPolicy'])->name('customer-support-policy');
 Route::get('/about', [ContentHubController::class, 'about'])->name('about');
 Route::get('/faq', [ContentHubController::class, 'faq'])->name('faq');
 Route::get('/hub/{post:slug}', [ContentHubController::class, 'show'])->name('hub.show');
@@ -255,6 +256,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
     Route::get('/reports', [AdminReportController::class, 'index'])->name('reports.index');
     Route::get('/reports/export', [AdminReportController::class, 'export'])->name('reports.export');
+
+    Route::get('/customer-care-policy', [\App\Http\Controllers\AdminCustomerCarePolicyController::class, 'edit'])->name('customer-care-policy.edit');
+    Route::put('/customer-care-policy', [\App\Http\Controllers\AdminCustomerCarePolicyController::class, 'update'])->name('customer-care-policy.update');
 
     Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifications/read', [AdminNotificationController::class, 'markAllRead'])->name('notifications.read');
