@@ -154,6 +154,10 @@
                         </div>
 
                         <div class="flex items-center gap-4 text-xs">
+                            <a href="{{ route('support.index', ['booking_id' => $booking->id]) }}" class="text-amber-700 hover:text-amber-800 hover:underline font-bold flex items-center gap-1">
+                                <span class="material-symbols-outlined text-sm">support_agent</span>
+                                <span>Khiếu nại</span>
+                            </a>
                             @if($booking->check_in_token && $booking->payment_status === 'paid' && $booking->status === 'confirmed')
                                 <button type="button" @click="openQrModal(@js(route('my-bookings.qr', $booking->booking_code)), @js($booking->booking_code), @js($booking->venue->name ?? 'GoSport'))" class="text-violet-600 hover:text-violet-700 hover:underline font-bold flex items-center gap-1">
                                     <span class="material-symbols-outlined text-sm">qr_code_2</span>

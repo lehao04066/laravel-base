@@ -255,7 +255,7 @@
                     <div class="mt-2 text-xs">
                         <p>
                             {{ number_format($refund->amount, 0, ',', '.') }} đ —
-                            {{ ['pending' => 'Chờ xử lý', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối', 'processed' => 'Đã hoàn'][strtolower($refund->status)] ?? $refund->status }}
+                            {{ ['pending' => 'Chờ duyệt', 'approved' => 'Đã duyệt, chờ xử lý', 'rejected' => 'Từ chối', 'processed' => 'Đã hoàn'][strtolower($refund->status)] ?? $refund->status }}
                         </p>
                         @if($refund->status === 'rejected' && $refund->rejection_reason)
                             <p class="mt-1 text-rose-700">Lý do từ chối: {{ $refund->rejection_reason }}</p>
@@ -290,22 +290,45 @@
                 &larr; Về danh sách đơn
             </a>
 
+            @php
+                $isUnpaidHold = $booking->status === 'pending_payment' && $paidAmount <= 0;
+                $cancellationMessage = $paidAmount <= 0 && $cancellationPolicy['can_cancel']
+                    ? 'Đơn chưa thanh toán. Không có khoản tiền cần hoàn.'
+                    : $cancellationPolicy['message'];
+            @endphp
             <div class="flex items-center gap-2">
-                @if(in_array($booking->status, ['pending_payment', 'confirmed'], true))
+                @if(! $holdExpired && in_array($booking->status, ['pending_payment', 'confirmed'], true))
                     <div class="mr-2 rounded-xl border px-4 py-2 text-xs {{ $cancellationPolicy['refund_eligible'] ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : ($cancellationPolicy['can_cancel'] ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-rose-200 bg-rose-50 text-rose-800') }}">
-                        <strong class="block">Điều kiện hủy &amp; hoàn tiền</strong>
-                        <span>{{ $cancellationPolicy['message'] }}</span>
+                        <strong class="block">{{ $isUnpaidHold ? 'Bỏ giữ chỗ' : 'Điều kiện hủy và hoàn tiền' }}</strong>
+                        <span>{{ $cancellationMessage }}</span>
                     </div>
                 @endif
 
-                @if($cancellationPolicy['can_cancel'] && in_array($booking->status, ['pending_payment', 'confirmed'], true))
-                    <form method="POST" action="{{ route('my-bookings.cancel', $booking->booking_code) }}" onsubmit="return confirm('Bạn có chắc chắn muốn hủy đơn đặt sân này? Khung giờ sẽ được giải phóng.')">
-                        @csrf
-                        <input type="hidden" name="reason" value="Khách hàng chủ động yêu cầu hủy trên website">
-                        <button type="submit" class="px-5 py-2.5 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold rounded-xl border border-rose-200 transition">
-                            Hủy Đơn Đặt Sân
-                        </button>
-                    </form>
+                @if(! $holdExpired && $cancellationPolicy['can_cancel'] && in_array($booking->status, ['pending_payment', 'confirmed'], true))
+                    <button type="button" aria-haspopup="dialog" aria-controls="booking-cancel-dialog"
+                            onclick="document.getElementById('booking-cancel-dialog').showModal()"
+                            class="px-5 py-2.5 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold rounded-xl border border-rose-200 transition">
+                        {{ $isUnpaidHold ? 'Bỏ giữ chỗ' : 'Hủy đơn đặt sân' }}
+                    </button>
+                    <dialog id="booking-cancel-dialog" aria-labelledby="booking-cancel-title"
+                            aria-describedby="booking-cancel-policy"
+                            class="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-800 shadow-xl backdrop:bg-slate-950/50">
+                        <h2 id="booking-cancel-title" class="text-lg font-bold">{{ $isUnpaidHold ? 'Xác nhận bỏ giữ chỗ' : 'Xác nhận hủy đặt sân' }}</h2>
+                        <p class="mt-2 text-sm text-slate-600">Khung giờ của đơn {{ $booking->booking_code }} sẽ được mở lại sau khi xác nhận.</p>
+                        <p id="booking-cancel-policy" class="mt-3 rounded-xl bg-slate-100 p-3 text-sm">
+                            {{ $cancellationMessage }}
+                        </p>
+                        <div class="mt-5 flex flex-wrap justify-end gap-2">
+                            <form method="dialog">
+                                <button type="submit" autofocus class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold">{{ $isUnpaidHold ? 'Tiếp tục giữ chỗ' : 'Giữ đơn' }}</button>
+                            </form>
+                            <form method="POST" action="{{ route('my-bookings.cancel', $booking->booking_code) }}">
+                                @csrf
+                                <input type="hidden" name="reason" value="Khách hàng chủ động yêu cầu hủy trên website">
+                                <button type="submit" class="rounded-xl bg-rose-700 px-4 py-2 text-sm font-semibold text-white">{{ $isUnpaidHold ? 'Xác nhận bỏ giữ chỗ' : 'Xác nhận hủy' }}</button>
+                            </form>
+                        </div>
+                    </dialog>
                 @endif
 
                 <button type="button" onclick="window.print()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-1.5">

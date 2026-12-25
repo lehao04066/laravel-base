@@ -240,7 +240,7 @@ class GosportDataSeeder extends Seeder
             SQL,
             <<<'SQL'
             INSERT IGNORE INTO `users` (`id`, `name`, `email`, `phone`, `email_verified_at`, `password`, `role`, `avatar`, `remember_token`, `created_at`, `updated_at`, `deleted_at`) VALUES
-            (1, 'GoSport Super Admin', 'admin@gosport.vn', '0901000001', NULL, '$2y$12$EWp3ub6Q.6tTPuwdZdKHD.loqfvxaMlfAdUUzcbMXws9DMvPAVO0a', 'super_admin', NULL, NULL, '2026-11-09 03:07:17', '2026-11-09 03:07:17', NULL),
+            (1, 'GoSport Super Admin', 'lehao086222@gmail.com', '0901000001', NULL, '$2y$12$EWp3ub6Q.6tTPuwdZdKHD.loqfvxaMlfAdUUzcbMXws9DMvPAVO0a', 'super_admin', NULL, NULL, '2026-11-09 03:07:17', '2026-11-09 03:07:17', NULL),
             (2, 'Trần Quang Khải (Chủ chuỗi sân)', 'owner@gosport.vn', '0902000002', NULL, '$2y$12$EWp3ub6Q.6tTPuwdZdKHD.loqfvxaMlfAdUUzcbMXws9DMvPAVO0a', 'owner', NULL, NULL, '2026-11-09 03:07:17', '2026-11-09 03:07:17', NULL),
             (3, 'Lê Hoàng Nam (Quản lý Cầu Giấy)', 'manager@gosport.vn', '0903000003', NULL, '$2y$12$EWp3ub6Q.6tTPuwdZdKHD.loqfvxaMlfAdUUzcbMXws9DMvPAVO0a', 'admin', NULL, NULL, '2026-11-09 03:07:17', '2026-11-09 03:07:17', NULL),
             (4, 'Đỗ Thu Thảo (Lễ tân quầy)', 'staff@gosport.vn', '0904000004', NULL, '$2y$12$EWp3ub6Q.6tTPuwdZdKHD.loqfvxaMlfAdUUzcbMXws9DMvPAVO0a', 'staff', NULL, NULL, '2026-11-09 03:07:17', '2026-11-09 03:07:17', NULL),

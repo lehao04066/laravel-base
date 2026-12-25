@@ -220,6 +220,53 @@ class Kh07Kh08BookingTest extends TestCase
         );
     }
 
+    public function test_qs05_customer_booking_flow_applies_venue_minimum_and_advance_limit(): void
+    {
+        $this->venue->update([
+            'minimum_booking_minutes' => 120,
+            'maximum_advance_days' => 1,
+        ]);
+
+        $this->actingAs($this->customer)
+            ->get(route('venues.show', ['slug' => $this->venue->slug, 'date' => '2026-12-20']))
+            ->assertOk()
+            ->assertSee('max="2026-12-18"', false)
+            ->assertSee('Ngày bạn chọn vượt giới hạn đặt trước')
+            ->assertSee('Đặt tối thiểu 120 phút mỗi sân.');
+
+        $basePayload = [
+            'venue_id' => $this->venue->id,
+            'booking_date' => '2026-12-18',
+            'payment_method' => 'cash',
+            'payment_mode' => 'full',
+        ];
+        $this->post(route('booking.submit'), $basePayload + [
+            'slots' => [['court_id' => $this->court1->id, 'start_time' => '11:00', 'end_time' => '12:00']],
+        ])->assertSessionHas('error', 'Thời lượng đặt tối thiểu của cụm sân là 120 phút.');
+        $this->assertDatabaseCount('bookings', 0);
+
+        $this->post(route('booking.submit'), $basePayload + [
+            'slots' => [
+                ['court_id' => $this->court1->id, 'start_time' => '11:00', 'end_time' => '12:00'],
+                ['court_id' => $this->court1->id, 'start_time' => '12:00', 'end_time' => '13:00'],
+            ],
+        ])->assertRedirect();
+        $this->assertDatabaseHas('bookings', [
+            'user_id' => $this->customer->id,
+            'venue_id' => $this->venue->id,
+            'booking_date' => '2026-12-18 00:00:00',
+        ]);
+
+        $this->post(route('booking.submit'), array_merge($basePayload, [
+            'booking_date' => '2026-12-19',
+            'slots' => [
+                ['court_id' => $this->court2->id, 'start_time' => '11:00', 'end_time' => '12:00'],
+                ['court_id' => $this->court2->id, 'start_time' => '12:00', 'end_time' => '13:00'],
+            ],
+        ]))->assertSessionHas('error', 'Cụm sân chỉ nhận đặt trước tối đa 1 ngày.');
+        $this->assertDatabaseCount('bookings', 1);
+    }
+
     public function test_kh07_rejects_past_and_outside_operating_hours(): void
     {
         $service = app(BookingService::class);

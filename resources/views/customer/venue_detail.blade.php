@@ -241,13 +241,22 @@
                     <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Bước 1</span>
                     <h2 class="text-xl sm:text-2xl font-bold text-slate-900 font-headline mt-0.5">Chọn Ngày Thi Đấu</h2>
                     <p class="text-xs text-slate-500 mt-1">Chọn ngày bạn muốn thi đấu để xem biểu giá và các khung giờ còn trống.</p>
+                    <p class="mt-1 text-xs font-semibold text-blue-700">
+                        Đặt tối thiểu {{ max((int) ($venue->slot_duration_minutes ?? 60), (int) ($venue->minimum_booking_minutes ?? $venue->slot_duration_minutes ?? 60)) }} phút mỗi sân.
+                        @if($venue->maximum_advance_days !== null) Chỉ nhận đặt trước tối đa {{ (int) $venue->maximum_advance_days }} ngày.@endif
+                    </p>
+                    @if($dateLimitReached)
+                        <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800" role="status">
+                            Ngày bạn chọn vượt giới hạn đặt trước. Đang hiển thị ngày xa nhất có thể đặt: {{ \Carbon\Carbon::parse($maximumBookingDate)->format('d/m/Y') }}.
+                        </p>
+                    @endif
                 </div>
 
                 <!-- Custom Date Picker Input -->
                 <div class="flex items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200">
                     <span class="material-symbols-outlined text-slate-500 text-lg">calendar_today</span>
                     <span class="text-xs font-semibold text-slate-600">Ngày khác:</span>
-                    <input type="date" x-model="selectedDate" @change="changeDate()" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600">
+                    <input type="date" x-model="selectedDate" @change="changeDate()" max="{{ $maximumBookingDate ?? '' }}" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600">
                     @error('booking_date')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 </div>
             </div>
@@ -263,12 +272,13 @@
                         $dStr = $d->toDateString();
                         $dayLabel = $i === 0 ? 'Hôm nay' : ($i === 1 ? 'Ngày mai' : ($d->isWeekend() ? 'Cuối tuần' : 'Thứ ' . ($d->dayOfWeek + 1)));
                         $isSelected = ($selectedDate === $dStr);
+                        $isWithinAdvanceLimit = $maximumBookingDate === null || $dStr <= $maximumBookingDate;
                     @endphp
-                    <button type="button" @click="setDate('{{ $dStr }}')" 
+                    <button type="button" @if($isWithinAdvanceLimit) @click="setDate('{{ $dStr }}')" @else disabled @endif
                         class="p-3.5 rounded-2xl border text-center transition-all duration-150 flex flex-col items-center justify-center cursor-pointer
-                            {{ $isSelected 
+                            {{ ! $isWithinAdvanceLimit ? 'bg-slate-100 border-slate-200 text-slate-300 cursor-not-allowed opacity-60' : ($isSelected
                                 ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 border-blue-600 font-bold ring-2 ring-blue-300' 
-                                : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700 shadow-xs hover:border-slate-300' }}">
+                                : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700 shadow-xs hover:border-slate-300') }}">
                         <span class="text-[11px] font-semibold {{ $isSelected ? 'text-blue-100' : 'text-slate-500' }}">{{ $dayLabel }}</span>
                         <span class="text-xl font-extrabold font-headline my-0.5 {{ $isSelected ? 'text-white' : 'text-slate-900' }}">{{ $d->format('d') }}</span>
                         <span class="text-[10px] {{ $isSelected ? 'text-blue-100' : 'text-slate-400' }}">Tháng {{ $d->format('m') }}</span>
@@ -567,6 +577,9 @@
                         Đã chọn <span class="text-blue-600 font-extrabold" x-text="selectedSlots.length"></span> khung giờ ngày <span class="text-slate-800" x-text="formatDate(selectedDate)"></span>
                     </span>
                 </div>
+                <p x-show="!minimumDurationMet" class="mt-1 text-xs font-semibold text-amber-700" role="status">
+                    Chọn thêm khung giờ liền kề trên từng sân để đạt tối thiểu {{ max((int) ($venue->slot_duration_minutes ?? 60), (int) ($venue->minimum_booking_minutes ?? $venue->slot_duration_minutes ?? 60)) }} phút.
+                </p>
                 <div class="flex flex-wrap gap-1.5 mt-1.5">
                     <template x-for="slot in selectedSlots" :key="slot.court_id + '_' + slot.start_time">
                         <span class="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 flex items-center gap-1.5">
@@ -587,7 +600,7 @@
                 </div>
 
                 @auth
-                    <button type="submit" class="py-3.5 px-7 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-lg shadow-emerald-500/25 transition transform active:scale-98 flex items-center gap-2 shrink-0 cursor-pointer">
+                    <button type="submit" :disabled="!canSubmit" :class="canSubmit ? 'bg-emerald-600 hover:bg-emerald-700 cursor-pointer' : 'bg-slate-400 cursor-not-allowed opacity-70'" class="py-3.5 px-7 text-white font-bold text-sm rounded-xl shadow-lg transition transform active:scale-98 flex items-center gap-2 shrink-0">
                         <span x-text="paymentMode === 'deposit' ? 'Xác Nhận Đặt Cọc' : 'Thanh Toán Đủ & Đặt Sân'"></span>
                         <span class="material-symbols-outlined text-lg">check_circle</span>
                     </button>
@@ -613,7 +626,7 @@
                     <li><strong>Đặt cọc:</strong> Mặc định thanh toán trước {{ rtrim(rtrim(number_format((float) config('booking.deposit_percentage', 30), 2, '.', ''), '0'), '.') }}% để giữ sân; phần còn lại thanh toán qua VNPay hoặc tại quầy.</li>
                     <li><strong>Xác nhận đơn:</strong> Thanh toán bằng Ví GoSport được xác nhận ngay; thanh toán VNPay được xác nhận sau khi cổng thanh toán phản hồi thành công.</li>
                     <li><strong>Khóa slot chống trùng:</strong> Hệ thống tự động khóa khung giờ trong giao dịch đảm bảo không ai có thể đặt trùng sân của bạn.</li>
-                    <li><strong>Hủy và hoàn tiền:</strong> Hủy trước giờ bắt đầu ít nhất {{ (int) ($venue->cancellation_cutoff_hours ?? $defaultCancellationCutoffHours) }} giờ được hoàn {{ rtrim(rtrim(number_format((float) ($venue->cancellation_refund_percentage ?? $defaultCancellationRefundPercentage), 2, '.', ''), '0'), '.') }}% khoản đã thanh toán; hủy muộn hơn không được hoàn tiền. Điều kiện hủy cụ thể sẽ hiển thị trước khi xác nhận.</li>
+                    <li><strong>Hủy và hoàn tiền:</strong> Hủy trước giờ chơi ít nhất {{ \App\Services\BookingService::CUSTOMER_REFUND_CUTOFF_HOURS }} giờ được hoàn {{ \App\Services\BookingService::CUSTOMER_REFUND_PERCENTAGE }}% số tiền đã thanh toán. Hủy sát giờ khi sân chưa bắt đầu thì không hoàn tiền. Từ giờ bắt đầu, đơn không thể hủy. Yêu cầu hoàn tiền cần quản trị viên duyệt và xử lý.</li>
                 </ul>
             </div>
         </div>
@@ -636,11 +649,25 @@ function bookingApp(slotAvailabilityByCourt) {
         refreshTimer: null,
         selectionError: '',
         slotDurationMinutes: @json((int) ($venue->slot_duration_minutes ?? 60)),
+        minimumBookingMinutes: @json(max((int) ($venue->slot_duration_minutes ?? 60), (int) ($venue->minimum_booking_minutes ?? $venue->slot_duration_minutes ?? 60))),
         maxDurationHours: @json((float) config('booking.max_duration_hours', 4)),
         serviceQuantities: @json($products->mapWithKeys(fn ($product) => [(string) $product->id => (int) old('services.'.$product->id, 0)])->all()),
         servicePrices: @json($products->mapWithKeys(fn ($product) => [(string) $product->id => (float) $product->selling_price])->all()),
         paymentMode: @json(old('payment_mode', 'deposit')),
         depositPercentage: @json((float) config('booking.deposit_percentage', 30)),
+
+        get minimumDurationMet() {
+            if (this.selectedSlots.length === 0) return true;
+            const slotsPerCourt = {};
+            this.selectedSlots.forEach(slot => {
+                slotsPerCourt[slot.court_id] = (slotsPerCourt[slot.court_id] || 0) + 1;
+            });
+            return Object.values(slotsPerCourt).every(count => count * this.slotDurationMinutes >= this.minimumBookingMinutes);
+        },
+
+        get canSubmit() {
+            return this.selectedSlots.length > 0 && this.minimumDurationMet;
+        },
 
         init() {
             const initial = this.selectedSlots[0];

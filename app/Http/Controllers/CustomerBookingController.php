@@ -84,7 +84,7 @@ class CustomerBookingController extends Controller
             ? $booking->created_at->copy()->addMinutes((int) config('booking.payment_hold_minutes', 3))
             : null;
         $holdExpired = $holdExpiresAt?->isPast() ?? false;
-        $cancellationPolicy = $this->bookingService->cancellationPolicy($booking);
+        $cancellationPolicy = $this->bookingService->cancellationPolicy($booking, customerCancellation: true);
 
         return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'remainingAmount', 'pendingGateway', 'pendingPaymentAmount', 'pendingPaymentPhase', 'holdExpiresAt', 'holdExpired', 'cancellationPolicy'));
     }
@@ -176,7 +176,7 @@ class CustomerBookingController extends Controller
             'reason.required' => 'Vui lòng nhập lý do hủy đặt sân.',
         ]);
 
-        $result = $this->bookingService->cancelBooking($booking, Auth::user(), 'Khách hàng hủy: '.$request->reason);
+        $result = $this->bookingService->cancelBooking($booking, Auth::user(), 'Khách hàng hủy: '.$request->reason, customerCancellation: true);
 
         if ($result['success']) {
             $notifier->toVenueAdmins($booking, 'booking_cancelled', "Khách đã hủy đơn {$booking->booking_code}: {$request->reason}");

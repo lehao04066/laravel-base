@@ -11,6 +11,7 @@ class VenueComplaint extends Model
     protected $fillable = [
         'user_id',
         'venue_id',
+        'booking_id',
         'category',
         'subject',
         'message',
@@ -35,6 +36,11 @@ class VenueComplaint extends Model
     public function venue(): BelongsTo
     {
         return $this->belongsTo(Venue::class);
+    }
+
+    public function booking(): BelongsTo
+    {
+        return $this->belongsTo(Booking::class);
     }
 
     public function respondedBy(): BelongsTo

@@ -22,6 +22,7 @@ class ExploreController extends Controller
             'min_price' => ['nullable', 'numeric', 'min:0', 'max:20000000'],
             'max_price' => ['nullable', 'numeric', 'min:0', 'max:20000000', \Illuminate\Validation\Rule::when($request->filled('min_price'), 'gte:min_price')],
             'court_type_id' => ['nullable', 'integer', 'exists:court_types,id'],
+            'environment' => ['nullable', 'in:indoor,outdoor'],
             'amenities' => ['nullable', 'array'],
             'amenities.*' => ['integer', 'distinct', 'exists:amenities,id'],
             'date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today', 'required_with:start_time,end_time'],
@@ -41,11 +42,13 @@ class ExploreController extends Controller
         $latitude = isset($filters['latitude']) ? (float) $filters['latitude'] : null;
         $longitude = isset($filters['longitude']) ? (float) $filters['longitude'] : null;
         $courtTypeId = isset($filters['court_type_id']) ? (int) $filters['court_type_id'] : null;
+        $environment = $filters['environment'] ?? null;
 
         $query = Venue::query()
             ->with([
                 'courts' => fn ($courts) => $courts->where('is_active', true)
-                    ->when($courtTypeId, fn ($courts) => $courts->where('court_type_id', $courtTypeId)),
+                    ->when($courtTypeId, fn ($courts) => $courts->where('court_type_id', $courtTypeId))
+                    ->when($environment, fn ($courts) => $courts->where('environment', $environment)),
                 'pricingRules', 'operatingHours', 'holidays',
             ])
             ->withMin('pricingRules as min_hourly_price', 'price_per_hour')
@@ -59,6 +62,10 @@ class ExploreController extends Controller
         if ($courtTypeId) {
             $query->whereHas('courts', fn ($courts) => $courts
                 ->where('is_active', true)->where('court_type_id', $courtTypeId));
+        }
+        if ($environment) {
+            $query->whereHas('courts', fn ($courts) => $courts
+                ->where('is_active', true)->where('environment', $environment));
         }
 
         $minimumPrice = $filters['min_price'] ?? null;
@@ -116,7 +123,7 @@ class ExploreController extends Controller
                 if (! $offer) {
                     return false;
                 }
-                if ($offer['offset'] > 0) {
+                if (! $offer['is_exact']) {
                     $suggestions->push($offer);
                     return false;
                 }
@@ -195,10 +202,18 @@ class ExploreController extends Controller
             $duration += 24 * 60;
         }
         $step = (int) ($venue->slot_duration_minutes ?: 60);
-        if ($step <= 0 || $duration % $step || $duration > max($step, config('booking.max_duration_hours') * 60)) {
+        if ($step <= 0 || $duration > max($step, config('booking.max_duration_hours') * 60)) {
             return null;
         }
-        $count = intdiv($duration, $step);
+        $suggestedDuration = max($step, (int) (round($duration / $step) * $step));
+        if ($exactOnly && $suggestedDuration !== $duration) {
+            return null;
+        }
+        if ($suggestedDuration > max($step, config('booking.max_duration_hours') * 60)) {
+            $suggestedDuration = (int) (floor($duration / $step) * $step);
+        }
+        $durationDelta = abs($suggestedDuration - $duration);
+        $count = intdiv($suggestedDuration, $step);
         $best = null;
         $matched = collect();
         $requestedStart = CourtTime::at($filters['date'], $filters['start_time']);
@@ -220,18 +235,24 @@ class ExploreController extends Controller
                     if ($window->contains('is_available', false)) {
                         continue;
                     }
-                    $rate = $window->sum('price') * 60 / $duration;
+                    $rate = $window->sum('price') * 60 / $suggestedDuration;
                     if ($rate < ($filters['min_price'] ?? 0) || $rate > ($filters['max_price'] ?? INF)) {
                         continue;
                     }
-                    if ($offset === 0) {
+                    $isExact = $offset === 0 && $durationDelta === 0;
+                    if ($isExact) {
                         $matched->push($court);
                     }
-                    if (! $best || $offset < $best['offset'] || ($offset === $best['offset'] && $rate < $best['rate'])) {
+                    if (! $best || $offset < $best['offset'] || ($offset === $best['offset'] && $durationDelta < $best['duration_delta']) || ($offset === $best['offset'] && $durationDelta === $best['duration_delta'] && $rate < $best['rate'])) {
                         $candidateEnd = CourtTime::at($businessDate, $window->last()['end_time']);
                         $best = [
                             'venue' => $venue,
+                            'court_id' => $court->id,
+                            'suggest_start' => $window->first()['start_time'],
+                            'suggest_end' => $window->last()['end_time'],
                             'offset' => $offset,
+                            'duration_delta' => $durationDelta,
+                            'is_exact' => $isExact,
                             'rate' => $rate,
                             'from' => $candidateStart->isSameDay($requestedStart) ? $candidateStart->format('H:i') : $candidateStart->format('H:i d/m'),
                             'to' => $candidateEnd->isSameDay($requestedStart) ? $candidateEnd->format('H:i') : $candidateEnd->format('H:i d/m'),

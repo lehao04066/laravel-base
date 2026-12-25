@@ -21,6 +21,7 @@ class AdminCourtController extends Controller
             'court_number' => ['required', 'integer', 'min:1'],
             'name' => ['required', 'string', 'max:255'],
             'court_type_id' => ['nullable', 'exists:court_types,id'],
+            'environment' => ['nullable', 'in:indoor,outdoor'],
             'surface_type' => ['nullable', 'string', 'max:100'],
         ], [
             'court_number.required' => 'Vui lòng nhập số thứ tự sân.',
@@ -37,6 +38,7 @@ class AdminCourtController extends Controller
             'court_number' => $validated['court_number'],
             'name' => $validated['name'],
             'court_type_id' => $validated['court_type_id'] ?? null,
+            'environment' => $validated['environment'] ?? null,
             'surface_type' => $validated['surface_type'] ?? 'Yonex BWF Standard',
             'is_active' => true,
         ]);
@@ -53,6 +55,7 @@ class AdminCourtController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'court_number' => ['required', 'integer', 'min:1'],
             'court_type_id' => ['nullable', 'exists:court_types,id'],
+            'environment' => ['nullable', 'in:indoor,outdoor'],
             'surface_type' => ['nullable', 'string', 'max:100'],
         ]);
 
@@ -64,6 +67,7 @@ class AdminCourtController extends Controller
             'name' => $validated['name'],
             'court_number' => $validated['court_number'],
             'court_type_id' => $validated['court_type_id'] ?? null,
+            'environment' => $validated['environment'] ?? null,
             'surface_type' => $validated['surface_type'] ?? $court->surface_type,
         ]);
 

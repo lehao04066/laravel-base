@@ -45,6 +45,13 @@
                     <label class="text-xs font-semibold text-slate-600">Loại sân
                         <select name="court_type_id" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none"><option value="">Tất cả loại sân</option>@foreach($courtTypes as $type)<option value="{{ $type->id }}" @selected((string) request('court_type_id') === (string) $type->id)>{{ $type->name }}</option>@endforeach</select>
                     </label>
+                    <label class="text-xs font-semibold text-slate-600">Không gian sân
+                        <select name="environment" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none">
+                            <option value="">Trong nhà / ngoài trời</option>
+                            <option value="indoor" @selected(request('environment') === 'indoor')>Trong nhà</option>
+                            <option value="outdoor" @selected(request('environment') === 'outdoor')>Ngoài trời</option>
+                        </select>
+                    </label>
                     <label class="text-xs font-semibold text-slate-600">Sắp xếp
                         <select name="sort" id="venue-sort" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none"><option value="recommended" @selected($sort === 'recommended')>Đề xuất</option><option value="distance" @selected($sort === 'distance')>Gần tôi nhất</option><option value="price_asc" @selected($sort === 'price_asc')>Giá thấp đến cao</option><option value="price_desc" @selected($sort === 'price_desc')>Giá cao đến thấp</option></select>
                     </label>
@@ -104,7 +111,7 @@
             @if($offers->isNotEmpty())
                 <h3 class="mt-5 font-bold">{{ $heading }}</h3>
                 @foreach($offers as $offer)
-                    <a class="block py-2 text-blue-700" href="{{ route('venues.show', ['slug' => $offer['venue']->slug, 'date' => request('date')]) }}">
+                    <a class="block py-2 text-blue-700" href="{{ route('venues.show', ['slug' => $offer['venue']->slug, 'date' => request('date'), 'suggest_court' => $offer['court_id'], 'suggest_start' => $offer['suggest_start'], 'suggest_end' => $offer['suggest_end']]) }}">
                         {{ $offer['venue']->name }} · {{ $offer['from'] }}–{{ $offer['to'] }} · {{ number_format($offer['rate'], 0, ',', '.') }} đ/giờ
                         @isset($offer['km']) · {{ number_format($offer['km'], 1) }} km @endisset
                     </a>

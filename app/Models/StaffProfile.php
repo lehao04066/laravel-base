@@ -11,19 +11,19 @@ class StaffProfile extends Model
      * Quyền của từng vị trí nhân viên tại quầy.
      */
     public const PERMISSIONS = [
-        'receptionist' => ['check_in', 'walk_in'],
-        'cashier' => ['payment'],
+        'receptionist' => ['check_in', 'walk_in', 'payment'],
     ];
 
     public const POSITIONS = [
-        'receptionist' => 'Lễ tân',
-        'cashier' => 'Thu ngân',
+        'receptionist' => 'Lễ tân & Thu ngân',
     ];
 
     private const POSITION_ALIASES = [
-        'Lễ tân & Điều phối sân' => 'receptionist',
+        'receptionist' => 'receptionist',
+        'cashier' => 'receptionist',
+        'Thu ngân' => 'receptionist',
         'Lễ tân' => 'receptionist',
-        'Thu ngân' => 'cashier',
+        'Lễ tân & Điều phối sân' => 'receptionist',
     ];
 
     protected $fillable = ['user_id', 'venue_id', 'employee_code', 'position', 'hire_date'];
@@ -42,10 +42,17 @@ class StaffProfile extends Model
 
     public function allows(string $permission): bool
     {
-        $position = self::POSITION_ALIASES[$this->position] ?? $this->position;
+        $position = $this->normalizedPosition();
         $role = Role::query()->where('name', $position)->first();
         $permissions = $role?->permissions;
 
         return in_array($permission, is_array($permissions) ? $permissions : (self::PERMISSIONS[$position] ?? []), true);
+    }
+
+    public function normalizedPosition(): string
+    {
+        return self::POSITION_ALIASES[$this->position] ?? (array_key_exists($this->position, self::POSITIONS)
+            ? $this->position
+            : 'receptionist');
     }
 }

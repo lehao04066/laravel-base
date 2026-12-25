@@ -24,7 +24,7 @@
         <button class="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white">Thêm nhân viên</button>
     </form>
 
-    <p class="text-xs text-slate-500">Lễ tân: check-in, tạo đơn tại quầy, gia hạn. Thu ngân: xác nhận / ghi nhận thu tiền.</p>
+    <p class="text-xs text-slate-500">Lễ tân &amp; Thu ngân: check-in, tạo đơn tại quầy, gia hạn và thu/chốt tiền.</p>
 
     <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
         <table class="min-w-full text-sm">
@@ -46,7 +46,7 @@
                                 @csrf @method('PUT')
                                 <select name="position" class="rounded-lg border-slate-200 text-xs">
                                     @foreach(\App\Models\StaffProfile::POSITIONS as $value => $label)
-                                        <option value="{{ $value }}" @selected($profile->position === $value)>{{ $label }}</option>
+                                        <option value="{{ $value }}" @selected($profile->normalizedPosition() === $value)>{{ $label }}</option>
                                     @endforeach
                                 </select>
                                 <button class="text-xs font-bold text-blue-600">Lưu</button>
