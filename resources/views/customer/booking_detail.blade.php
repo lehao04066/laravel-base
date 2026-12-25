@@ -29,6 +29,11 @@
             </div>
 
             <div class="flex items-center gap-2">
+                @if(in_array($booking->status, ['pending_payment', 'confirmed'], true) && $booking->items->count() === 1)
+                    <a href="{{ route('my-bookings.reschedule', $booking->booking_code) }}" class="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-700 transition hover:bg-blue-100">
+                        Đổi giờ / sân
+                    </a>
+                @endif
                 @if($booking->status === 'confirmed')
                     <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
                         ĐÃ XÁC NHẬN

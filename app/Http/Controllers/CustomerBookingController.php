@@ -60,11 +60,7 @@ class CustomerBookingController extends Controller
         $cancelledCount = Booking::where('user_id', $user->id)->where('status', 'cancelled')->count();
         $allCount = Booking::where('user_id', $user->id)->count();
 
-        // Thông báo khi QTV sân đổi / hủy đơn của khách
-        $notifications = $user->notifications()->latest()->limit(5)->get();
-        $user->unreadNotifications()->update(['read_at' => now()]);
-
-        return view('customer.my_bookings', compact('bookings', 'tab', 'upcomingCount', 'completedCount', 'cancelledCount', 'allCount', 'notifications'));
+        return view('customer.my_bookings', compact('bookings', 'tab', 'upcomingCount', 'completedCount', 'cancelledCount', 'allCount'));
     }
 
     public function show(string|int $id)
@@ -98,6 +94,105 @@ class CustomerBookingController extends Controller
         $cancellationPolicy = $this->bookingService->cancellationPolicy($booking);
 
         return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'refundedAmount', 'remainingAmount', 'pendingGateway', 'pendingPaymentAmount', 'pendingPaymentPhase', 'holdExpiresAt', 'holdExpired', 'cancellationPolicy', 'paymentGateways'));
+    }
+
+    public function rescheduleForm(string|int $id)
+    {
+        $booking = Booking::with(['items.court', 'venue'])
+            ->where(is_numeric($id) ? 'id' : 'booking_code', $id)
+            ->where('user_id', Auth::id())
+            ->firstOrFail();
+
+        if (! in_array($booking->status, ['pending_payment', 'confirmed'], true) || $booking->items->count() !== 1) {
+            return redirect()->route('my-bookings.show', $booking->booking_code)
+                ->with('error', 'Đơn này không thể đổi lịch. Chỉ hỗ trợ đơn đang chờ thanh toán hoặc đã xác nhận có một khung giờ.');
+        }
+
+        $currentItem = $booking->items->first();
+
+        return view('customer.reschedule_booking', [
+            'booking' => $booking,
+            'currentItem' => $currentItem,
+            'availabilityUrl' => route('my-bookings.reschedule-options', $booking->booking_code),
+        ]);
+    }
+
+    public function rescheduleOptions(Request $request, string|int $id)
+    {
+        $data = $request->validate([
+            'date' => ['required', 'date', 'after_or_equal:today'],
+        ], [
+            'date.required' => 'Vui lòng chọn ngày muốn đổi.',
+            'date.date' => 'Ngày muốn đổi không hợp lệ.',
+            'date.after_or_equal' => 'Không thể chọn ngày trong quá khứ.',
+        ]);
+
+        $booking = Booking::with('items')
+            ->where(is_numeric($id) ? 'id' : 'booking_code', $id)
+            ->where('user_id', Auth::id())
+            ->firstOrFail();
+        if (! in_array($booking->status, ['pending_payment', 'confirmed'], true) || $booking->items->count() !== 1) {
+            return response()->json(['message' => 'Đơn này không còn đủ điều kiện đổi lịch.'], 422);
+        }
+
+        return response()->json([
+            'options' => $this->bookingService->availableRescheduleSlots($booking, $data['date']),
+        ]);
+    }
+
+    public function reschedule(Request $request, string|int $id, BookingNotifier $notifier)
+    {
+        $booking = Booking::with(['items.court', 'venue'])
+            ->where(is_numeric($id) ? 'id' : 'booking_code', $id)
+            ->where('user_id', Auth::id())
+            ->firstOrFail();
+
+        if (! in_array($booking->status, ['pending_payment', 'confirmed'], true) || $booking->items->count() !== 1) {
+            return back()->with('error', 'Đơn này không còn đủ điều kiện đổi lịch.');
+        }
+
+        $data = $request->validate([
+            'court_id' => ['required', 'integer', 'min:1'],
+            'booking_date' => ['required', 'date', 'after_or_equal:today'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ], [
+            'booking_date.after_or_equal' => 'Không thể đổi sang ngày trong quá khứ.',
+            'start_time.date_format' => 'Vui lòng chọn một khung giờ đang trống.',
+            'reason.max' => 'Lý do đổi lịch không được vượt quá 255 ký tự.',
+        ]);
+
+        $beforeAmount = (float) $booking->final_amount;
+        try {
+            $booking = $this->bookingService->reschedule(
+                $booking,
+                $request->user(),
+                (int) $data['court_id'],
+                $data['booking_date'],
+                $data['start_time'],
+                $data['reason'] ?? null,
+                'Khách hàng',
+                false
+            );
+        } catch (Exception $exception) {
+            return back()->withInput()->with('error', $exception->getMessage());
+        }
+
+        $item = $booking->items->first();
+        $priceDifference = round((float) $booking->final_amount - $beforeAmount, 2);
+        $priceNotice = $priceDifference === 0.0 ? '' : ' Tổng tiền '.($priceDifference > 0 ? 'tăng ' : 'giảm ')
+            .number_format(abs($priceDifference), 0, ',', '.').' đ.';
+        $reason = trim((string) ($data['reason'] ?? ''));
+        $notifier->toVenueAdmins(
+            $booking,
+            'booking_rescheduled_by_customer',
+            "Khách đã đổi đơn {$booking->booking_code} sang {$item->court->name}, "
+                .substr($item->start_time, 0, 5).'-'.substr($item->end_time, 0, 5)
+                .' ngày '.$booking->booking_date->format('d/m/Y').($reason !== '' ? ". Lý do: {$reason}" : '').$priceNotice
+        );
+
+        return redirect()->route('my-bookings.show', $booking->booking_code)
+            ->with('success', 'Đã đổi lịch thành công. Giá và tình trạng thanh toán của đơn đã được cập nhật.'.$priceNotice);
     }
 
     public function invoice(string|int $id)

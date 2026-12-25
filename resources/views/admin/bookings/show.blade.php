@@ -72,18 +72,16 @@
             <form method="POST" action="{{ route('admin.bookings.reschedule', $booking->id) }}" class="space-y-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 @csrf
                 <p class="text-sm font-bold text-slate-800">Đổi lịch (giữ nguyên thời lượng)</p>
-                <p class="text-xs text-slate-500">Tiền sân được tính lại theo khung giờ mới. Số tiền đã thu được trừ vào số còn phải trả.</p>
-                <div class="grid grid-cols-3 gap-2">
-                    <select name="court_id" class="rounded-xl border-slate-200 text-sm">
-                        @foreach($courts as $court)
-                            <option value="{{ $court->id }}" @selected($court->id === $booking->items->first()->court_id)>{{ $court->name }}</option>
-                        @endforeach
-                    </select>
-                    <input type="date" name="booking_date" value="{{ $booking->booking_date->toDateString() }}" class="rounded-xl border-slate-200 text-sm">
-                    <input type="time" name="start_time" step="1800" value="{{ substr($booking->items->first()->start_time, 0, 5) }}" class="rounded-xl border-slate-200 text-sm">
-                </div>
-                <input type="text" name="admin_note" placeholder="Lý do đổi (gửi kèm cho khách)" class="w-full rounded-xl border-slate-200 text-sm">
-                <button class="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white">Đổi lịch & báo khách</button>
+                <p class="text-xs text-slate-500">Chỉ hiện sân/giờ còn trống. Giá được tính lại; khách sẽ nhận thông báo kèm lý do đổi.</p>
+                @include('components.booking-reschedule-picker', [
+                    'pickerId' => 'admin-reschedule-picker',
+                    'availabilityUrl' => route('admin.bookings.reschedule-options', $booking->id),
+                    'currentCourtId' => old('court_id', $booking->items->first()->court_id),
+                    'currentDate' => old('booking_date', $booking->booking_date->toDateString()),
+                ])
+                <textarea name="admin_note" rows="2" required maxlength="1000" placeholder="Lý do đổi lịch (bắt buộc, sẽ gửi cho khách)" class="w-full rounded-xl border-slate-200 text-sm">{{ old('admin_note') }}</textarea>
+                @error('admin_note')<p class="text-xs font-semibold text-rose-600">{{ $message }}</p>@enderror
+                <button type="submit" data-reschedule-submit disabled class="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Đổi lịch & báo khách</button>
             </form>
         @endif
 
