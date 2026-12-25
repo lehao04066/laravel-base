@@ -91,7 +91,7 @@ class CustomerBookingController extends Controller
             ? $booking->created_at->copy()->addMinutes((int) config('booking.payment_hold_minutes', 3))
             : null;
         $holdExpired = $holdExpiresAt?->isPast() ?? false;
-        $cancellationPolicy = $this->bookingService->cancellationPolicy($booking);
+        $cancellationPolicy = $this->bookingService->cancellationPolicy($booking, customerCancellation: true);
 
         return view('customer.booking_detail', compact('booking', 'paymentTransaction', 'paidAmount', 'refundedAmount', 'remainingAmount', 'pendingGateway', 'pendingPaymentAmount', 'pendingPaymentPhase', 'holdExpiresAt', 'holdExpired', 'cancellationPolicy', 'paymentGateways'));
     }
@@ -283,7 +283,7 @@ class CustomerBookingController extends Controller
         ]);
 
         try {
-            $result = $this->bookingService->cancelBooking($booking, Auth::user(), 'Khách hàng hủy: '.$request->reason);
+            $result = $this->bookingService->cancelBooking($booking, Auth::user(), 'Khách hàng hủy: '.$request->reason, customerCancellation: true);
         } catch (Exception $exception) {
             return back()->with('error', $exception->getMessage());
         }

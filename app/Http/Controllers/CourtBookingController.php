@@ -12,6 +12,7 @@ use App\Services\BookingNotifier;
 use App\Services\BookingService;
 use App\Services\CourtAvailabilityService;
 use App\Services\CourtSuggestionService;
+use App\Support\CourtTime;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
@@ -56,6 +57,13 @@ class CourtBookingController extends Controller
         if (Carbon::parse($selectedDate)->lt(Carbon::today())) {
             $selectedDate = Carbon::today()->toDateString();
         }
+        $maximumBookingDate = $venue->maximum_advance_days !== null
+            ? Carbon::today()->addDays((int) $venue->maximum_advance_days)->toDateString()
+            : null;
+        $dateLimitReached = $maximumBookingDate !== null && $selectedDate > $maximumBookingDate;
+        if ($dateLimitReached) {
+            $selectedDate = $maximumBookingDate;
+        }
 
         $selectedOperatingHour = $venue->operatingHours->firstWhere(
             'day_of_week',
@@ -95,12 +103,22 @@ class CourtBookingController extends Controller
         $initialSelection = [];
         $suggestCourt = $request->query('suggest_court');
         $suggestStart = $request->query('suggest_start');
+        $suggestEnd = $request->query('suggest_end');
         if (is_scalar($suggestCourt) && is_scalar($suggestStart) && isset($courtSlotsData[(int) $suggestCourt])) {
             $court = $courts->firstWhere('id', (int) $suggestCourt);
             $slots = $courtSlotsData[(int) $suggestCourt]->values();
             $index = $slots->search(fn ($slot) => $slot['start_time'] === $suggestStart);
             $duration = in_array((int) $venue->slot_duration_minutes, [30, 60], true) ? (int) $venue->slot_duration_minutes : 60;
             $count = (int) ceil(max($duration, (int) ($venue->minimum_booking_minutes ?? $duration)) / $duration);
+            if (is_string($suggestEnd) && preg_match('/^(?:(?:[01]\d|2[0-3]):[0-5]\d:00|24:00:00)$/', $suggestEnd)) {
+                $suggestedMinutes = CourtTime::minutes($suggestEnd) - CourtTime::minutes((string) $suggestStart);
+                if ($suggestedMinutes <= 0) {
+                    $suggestedMinutes += 24 * 60;
+                }
+                $count = $suggestedMinutes >= $duration && $suggestedMinutes % $duration === 0
+                    ? intdiv($suggestedMinutes, $duration)
+                    : 0;
+            }
             $selection = [];
             if ($index !== false && $count <= (float) config('booking.max_duration_hours', 4) * 60 / $duration) {
                 $end = (string) $suggestStart;
@@ -116,6 +134,9 @@ class CourtBookingController extends Controller
                         'display_time' => $slot['display_time'], 'price' => $slot['price'],
                     ];
                     $end = $slot['end_time'];
+                }
+                if (is_string($suggestEnd) && $end !== $suggestEnd) {
+                    $selection = [];
                 }
             }
             $initialSelection = $selection;
@@ -164,7 +185,8 @@ class CourtBookingController extends Controller
             'selectedTimeSlot', 'slotAvailabilityByCourt', 'savedVouchers', 'initialSelection',
             'selectedOpeningTime', 'selectedClosingTime', 'isClosedOnSelectedDate',
             'venueRatingAverage', 'venueReviewsCount', 'approvedReviews', 'isFavorite', 'products',
-            'defaultCancellationCutoffHours', 'defaultCancellationRefundPercentage', 'paymentGateways'
+            'defaultCancellationCutoffHours', 'defaultCancellationRefundPercentage', 'paymentGateways',
+            'maximumBookingDate', 'dateLimitReached'
         ));
     }
 

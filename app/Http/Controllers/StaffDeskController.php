@@ -39,8 +39,8 @@ class StaffDeskController extends Controller
                     ->orWhereHas('user', fn ($user) => $user->where('name', 'like', "%{$search}%")
                         ->orWhere('phone', 'like', "%{$search}%"));
             }))
-            ->latest('booking_date')
-            ->latest()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate(15)
             ->withQueryString();
 
@@ -168,8 +168,6 @@ class StaffDeskController extends Controller
     {
         $data = $request->validate([
             'booking_item_id' => ['required', 'integer', 'exists:booking_items,id'],
-            'target_court_id' => ['nullable', 'integer'],
-            'expected_start' => ['required_with:target_court_id', 'date_format:H:i'],
             'additional_minutes' => ['required', 'integer', 'in:30,60,90,120'],
         ]);
         $sourceItem = BookingItem::with('booking')->findOrFail($data['booking_item_id']);
@@ -183,16 +181,9 @@ class StaffDeskController extends Controller
                 $request->user(),
                 $sourceItem,
                 (int) $data['additional_minutes'],
-                $data['target_court_id'] ?? null,
-                $data['expected_start'] ?? null,
             );
         } catch (\Exception $exception) {
-            $response = back()->withInput()->with('error', $exception->getMessage());
-            try {
-                return $response->with('alternatives', $this->bookingService->alternativeCourts($sourceItem, $data['additional_minutes']));
-            } catch (\Exception) {
-                return $response;
-            }
+            return back()->withInput()->with('error', $exception->getMessage());
         }
 
         return redirect()->route('staff.dashboard', ['date' => $extension->booking_date->toDateString()])

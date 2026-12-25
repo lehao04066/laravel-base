@@ -16,6 +16,7 @@ class Court extends Model
         'court_number',
         'name',
         'court_type_id',
+        'environment',
         'surface_type',
         'is_active',
         'iot_relay_channel',

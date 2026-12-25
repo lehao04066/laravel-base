@@ -18,13 +18,19 @@
     <div class="grid gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)]">
         <section>
             <h2 class="font-headline text-xl font-bold text-slate-900">Gửi yêu cầu mới</h2>
+            @if($prefillBooking)
+                <div class="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+                    Đang khiếu nại đơn <strong>{{ $prefillBooking->booking_code }}</strong> tại {{ $prefillBooking->venue?->name }}.
+                </div>
+            @endif
             <form method="POST" action="{{ route('support.store') }}" class="mt-5 space-y-4" novalidate>
                 @csrf
+                @if($prefillBooking)<input type="hidden" name="booking_id" value="{{ $prefillBooking->id }}">@endif
                 <label class="block text-xs font-bold text-slate-700">Cụm sân
                     <select name="venue_id" class="mt-1.5 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
                         <option value="">Chọn cụm sân cần liên hệ</option>
                         @foreach($venues as $venue)
-                            <option value="{{ $venue->id }}" @selected((string) old('venue_id', request('venue_id')) === (string) $venue->id)>{{ $venue->name }}</option>
+                        <option value="{{ $venue->id }}" @selected((string) old('venue_id', $prefillBooking?->venue_id ?? request('venue_id')) === (string) $venue->id)>{{ $venue->name }}</option>
                         @endforeach
                     </select>
                     @error('venue_id')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
@@ -33,7 +39,7 @@
                 <label class="block text-xs font-bold text-slate-700">Nhóm vấn đề
                     <select name="category" class="mt-1.5 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
                         <option value="service" @selected(old('category') === 'service')>Chất lượng dịch vụ</option>
-                        <option value="booking" @selected(old('category') === 'booking')>Đặt sân</option>
+                        <option value="booking" @selected(old('category', $prefillBooking ? 'booking' : null) === 'booking')>Đặt sân</option>
                         <option value="payment" @selected(old('category') === 'payment')>Thanh toán</option>
                         <option value="facility" @selected(old('category') === 'facility')>Cơ sở vật chất</option>
                         <option value="staff" @selected(old('category') === 'staff')>Nhân viên</option>
@@ -43,12 +49,12 @@
                 </label>
 
                 <label class="block text-xs font-bold text-slate-700">Tiêu đề
-                    <input name="subject" value="{{ old('subject') }}" placeholder="Tóm tắt vấn đề cần hỗ trợ" class="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-sm focus:border-blue-600 focus:outline-none">
+                    <input name="subject" value="{{ old('subject', $prefillBooking ? 'Khiếu nại đơn '.$prefillBooking->booking_code : '') }}" placeholder="Tóm tắt vấn đề cần hỗ trợ" class="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-sm focus:border-blue-600 focus:outline-none">
                     @error('subject')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
                 </label>
 
                 <label class="block text-xs font-bold text-slate-700">Nội dung
-                    <textarea name="message" rows="6" placeholder="Mô tả rõ thời gian, tình huống và mong muốn xử lý" class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-blue-600 focus:outline-none">{{ old('message') }}</textarea>
+                    <textarea name="message" rows="9" placeholder="Mô tả rõ thời gian, tình huống và mong muốn xử lý" class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-blue-600 focus:outline-none">{{ old('message', $prefillMessage) }}</textarea>
                     @error('message')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
                 </label>
 

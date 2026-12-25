@@ -82,6 +82,9 @@
                                 @foreach($matches as $item)
                                     <a href="{{ route('admin.bookings.show', $item->booking_id) }}" title="{{ $stateLabels[$item->state] }}" class="block rounded-lg px-1 py-2 font-bold {{ $stateStyles[$item->state] }}">
                                         {{ $item->booking->customer_name ?? $item->booking->user?->name ?? $item->booking->booking_code }}
+                                        <span class="mt-1 block text-[9px] font-semibold opacity-80">
+                                            {{ $item->booking->created_by_staff_id ? 'Tại quầy' : 'Online' }} · {{ $item->booking->booking_code }}
+                                        </span>
                                     </a>
                                 @endforeach
                             </td>

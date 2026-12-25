@@ -159,6 +159,62 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->assertDatabaseMissing('court_pricing_rules', ['name' => 'Giá thử']);
     }
 
+    public function test_qs04_pricing_rules_reject_overlap_and_new_rates_leave_existing_booking_unchanged(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-17 10:00:00'));
+        $this->actingAs($this->admin)
+            ->get(route('admin.pricing.index', ['venue_id' => $this->venue->id]))
+            ->assertOk()
+            ->assertSee('Ngày thường (T2 - T6)')
+            ->assertSee('Cuối tuần (T7 &amp; CN)', false)
+            ->assertSee('Ngày lễ');
+
+        $this->actingAs($this->admin)->post(route('admin.pricing.storeRule'), [
+            'venue_id' => $this->venue->id,
+            'name' => 'Khung cuối ngày QS04',
+            'day_type' => 'weekday',
+            'start_time' => '22:00',
+            'end_time' => '23:00',
+            'price_per_hour' => 160000,
+            'is_peak' => 0,
+        ])->assertSessionHas('success');
+        $this->assertDatabaseHas('court_pricing_rules', [
+            'venue_id' => $this->venue->id,
+            'name' => 'Khung cuối ngày QS04',
+            'day_type' => 'weekday',
+            'start_time' => '22:00:00',
+            'end_time' => '23:00:00',
+        ]);
+
+        $this->actingAs($this->admin)->post(route('admin.pricing.storeRule'), [
+            'venue_id' => $this->venue->id,
+            'name' => 'Khung chồng lấn QS04',
+            'day_type' => 'weekday',
+            'start_time' => '16:00',
+            'end_time' => '18:00',
+            'price_per_hour' => 250000,
+        ])->assertSessionHasErrors('start_time');
+        $this->assertDatabaseMissing('court_pricing_rules', ['name' => 'Khung chồng lấn QS04']);
+
+        $booking = app(BookingService::class)->createBooking($this->client1, $this->venue, '2026-12-18', [
+            ['court_id' => $this->court1->id, 'start_time' => '16:00', 'end_time' => '17:00'],
+        ]);
+        $oldItem = $booking->items()->sole();
+        $weekdayRule = $this->venue->pricingRules()->where('day_type', 'weekday')->where('start_time', '06:00:00')->firstOrFail();
+
+        $this->actingAs($this->admin)->post(route('admin.pricing.update'), [
+            'rules' => [['id' => $weekdayRule->id, 'price_per_hour' => 135000]],
+        ])->assertSessionHas('success');
+
+        $newBooking = app(BookingService::class)->createBooking($this->client2, $this->venue, '2026-12-18', [
+            ['court_id' => $this->court2->id, 'start_time' => '16:00', 'end_time' => '17:00'],
+        ]);
+        $this->assertSame(120000.0, (float) $oldItem->fresh()->hourly_rate);
+        $this->assertSame(120000.0, (float) $oldItem->fresh()->amount);
+        $this->assertSame(135000.0, (float) $newBooking->items()->sole()->hourly_rate);
+        $this->assertSame(135000.0, (float) $newBooking->items()->sole()->amount);
+    }
+
     public function test_reminder_is_sent_once_and_cancelled_bookings_are_excluded(): void
     {
         Notification::fake();
@@ -209,7 +265,7 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->assertSame('expired', $booking->fresh()->status);
     }
 
-    public function test_vnpay_return_is_read_only_and_ipn_retries_settle_once(): void
+    public function test_vnpay_return_settles_signed_payment_when_ipn_cannot_reach_local_app(): void
     {
         config(['services.vnpay.hash_secret' => 'local-test-key']);
         $booking = app(BookingService::class)->createBooking($this->client1, $this->venue, now()->addDay()->toDateString(), [
@@ -218,9 +274,10 @@ class GoSportCondensedFeatureTest extends TestCase
         $payment = $booking->paymentTransactions()->sole();
         $params = ['vnp_Amount' => (int) $payment->amount * 100, 'vnp_ResponseCode' => '00', 'vnp_TransactionNo' => '1001', 'vnp_TransactionStatus' => '00', 'vnp_TxnRef' => $payment->transaction_code];
         $params['vnp_SecureHash'] = hash_hmac('sha512', http_build_query($params), 'local-test-key');
-        $this->get(route('vnpay.return', $params))->assertRedirect();
-        $this->assertSame('pending_payment', $booking->fresh()->status);
-        $this->getJson(route('vnpay.ipn', $params))->assertJsonPath('RspCode', '00');
+        $this->get(route('vnpay.return', $params))->assertRedirect()->assertSessionHas('success');
+        $this->assertSame('confirmed', $booking->fresh()->status);
+        $this->assertSame('paid', $booking->fresh()->payment_status);
+        $this->getJson(route('vnpay.ipn', $params))->assertJsonPath('RspCode', '02');
         $this->getJson(route('vnpay.ipn', $params))->assertJsonPath('RspCode', '02');
         $this->assertEquals($booking->final_amount, $booking->fresh()->paidAmount());
         $this->assertDatabaseCount('invoices', 1);
@@ -363,12 +420,188 @@ class GoSportCondensedFeatureTest extends TestCase
 
     public function test_qs23_quick_desk_search_rounds_start_and_lists_only_available_courts(): void
     {
-        $this->travelTo(Carbon::parse('2030-01-07 08:13:00'));
-        $this->court2->update(['is_active' => false]);
+        $this->travelTo(Carbon::parse('2030-01-07 07:43:00'));
+        app(BookingService::class)->createBooking($this->client1, $this->venue, '2030-01-07', [
+            ['court_id' => $this->court2->id, 'start_time' => '08:00', 'end_time' => '09:00'],
+        ]);
         $this->actingAs($this->admin)
             ->getJson(route('staff.available-now', ['venue_id' => $this->venue->id]))
-            ->assertOk()->assertJsonPath('start', '08:30')->assertJsonPath('end', '09:00')
+            ->assertOk()->assertJsonPath('start', '08:00')->assertJsonPath('end', '08:30')
             ->assertJsonCount(1, 'courts')->assertJsonPath('courts.0.id', $this->court1->id);
+        $this->post(route('staff.bookings.walk-in'), [
+            'venue_id' => $this->venue->id, 'court_id' => $this->court1->id,
+            'booking_date' => '2030-01-07', 'start_time' => '08:00', 'end_time' => '08:30',
+            'customer_name' => 'Khách đến ngay QS23', 'customer_phone' => '0900000023',
+        ])->assertSessionHas('success');
+        $quickBooking = Booking::where('customer_phone', '0900000023')->sole();
+        $this->assertSame('08:00:00', $quickBooking->items()->sole()->start_time);
+        $this->assertSame('08:30:00', $quickBooking->items()->sole()->end_time);
+    }
+
+    public function test_walk_in_booking_can_be_created_during_an_active_slot_but_not_after_it_ends(): void
+    {
+        $this->travelTo(Carbon::parse('2030-01-07 19:03:00'));
+
+        $this->actingAs($this->admin)->post(route('staff.bookings.walk-in'), [
+            'venue_id' => $this->venue->id,
+            'court_id' => $this->court1->id,
+            'booking_date' => '2030-01-07',
+            'start_time' => '19:00',
+            'end_time' => '20:00',
+            'customer_name' => 'Khách đang chơi',
+            'customer_phone' => '0900000190',
+        ])->assertSessionHas('success');
+
+        $this->assertDatabaseHas('bookings', ['customer_phone' => '0900000190']);
+        $this->assertTrue(app(CourtAvailabilityService::class)->isSlotAvailable(
+            $this->court2->id, '2030-01-07', '19:00', '20:00', null, true
+        ));
+
+        try {
+            app(BookingService::class)->createWalkInBooking(
+                $this->admin, $this->venue, $this->court2, '2030-01-07', '18:00', '19:00', 'Khách muộn', '0900000191'
+            );
+            $this->fail('A completed time slot must not be bookable at the desk.');
+        } catch (Exception $exception) {
+            $this->assertSame('Không thể chọn khung giờ đã qua.', $exception->getMessage());
+        }
+    }
+
+    public function test_qs06_day_and_week_schedule_identifies_online_and_walk_in_bookings(): void
+    {
+        $this->travelTo(Carbon::parse('2030-01-07 08:00:00'));
+        $service = app(BookingService::class);
+        $desk = $service->createWalkInBooking($this->admin, $this->venue, $this->court1, '2030-01-07', '10:00', '10:30', 'Khách tại quầy QS06', '0900000061');
+        $online = $service->createBooking($this->client1, $this->venue, '2030-01-08', [
+            ['court_id' => $this->court2->id, 'start_time' => '11:00', 'end_time' => '12:00'],
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.schedule.index', ['venue_id' => $this->venue->id, 'date' => '2030-01-07', 'period' => 'day']))
+            ->assertOk()->assertSee($desk->booking_code)->assertSee('Tại quầy')->assertDontSee($online->booking_code);
+        $this->get(route('admin.schedule.index', ['venue_id' => $this->venue->id, 'date' => '2030-01-07', 'period' => 'week']))
+            ->assertOk()->assertSee($desk->booking_code)->assertSee($online->booking_code)->assertSee('Tại quầy')->assertSee('Online');
+    }
+
+    public function test_qs07_online_and_walk_in_orders_share_collision_validation(): void
+    {
+        $date = today()->addDays(2)->toDateString();
+        $service = app(BookingService::class);
+        $online = $service->createBooking($this->client1, $this->venue, $date, [
+            ['court_id' => $this->court1->id, 'start_time' => '10:00', 'end_time' => '11:00'],
+        ]);
+
+        $this->actingAs($this->admin)->post(route('staff.bookings.walk-in'), [
+            'venue_id' => $this->venue->id, 'court_id' => $this->court1->id, 'booking_date' => $date,
+            'start_time' => '10:00', 'end_time' => '11:00', 'customer_name' => 'Khách trùng', 'customer_phone' => '0900000071',
+        ])->assertSessionHas('error');
+        $this->assertDatabaseCount('bookings', 1);
+        $this->assertDatabaseHas('bookings', ['id' => $online->id, 'status' => 'confirmed']);
+
+        $desk = $service->createWalkInBooking($this->admin, $this->venue, $this->court2, $date, '10:00', '11:00', 'Khách tại quầy QS07', '0900000072');
+        $this->actingAs($this->admin)->post(route('booking.submit'), [
+            'venue_id' => $this->venue->id, 'booking_date' => $date,
+            'slots' => [['court_id' => $this->court2->id, 'start_time' => '10:00', 'end_time' => '11:00']],
+            'payment_method' => 'cash', 'payment_mode' => 'full',
+        ])->assertRedirect(route('venues.show', ['slug' => $this->venue->slug, 'date' => $date, 'slot_conflict' => 1,
+            'conflict_court' => $this->court2->id, 'conflict_start' => '10:00']));
+        $this->assertDatabaseCount('bookings', 2);
+        $this->assertSame($desk->id, Booking::where('created_by_staff_id', $this->admin->id)->sole()->id);
+    }
+
+    public function test_qs26_staff_can_extend_a_checked_in_booking_on_the_same_court(): void
+    {
+        $this->travelTo(Carbon::parse('2030-01-07 07:00:00'));
+        $booking = app(BookingService::class)->createBooking($this->client1, $this->venue, '2030-01-07', [
+            ['court_id' => $this->court1->id, 'start_time' => '08:00', 'end_time' => '09:00'],
+        ]);
+        $booking->update(['status' => 'checked_in']);
+        $this->travelTo(Carbon::parse('2030-01-07 08:30:00'));
+        $sourceItem = $booking->items()->sole();
+
+        $this->actingAs($this->admin)
+            ->get(route('staff.dashboard'))
+            ->assertOk()
+            ->assertSee('Gia hạn sân đang sử dụng')
+            ->assertSee($booking->booking_code)
+            ->assertSee('Gia hạn')
+            ->assertSee('extend_item='.$sourceItem->id, false);
+
+        $this->post(route('staff.bookings.extend'), [
+            'booking_item_id' => $sourceItem->id,
+            'additional_minutes' => 30,
+        ])->assertSessionHas('success');
+
+        $extension = Booking::where('parent_booking_id', $booking->id)->sole();
+        $this->assertSame($this->court1->id, (int) $extension->items()->sole()->court_id);
+        $this->assertSame('09:00:00', $extension->items()->sole()->start_time);
+        $this->assertSame('09:30:00', $extension->items()->sole()->end_time);
+    }
+
+    public function test_qs26_staff_gets_conflict_when_the_next_slot_is_booked(): void
+    {
+        $this->travelTo(Carbon::parse('2030-01-07 07:00:00'));
+        $booking = app(BookingService::class)->createBooking($this->client1, $this->venue, '2030-01-07', [
+            ['court_id' => $this->court1->id, 'start_time' => '08:00', 'end_time' => '09:00'],
+        ]);
+        $booking->update(['status' => 'checked_in']);
+        app(BookingService::class)->createBooking($this->client2, $this->venue, '2030-01-07', [
+            ['court_id' => $this->court1->id, 'start_time' => '09:00', 'end_time' => '10:00'],
+        ]);
+        $this->travelTo(Carbon::parse('2030-01-07 08:30:00'));
+        $sourceItem = $booking->items()->sole();
+
+        $this->actingAs($this->admin)->post(route('staff.bookings.extend'), [
+            'booking_item_id' => $sourceItem->id,
+            'additional_minutes' => 30,
+        ])->assertSessionHas('error', fn ($error) => str_contains($error, 'vừa có người đặt'));
+
+        $this->assertSame(2, Booking::count());
+        $this->assertDatabaseMissing('bookings', ['parent_booking_id' => $booking->id]);
+    }
+
+    public function test_staff_desk_shows_payment_button_only_for_unpaid_active_orders(): void
+    {
+        $booking = app(BookingService::class)->createWalkInBooking(
+            $this->admin,
+            $this->venue,
+            $this->court1,
+            today()->addDays(2)->toDateString(),
+            '10:00',
+            '11:00',
+            'Khách kiểm tra nút thu tiền',
+            '0900000073'
+        );
+
+        $this->actingAs($this->admin)
+            ->get(route('staff.dashboard'))
+            ->assertOk()
+            ->assertSee('Thu tiền ngay')
+            ->assertSee(route('staff.bookings.bill', $booking));
+
+        app(BookingService::class)->recordPayment($booking, $this->admin, (float) $booking->final_amount, 'cash');
+
+        $this->actingAs($this->admin)
+            ->get(route('staff.dashboard'))
+            ->assertOk()
+            ->assertDontSee('Thu tiền ngay');
+    }
+
+    public function test_staff_booking_list_shows_creation_time_newest_first(): void
+    {
+        $this->travelTo(Carbon::parse('2030-01-07 08:00:00'));
+        $service = app(BookingService::class);
+        $older = $service->createWalkInBooking($this->admin, $this->venue, $this->court1,
+            '2030-01-07', '10:00', '11:00', 'Khách cũ', '0900000074');
+        $this->travelTo(Carbon::parse('2030-01-07 08:01:00'));
+        $newer = $service->createWalkInBooking($this->admin, $this->venue, $this->court1,
+            '2030-01-07', '11:00', '12:00', 'Khách mới', '0900000075');
+
+        $this->actingAs($this->admin)
+            ->get(route('staff.dashboard'))
+            ->assertOk()
+            ->assertSeeInOrder([$newer->booking_code, $older->booking_code])
+            ->assertSee($newer->created_at->format('d/m/Y H:i'));
     }
 
     public function test_nf04_operating_day_keeps_late_slot_in_local_timezone(): void
@@ -476,6 +709,7 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.bookings.index', ['q' => '0900000023']))->assertSee($desk->booking_code)->assertDontSee($online->booking_code);
         $url = route('admin.schedule.index', ['date' => '2030-01-07', 'period' => 'week']);
         $this->get($url)->assertOk()->assertSee('Khách tại quầy')->assertSee($this->client1->name)
+            ->assertSee('Tại quầy')->assertSee('Online')
             ->assertViewHas('alerts', fn ($alerts) => $alerts->sole()->state === 'ending_soon');
         $this->travel(12)->minutes();
         $this->artisan('bookings:complete-expired')->assertSuccessful();
@@ -496,15 +730,68 @@ class GoSportCondensedFeatureTest extends TestCase
         $other->amenities()->attach($water);
         $filters = ['q' => $this->venue->name, 'date' => '2030-01-07', 'start_time' => '10:00', 'end_time' => '11:00',
             'amenities' => [$water->id], 'max_price' => 160000];
-        $this->get(route('explore', $filters))->assertOk()->assertViewHas('venues', fn ($v) => $v->count() === 1);
-        foreach ([$this->court1, $this->court2] as $booked) {
-            app(BookingService::class)->createBooking($this->client1, $this->venue, $filters['date'], [
-                ['court_id' => $booked->id, 'start_time' => '10:00', 'end_time' => '11:00'],
-            ]);
-        }
+        $this->get(route('explore', $filters))->assertOk()->assertViewHas('venues', fn ($v) => $v->count() === 1
+            && $v->sole()->courts->count() === 2);
+        app(BookingService::class)->createBooking($this->client1, $this->venue, $filters['date'], [
+            ['court_id' => $this->court1->id, 'start_time' => '10:00', 'end_time' => '11:00'],
+        ]);
+        $this->get(route('explore', $filters))->assertOk()->assertViewHas('venues', fn ($v) => $v->count() === 1
+            && $v->sole()->courts->count() === 1 && $v->sole()->courts->sole()->id === $this->court2->id);
+        app(BookingService::class)->createBooking($this->client1, $this->venue, $filters['date'], [
+            ['court_id' => $this->court2->id, 'start_time' => '10:00', 'end_time' => '11:00'],
+        ]);
         $this->get(route('explore', $filters))->assertOk()->assertViewHas('venues', fn ($v) => $v->isEmpty())
             ->assertSee('Khung giờ gần nhất cùng ngày')->assertSee('Sân lân cận')->assertSee('Cụm sân gần nhất còn trống đúng giờ');
         $this->get(route('explore', ['q' => '%']))->assertSee('Không tìm thấy cụm sân phù hợp');
+    }
+
+    public function test_kh02_filters_indoor_outdoor_and_light_parking_amenities_on_available_courts(): void
+    {
+        $this->travelTo(Carbon::parse('2030-01-07 08:00:00'));
+        $this->court1->update(['environment' => 'indoor']);
+        $this->court2->update(['environment' => 'outdoor']);
+        $lights = \App\Models\Amenity::create(['name' => 'Đèn chiếu sáng', 'icon' => 'light']);
+        $parking = \App\Models\Amenity::create(['name' => 'Bãi xe', 'icon' => 'local_parking']);
+        $this->venue->amenities()->attach([$lights->id, $parking->id]);
+
+        $filters = [
+            'date' => '2030-01-08', 'start_time' => '10:00', 'end_time' => '11:00',
+            'amenities' => [$lights->id, $parking->id],
+        ];
+        $this->get(route('explore', $filters + ['environment' => 'indoor']))
+            ->assertOk()->assertSee('Không gian sân')->assertViewHas('venues', fn ($venues) => $venues->count() === 1
+                && $venues->sole()->courts->pluck('id')->all() === [$this->court1->id]);
+        $this->get(route('explore', $filters + ['environment' => 'outdoor']))
+            ->assertOk()->assertViewHas('venues', fn ($venues) => $venues->count() === 1
+                && $venues->sole()->courts->pluck('id')->all() === [$this->court2->id]);
+    }
+
+    public function test_kh02_returns_nearest_valid_window_for_non_slot_duration_search(): void
+    {
+        $this->travelTo(Carbon::parse('2030-01-07 08:00:00'));
+        $response = $this->get(route('explore', [
+            'q' => $this->venue->name,
+            'date' => '2030-01-08',
+            'start_time' => '09:30',
+            'end_time' => '11:25',
+        ]));
+        $response->assertOk()
+            ->assertViewHas('venues', fn ($venues) => $venues->isEmpty())
+            ->assertViewHas('suggestions', fn ($suggestions) => $suggestions->isNotEmpty()
+                && $suggestions->first()['from'] === '09:00'
+                && $suggestions->first()['to'] === '11:00')
+            ->assertSee('Khung giờ gần nhất cùng ngày')
+            ->assertSee('09:00–11:00');
+        $offer = $response->viewData('suggestions')->first();
+        $this->get(route('venues.show', [
+            'slug' => $offer['venue']->slug,
+            'date' => '2030-01-08',
+            'suggest_court' => $offer['court_id'],
+            'suggest_start' => $offer['suggest_start'],
+            'suggest_end' => $offer['suggest_end'],
+        ]))->assertOk()->assertViewHas('initialSelection', fn ($selection) => count($selection) === 2
+            && $selection[0]['start_time'] === '09:00:00'
+            && $selection[1]['end_time'] === '11:00:00');
     }
 
     public function test_check_in_requires_scoped_paid_confirmed_booking_on_play_date(): void
@@ -538,22 +825,42 @@ class GoSportCondensedFeatureTest extends TestCase
 
     public function test_kh18_qs13_early_and_late_cancellation_release_slots_and_log_refund(): void
     {
-        $this->travelTo(Carbon::parse('2030-01-07 08:00:00'));
-        $this->venue->update(['cancellation_cutoff_hours' => 24, 'cancellation_refund_percentage' => 100]);
+        $this->travelTo(Carbon::parse('2030-01-07 10:00:00'));
+        $this->venue->update(['cancellation_cutoff_hours' => 12, 'cancellation_refund_percentage' => 50]);
         $service = app(BookingService::class);
-        foreach (['2030-01-07' => false, '2030-01-09' => true] as $date => $refundable) {
-            $booking = $this->checklistBooking($date);
-            $service->recordPayment($booking, $this->admin, (float) $booking->final_amount, 'cash');
+        foreach (['2030-01-07' => false, '2030-01-08' => true, '2030-01-09' => true] as $date => $refundable) {
+            $booking = $refundable ? $this->checklistBooking($date) : $service->createBooking($this->client1, $this->venue, $date, [
+                ['court_id' => $this->court1->id, 'start_time' => '11:00', 'end_time' => '12:00'],
+            ]);
+            $service->recordPayment($booking, $this->admin, 30000, 'cash');
             $this->actingAs($this->client1)->post(route('my-bookings.cancel', $booking), ['reason' => 'Thay đổi kế hoạch'])
                 ->assertSessionHas('success');
             $this->assertSame('cancelled', $booking->fresh()->status);
-            $this->assertTrue(app(CourtAvailabilityService::class)->isSlotAvailable($this->court1->id, $date, '10:00', '11:00'));
+            $item = $booking->items()->sole();
+            $this->assertTrue(app(CourtAvailabilityService::class)->isSlotAvailable($this->court1->id, $date, $item->start_time, $item->end_time));
             $refunds = \App\Models\Refund::where('booking_id', $booking->id);
             $this->assertSame($refundable ? 1 : 0, $refunds->count());
             if ($refundable) {
-                $this->assertEquals($booking->final_amount, $refunds->value('amount'));
-                $this->assertSame('processed', $refunds->value('status'));
+                $this->assertEquals(30000, $refunds->value('amount'));
+                $this->assertSame('pending', $refunds->value('status'));
+                $this->post(route('my-bookings.cancel', $booking), ['reason' => 'Gửi lại'])->assertSessionHas('error');
+                $this->assertSame(1, $refunds->count());
             }
+        }
+    }
+
+    public function test_customer_cannot_cancel_at_or_after_start(): void
+    {
+        $date = today()->addDay()->toDateString();
+        $booking = $this->checklistBooking($date);
+        app(BookingService::class)->recordPayment($booking, $this->admin, 30000, 'cash');
+        $this->travelTo(Carbon::parse($date.' 10:00:00'));
+        $this->actingAs($this->client1);
+        foreach ([0, 1] as $minutes) {
+            $this->travel($minutes)->minutes();
+            $this->post(route('my-bookings.cancel', $booking), ['reason' => 'Hủy sau giờ bắt đầu'])->assertSessionHas('error');
+            $this->assertSame('confirmed', $booking->fresh()->status);
+            $this->assertDatabaseCount('refunds', 0);
         }
     }
 
@@ -807,24 +1114,52 @@ class GoSportCondensedFeatureTest extends TestCase
 
     public function test_qs16_qt05_role_update_changes_permissions_for_two_staff_members(): void
     {
-        $cashier = Role::firstOrCreate(['name' => 'cashier'], ['display_name' => 'Thu ngân', 'permissions' => ['payment']]);
+        $frontDesk = Role::firstOrCreate(['name' => 'receptionist'], [
+            'display_name' => 'Lễ tân & Thu ngân',
+            'permissions' => ['check_in', 'walk_in', 'payment'],
+        ]);
         $staff = collect([1, 2])->map(function ($number) {
             $user = User::factory()->create(['role' => 'staff']);
             $user->staffProfile()->create(['venue_id' => $this->venue->id,
-                'employee_code' => 'TEST-'.$number, 'position' => 'cashier', 'hire_date' => today()]);
+                'employee_code' => 'TEST-'.$number, 'position' => 'receptionist', 'hire_date' => today()]);
             return $user;
         });
         foreach ($staff as $user) {
             $this->assertTrue($user->hasStaffPermission('payment'));
-            $this->assertFalse($user->hasStaffPermission('check_in'));
+            $this->assertTrue($user->hasStaffPermission('check_in'));
+            $this->assertTrue($user->hasStaffPermission('walk_in'));
         }
         $this->actingAs(User::factory()->create(['role' => 'super_admin']))
-            ->put(route('admin.role-permissions.update', $cashier), ['permissions' => ['check_in']])
+            ->put(route('admin.role-permissions.update', $frontDesk), ['permissions' => ['check_in']])
             ->assertSessionHas('success');
         foreach ($staff as $user) {
             $this->assertFalse($user->hasStaffPermission('payment'));
+            $this->assertFalse($user->hasStaffPermission('walk_in'));
             $this->assertTrue($user->hasStaffPermission('check_in'));
         }
+    }
+
+    public function test_staff_position_picker_merges_reception_and_cashier_permissions(): void
+    {
+        $user = User::factory()->create(['role' => 'staff']);
+        $profile = $user->staffProfile()->create([
+            'venue_id' => $this->venue->id,
+            'employee_code' => 'TEST-MERGED',
+            'position' => 'cashier',
+            'hire_date' => today(),
+        ]);
+
+        $this->assertSame('receptionist', $profile->normalizedPosition());
+        $this->assertTrue($user->hasStaffPermission('check_in'));
+        $this->assertTrue($user->hasStaffPermission('walk_in'));
+        $this->assertTrue($user->hasStaffPermission('payment'));
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.staff.index'))
+            ->assertOk()
+            ->assertSee('Lễ tân &amp; Thu ngân', false)
+            ->assertSee('value="receptionist"', false)
+            ->assertDontSee('value="cashier"', false);
     }
 
     public function test_qs20_qt15_maintenance_reduces_capacity_and_comparison_orders_by_revenue(): void

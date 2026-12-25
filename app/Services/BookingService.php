@@ -24,6 +24,10 @@ use Illuminate\Support\Str;
 
 class BookingService
 {
+    public const CUSTOMER_REFUND_CUTOFF_HOURS = 24;
+
+    public const CUSTOMER_REFUND_PERCENTAGE = 100;
+
     protected CourtAvailabilityService $availabilityService;
 
     protected PricingService $pricingService;
@@ -519,7 +523,12 @@ class BookingService
             }
 
             $slotStart = CourtTime::at($date, $startTime);
-            if ($allowStartAtNow ? $slotStart->lt(Carbon::now()->startOfMinute()) : $slotStart->lte(Carbon::now())) {
+            $slotEnd = CourtTime::at($date, $endTime);
+            $now = Carbon::now();
+            // Walk-in staff may book a slot that is already underway, but only
+            // while some of that slot remains. Online bookings still require a
+            // strictly future start time.
+            if ($allowStartAtNow ? $slotEnd->lte($now) : $slotStart->lte($now)) {
                 throw new Exception('Không thể chọn khung giờ đã qua.');
             }
 
@@ -652,31 +661,13 @@ class BookingService
         return $lastEnd?->isToday() && $lastEnd->gt(now());
     }
 
-    public function alternativeCourts(BookingItem $source, int $minutes): array
-    {
-        [$date, $start, $end] = $this->extensionInterval($source->booking, $source, $minutes);
-        $from = $start->format('H:i');
-        $to = $end->format('H:i');
-        $dayStart = Carbon::parse($date)->startOfDay();
-        $fromOffset = CourtTime::format((int) $dayStart->diffInMinutes($start));
-        $toOffset = CourtTime::format((int) $dayStart->diffInMinutes($end));
-        $available = fn ($id) => $this->availabilityService->isSlotAvailable($id, $date, $fromOffset, $toOffset, null, true);
-        if ($available($source->court_id)) {
-            return [];
-        }
-        $courts = $source->booking->venue->courts()->where('is_active', true)->where('id', '!=', $source->court_id)
-            ->orderBy('court_number')->get()->filter(fn ($court) => $available($court->id))->pluck('name', 'id')->all();
-
-        return $courts ? ['courts' => $courts, 'from' => $from, 'to' => $to, 'minutes' => $minutes, 'item' => $source->id] : [];
-    }
-
-    public function createExtensionBooking(User $staff, BookingItem $sourceItem, int $additionalMinutes, ?int $targetCourt = null, ?string $expectedStart = null): Booking
+    public function createExtensionBooking(User $staff, BookingItem $sourceItem, int $additionalMinutes): Booking
     {
         if (! in_array($additionalMinutes, [30, 60, 90, 120], true)) {
             throw new Exception('Thời lượng gia hạn không hợp lệ.');
         }
 
-        return DB::transaction(function () use ($staff, $sourceItem, $additionalMinutes, $targetCourt, $expectedStart) {
+        return DB::transaction(function () use ($staff, $sourceItem, $additionalMinutes) {
             $sourceBooking = Booking::with(['user', 'venue'])->whereKey($sourceItem->booking_id)->lockForUpdate()->firstOrFail();
             $lockedItem = BookingItem::whereKey($sourceItem->id)
                 ->where('booking_id', $sourceBooking->id)->lockForUpdate()->firstOrFail();
@@ -686,9 +677,6 @@ class BookingService
             }
 
             [$date, $startAt, $endAt] = $this->extensionInterval($sourceBooking, $lockedItem, $additionalMinutes);
-            if ($expectedStart && $expectedStart !== $startAt->format('H:i')) {
-                throw new Exception('Giờ gia hạn đã thay đổi. Vui lòng chọn lại.');
-            }
 
             $customerName = $sourceBooking->customer_name ?? $sourceBooking->user?->name ?? 'Khách đặt tại quầy';
             $customerPhone = $sourceBooking->customer_phone ?? $sourceBooking->user?->phone ?? 'N/A';
@@ -697,7 +685,7 @@ class BookingService
                 $sourceBooking->venue,
                 $date,
                 [[
-                    'court_id' => $targetCourt ?? $lockedItem->court_id,
+                    'court_id' => $lockedItem->court_id,
                     'start_time' => CourtTime::format((int) Carbon::parse($date)->startOfDay()->diffInMinutes($startAt)),
                     'end_time' => CourtTime::format((int) Carbon::parse($date)->startOfDay()->diffInMinutes($endAt)),
                 ]],
@@ -965,7 +953,7 @@ class BookingService
         return $this->invoiceService->issueForBooking($booking, $payment);
     }
 
-    public function cancellationPolicy(Booking $booking): array
+    public function cancellationPolicy(Booking $booking, bool $customerCancellation = false): array
     {
         $items = $booking->relationLoaded('items') ? $booking->items : $booking->items()->get();
         $startsAt = $items
@@ -977,7 +965,7 @@ class BookingService
         $defaultCutoffHours = PlatformSetting::read('booking_cancel_cutoff_hours', (int) config('booking.cancellation.cutoff_hours', 24));
         $defaultRefundPercentage = PlatformSetting::read('booking_refund_percentage', (float) config('booking.cancellation.refund_percentage', 100));
         $rules = collect();
-        if ($venue) {
+        if (! $customerCancellation && $venue) {
             $venuePolicies = $venue->relationLoaded('cancellationPolicies')
                 ? $venue->cancellationPolicies
                 : $venue->cancellationPolicies()->get();
@@ -985,6 +973,15 @@ class BookingService
                 'min_hours_before_start' => (int) $policy->min_hours_before_start,
                 'refund_percentage' => min(100, max(0, (float) $policy->refund_percentage)),
             ])->sortByDesc('min_hours_before_start')->values();
+        }
+
+        // KH25 has a fixed customer cancellation rule. Venue-configured rules
+        // continue to apply to staff/admin cancellations.
+        if ($customerCancellation) {
+            $rules = collect([[
+                'min_hours_before_start' => self::CUSTOMER_REFUND_CUTOFF_HOURS,
+                'refund_percentage' => self::CUSTOMER_REFUND_PERCENTAGE,
+            ]]);
         }
 
         // Keep the old single-rule columns and global settings as a fallback
@@ -1036,7 +1033,11 @@ class BookingService
             'hours_until_start' => max(0, $hoursUntilStart),
             'matched_rule' => $matchedRule,
             'rules' => $rules->all(),
-            'message' => $message,
+            'message' => ! $canCancel
+                ? 'Không thể hủy sau khi khung giờ đã bắt đầu.'
+                : ($refundEligible
+                    ? "Nếu hủy ngay, hệ thống sẽ tạo yêu cầu hoàn {$refundPercentage}% số tiền đã thanh toán để quản trị viên duyệt và xử lý."
+                    : "Có thể hủy, nhưng do hủy trong vòng {$cutoffHours} giờ trước giờ bắt đầu nên không được hoàn tiền."),
         ];
     }
 
@@ -1104,9 +1105,9 @@ class BookingService
     /**
      * Cancel booking, release time slot, and record status history.
      */
-    public function cancelBooking(Booking $booking, User $user, string $reason): array
+    public function cancelBooking(Booking $booking, User $user, string $reason, bool $customerCancellation = false): array
     {
-        return DB::transaction(function () use ($booking, $user, $reason) {
+        return DB::transaction(function () use ($booking, $user, $reason, $customerCancellation) {
             $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
             if ($booking->status === 'cancelled') {
                 return ['success' => false, 'message' => 'Đơn đặt sân này đã được hủy trước đó.'];
@@ -1120,7 +1121,7 @@ class BookingService
                 return ['success' => false, 'message' => 'Không tìm thấy khung giờ của đơn để xác thực việc hủy.'];
             }
 
-            $policy = $this->cancellationPolicy($booking);
+            $policy = $this->cancellationPolicy($booking->setRelation('items', $items), $customerCancellation);
             if (! $policy['can_cancel']) {
                 return ['success' => false, 'message' => $policy['message']];
             }
@@ -1171,11 +1172,13 @@ class BookingService
 
             $message = 'Đã hủy đơn đặt sân. Khung giờ đã được giải phóng.';
             if ($refundTotal > 0) {
-                $message .= ' Đã tự động cộng '.number_format($refundTotal, 0, ',', '.').' đ vào Ví GoSport theo chính sách của cụm sân.';
+                $message .= ' Yêu cầu hoàn '.number_format($refundTotal, 0, ',', '.').' đ đang chờ quản trị viên duyệt và xử lý.';
+            } elseif (! $payments->contains(fn (PaymentTransaction $payment) => $payment->status === 'succeeded' && (float) $payment->amount > 0)) {
+                $message .= ' Đơn chưa phát sinh khoản thanh toán thành công nên không có khoản hoàn tiền.';
             } elseif (! $policy['refund_eligible']) {
                 $message .= ' '.$policy['message'];
             } else {
-                $message .= ' Đơn chưa phát sinh khoản thanh toán thành công nên không có khoản hoàn tiền.';
+                $message .= ' Không phát sinh khoản hoàn tiền theo chính sách.';
             }
             if ($voucherReturned) {
                 $message .= ' Voucher đã được hoàn lại vào kho voucher của bạn.';

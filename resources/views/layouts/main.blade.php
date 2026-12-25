@@ -262,6 +262,13 @@
                 <span class="font-medium">{{ session('error') }}</span>
             </div>
         @endif
+
+        @if(session('warning'))
+            <div class="p-4 mb-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex items-center gap-3 shadow-sm" role="status">
+                <span class="material-symbols-outlined text-amber-600 text-xl">warning</span>
+                <span class="font-medium">{{ session('warning') }}</span>
+            </div>
+        @endif
     </div>
 
     <!-- Main Content Area -->

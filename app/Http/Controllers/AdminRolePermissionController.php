@@ -16,7 +16,7 @@ class AdminRolePermissionController extends Controller
     public function index()
     {
         $this->authorizeSuperAdmin();
-        $roles = Role::query()->whereIn('name', ['receptionist', 'cashier'])->orderBy('name')->get();
+        $roles = Role::query()->where('name', 'receptionist')->get();
 
         return view('admin.role-permissions', ['roles' => $roles, 'permissionLabels' => self::PERMISSIONS]);
     }
@@ -24,7 +24,7 @@ class AdminRolePermissionController extends Controller
     public function update(Request $request, Role $role)
     {
         $this->authorizeSuperAdmin();
-        abort_unless(in_array($role->name, ['receptionist', 'cashier'], true), 404);
+        abort_unless($role->name === 'receptionist', 404);
         $data = $request->validate([
             'permissions' => ['nullable', 'array'],
             'permissions.*' => ['string', 'distinct', 'in:check_in,walk_in,payment'],

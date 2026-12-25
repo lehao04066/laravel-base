@@ -42,6 +42,20 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
             if ($response->getStatusCode() === 419 && $request->isMethod('POST')
+                && $request->is('booking/submit') && ! $request->expectsJson() && $request->hasSession()) {
+                $venue = \App\Models\Venue::query()->find($request->input('venue_id'));
+
+                if ($venue) {
+                    return redirect()->route('venues.show', [
+                        'slug' => $venue->slug,
+                        'date' => $request->input('booking_date'),
+                    ], 303)->with('warning', 'Phiên đặt sân đã hết hạn. Vui lòng kiểm tra lại khung giờ còn trống rồi thử đặt lại.');
+                }
+
+                return redirect()->route('explore', [], 303)->with('warning', 'Phiên đặt sân đã hết hạn. Vui lòng chọn lại sân và khung giờ.');
+            }
+
+            if ($response->getStatusCode() === 419 && $request->isMethod('POST')
                 && $request->is('login') && ! $request->expectsJson() && $request->hasSession()) {
                 return redirect()->route('login', [], 303)->withErrors([
                     'email' => 'Phiên đăng nhập đã hết hạn. Vui lòng nhập lại thông tin để tiếp tục.',

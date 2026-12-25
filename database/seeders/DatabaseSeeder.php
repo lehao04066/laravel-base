@@ -24,23 +24,42 @@ class DatabaseSeeder extends Seeder
         $password = Hash::make('password123');
 
         // 1. Admin User
-        $admin = User::firstOrCreate(
+        $admin = User::query()->where('role', 'super_admin')->first();
+        if ($admin) {
+            $admin->update(['email' => 'lehao086222@gmail.com']);
+        } else {
+            $admin = User::firstOrCreate(
+                ['email' => 'lehao086222@gmail.com'],
+                [
+                    'name' => 'Quản Trị Viên GoSport',
+                    'phone' => '0901000001',
+                    'password' => $password,
+                    'role' => 'super_admin',
+                ]
+            );
+        }
+        $admin->update(['role' => 'super_admin']);
+
+        // Keep the demo admin login available as a second system-wide admin.
+        // firstOrCreate preserves the existing password when this seeder runs
+        // against a database that already has the account.
+        $secondarySuperAdmin = User::firstOrCreate(
             ['email' => 'admin@gosport.vn'],
             [
-                'name' => 'Quản Trị Viên GoSport',
-                'phone' => '0901000001',
+                'name' => 'GoSport Super Admin',
                 'password' => $password,
                 'role' => 'super_admin',
             ]
         );
-        $admin->update(['role' => 'super_admin']);
+        if ($secondarySuperAdmin->role !== 'super_admin') {
+            $secondarySuperAdmin->update(['role' => 'super_admin']);
+        }
 
         foreach ([
             ['name' => 'super_admin', 'display_name' => 'Quản trị viên tối cao', 'description' => 'Toàn quyền hệ thống'],
             ['name' => 'admin', 'display_name' => 'Quản lý cơ sở', 'description' => 'Quản trị cụm sân và vận hành'],
             ['name' => 'owner', 'display_name' => 'Chủ sân', 'description' => 'Xem doanh thu và tài chính các cụm được phân công'],
-            ['name' => 'receptionist', 'display_name' => 'Lễ tân', 'description' => 'Quyền thao tác lễ tân'],
-            ['name' => 'cashier', 'display_name' => 'Thu ngân', 'description' => 'Quyền thao tác thu ngân'],
+            ['name' => 'receptionist', 'display_name' => 'Lễ tân & Thu ngân', 'description' => 'Check-in, tạo đơn tại quầy, gia hạn và thu tiền'],
         ] as $roleData) {
             Role::firstOrCreate(['name' => $roleData['name']], $roleData);
         }

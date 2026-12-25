@@ -139,14 +139,17 @@ class AuthController extends Controller
             'password.confirmed' => 'Xác nhận mật khẩu không trùng khớp.',
         ]);
 
+        if ($mailError = $this->registrationMailConfigurationError()) {
+            return back()->withErrors(['email' => $mailError])->onlyInput('name', 'email', 'phone');
+        }
+
         $code = (string) random_int(100000, 999999);
-        $request->session()->forget('registration');
         try {
             Notification::route('mail', $validated['email'])->notify(new RegistrationCode($code));
         } catch (\Exception $error) {
             report($error);
 
-            return back()->withErrors(['email' => 'Không gửi được mã xác thực. Vui lòng thử lại.'])->onlyInput('name', 'email', 'phone');
+            return back()->withErrors(['email' => 'Máy chủ email từ chối gửi mã xác thực. Hãy kiểm tra tài khoản SMTP và thử lại.'])->onlyInput('name', 'email', 'phone');
         }
         $request->session()->put('registration', [
             'name' => $validated['name'],
@@ -181,6 +184,10 @@ class AuthController extends Controller
             return redirect()->route('register')->withErrors(['email' => 'Phiên đăng ký đã hết hạn. Vui lòng đăng ký lại.']);
         }
 
+        if ($mailError = $this->registrationMailConfigurationError()) {
+            return back()->withErrors(['code' => $mailError]);
+        }
+
         $code = (string) random_int(100000, 999999);
         try {
             Notification::route('mail', $pending['email'])->notify(new RegistrationCode($code));
@@ -195,6 +202,36 @@ class AuthController extends Controller
         $request->session()->put('registration', $pending);
 
         return back()->with('status', 'Đã gửi mã xác thực mới đến email của bạn.');
+    }
+
+    private function registrationMailConfigurationError(): ?string
+    {
+        if (config('mail.default') !== 'smtp') {
+            return null;
+        }
+
+        $smtp = config('mail.mailers.smtp', []);
+        $missing = [];
+        if (trim((string) ($smtp['host'] ?? '')) === '') {
+            $missing[] = 'MAIL_HOST';
+        }
+        if (trim((string) config('mail.from.address')) === '') {
+            $missing[] = 'MAIL_FROM_ADDRESS';
+        }
+        if (trim((string) ($smtp['username'] ?? '')) !== '' && trim((string) ($smtp['password'] ?? '')) === '') {
+            $missing[] = 'MAIL_PASSWORD';
+        }
+
+        if ($missing === []) {
+            return null;
+        }
+
+        $message = 'Chưa gửi được mã xác thực: cấu hình SMTP còn thiếu '.implode(', ', $missing).'.';
+        if (in_array('MAIL_PASSWORD', $missing, true) && str_contains(strtolower((string) ($smtp['host'] ?? '')), 'gmail')) {
+            $message .= ' Với Gmail, hãy dùng App Password trong MAIL_PASSWORD, không dùng mật khẩu đăng nhập Gmail.';
+        }
+
+        return $message;
     }
 
     public function verifyRegistration(Request $request)

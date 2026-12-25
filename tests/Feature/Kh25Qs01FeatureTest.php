@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\VenueComplaintSubmitted;
 use App\Models\Amenity;
 use App\Models\Booking;
 use App\Models\Court;
@@ -12,6 +13,7 @@ use App\Models\VenueComplaint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -58,6 +60,8 @@ class Kh25Qs01FeatureTest extends TestCase
 
     public function test_kh25_routes_complaint_to_correct_venue_admin_and_super_admin(): void
     {
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp.password' => 'test-app-password']);
+        Mail::fake();
         $response = $this->actingAs($this->customer)->post(route('support.store'), [
             'venue_id' => $this->venue->id,
             'category' => 'facility',
@@ -82,6 +86,10 @@ class Kh25Qs01FeatureTest extends TestCase
             'venue_complaint_id' => $complaint->id,
             'user_id' => $this->otherVenueAdmin->id,
         ]);
+        Mail::assertSent(VenueComplaintSubmitted::class, 2);
+        Mail::assertSent(VenueComplaintSubmitted::class, fn (VenueComplaintSubmitted $mail): bool => $mail->hasTo($this->venueAdmin->email));
+        Mail::assertSent(VenueComplaintSubmitted::class, fn (VenueComplaintSubmitted $mail): bool => $mail->hasTo($this->superAdmin->email));
+        Mail::assertNotSent(VenueComplaintSubmitted::class, fn (VenueComplaintSubmitted $mail): bool => $mail->hasTo($this->otherVenueAdmin->email));
 
         $this->actingAs($this->venueAdmin)
             ->get(route('admin.complaints.index'))
@@ -136,6 +144,73 @@ class Kh25Qs01FeatureTest extends TestCase
             ->get(route('support.index'))
             ->assertOk()
             ->assertSee('Cụm sân đã điều chỉnh lại góc chiếu của đèn.');
+    }
+
+    public function test_kh25_saves_assignment_but_reports_when_real_email_is_not_configured(): void
+    {
+        config(['mail.default' => 'log']);
+        Mail::fake();
+
+        $this->actingAs($this->customer)->post(route('support.store'), [
+            'venue_id' => $this->venue->id,
+            'category' => 'payment',
+            'subject' => 'Cần kiểm tra thanh toán',
+            'message' => 'Tôi cần quản trị viên kiểm tra khoản thanh toán này.',
+        ])->assertSessionHas('warning');
+
+        $this->assertDatabaseCount('venue_complaints', 1);
+        $this->assertDatabaseCount('venue_complaint_recipients', 2);
+        Mail::assertNothingSent();
+    }
+
+    public function test_kh25_complaint_from_booking_prefills_and_persists_the_owned_booking_details(): void
+    {
+        $court = Court::create([
+            'venue_id' => $this->venue->id,
+            'court_number' => 7,
+            'name' => 'Sân liên kết khiếu nại',
+            'is_active' => true,
+        ]);
+        $booking = $this->createConfirmedBooking($court, '2026-12-30', '16:00:00', '17:00:00');
+
+        $this->actingAs($this->customer)
+            ->get(route('support.index', ['booking_id' => $booking->id]))
+            ->assertOk()
+            ->assertSee('value="'.$booking->id.'"', false)
+            ->assertSee('Sân liên kết khiếu nại')
+            ->assertSee('16:00')
+            ->assertSee('17:00');
+
+        $this->post(route('support.store'), [
+            'booking_id' => $booking->id,
+            'venue_id' => $this->otherVenue->id,
+            'category' => 'other',
+            'subject' => 'Sân bị lỗi khi nhận sân',
+            'message' => 'Tôi cần hỗ trợ về tình trạng sân lúc nhận sân.',
+        ])->assertSessionHas('warning');
+
+        $this->assertDatabaseHas('venue_complaints', [
+            'booking_id' => $booking->id,
+            'venue_id' => $this->venue->id,
+            'category' => 'booking',
+        ]);
+    }
+
+    public function test_kh25_customer_cannot_prefill_another_customers_booking(): void
+    {
+        $court = Court::create([
+            'venue_id' => $this->venue->id,
+            'court_number' => 8,
+            'name' => 'Sân riêng tư',
+            'is_active' => true,
+        ]);
+        $booking = $this->createConfirmedBooking($court, '2026-12-30', '17:00:00', '18:00:00');
+        $otherCustomer = User::factory()->create(['role' => 'client', 'is_active' => true]);
+        $booking->update(['user_id' => $otherCustomer->id]);
+
+        $this->actingAs($this->customer)
+            ->get(route('support.index', ['booking_id' => $booking->id]))
+            ->assertNotFound();
     }
 
     public function test_kh25_rejects_invalid_payload_on_server(): void
@@ -243,6 +318,131 @@ class Kh25Qs01FeatureTest extends TestCase
 
         $this->assertDatabaseHas('courts', ['id' => $court->id]);
         $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'status' => 'confirmed']);
+    }
+
+    public function test_qs02_venue_admin_can_create_and_edit_court_details(): void
+    {
+        $this->actingAs($this->venueAdmin)
+            ->get(route('admin.venues.edit', $this->venue))
+            ->assertOk()
+            ->assertSee('name="environment"', false)
+            ->assertSee('value="indoor"', false)
+            ->assertSee('value="outdoor"', false);
+
+        $this->actingAs($this->venueAdmin)
+            ->post(route('admin.courts.store', $this->venue), [
+                'court_number' => 3,
+                'name' => 'Sân QS02 mới',
+                'environment' => 'indoor',
+                'surface_type' => 'Thảm PVC xanh',
+            ])
+            ->assertSessionHas('success');
+
+        $court = Court::query()->where('venue_id', $this->venue->id)->where('court_number', 3)->firstOrFail();
+        $this->assertDatabaseHas('courts', [
+            'id' => $court->id,
+            'name' => 'Sân QS02 mới',
+            'environment' => 'indoor',
+            'surface_type' => 'Thảm PVC xanh',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->venueAdmin)
+            ->put(route('admin.courts.update', $court), [
+                'court_number' => 4,
+                'name' => 'Sân QS02 đã sửa',
+                'environment' => 'outdoor',
+                'surface_type' => 'Thảm acrylic',
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('courts', [
+            'id' => $court->id,
+            'court_number' => 4,
+            'name' => 'Sân QS02 đã sửa',
+            'environment' => 'outdoor',
+            'surface_type' => 'Thảm acrylic',
+        ]);
+
+        $this->actingAs($this->venueAdmin)
+            ->post(route('admin.courts.store', $this->venue), [
+                'court_number' => 4,
+                'name' => 'Sân trùng số',
+                'environment' => 'indoor',
+                'surface_type' => 'Thảm khác',
+            ])
+            ->assertSessionHasErrors('court_number');
+        $this->assertDatabaseCount('courts', 1);
+    }
+
+    public function test_qs02_venue_admin_can_deactivate_and_reactivate_a_court(): void
+    {
+        $court = Court::create([
+            'venue_id' => $this->venue->id,
+            'court_number' => 5,
+            'name' => 'Sân bật tắt QS02',
+            'environment' => 'indoor',
+            'surface_type' => 'Thảm PVC',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->venueAdmin)
+            ->post(route('admin.courts.toggle', $court), ['reason' => 'Bảo trì thử nghiệm'])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('courts', ['id' => $court->id, 'is_active' => false]);
+        $this->assertDatabaseHas('venue_operation_plans', [
+            'court_id' => $court->id,
+            'action' => 'deactivate',
+            'status' => 'executed',
+        ]);
+
+        $this->actingAs($this->venueAdmin)
+            ->post(route('admin.courts.toggle', $court))
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('courts', ['id' => $court->id, 'is_active' => true]);
+        $this->assertDatabaseHas('venue_operation_plans', [
+            'court_id' => $court->id,
+            'action' => 'deactivate',
+            'status' => 'executed',
+        ]);
+    }
+
+    public function test_qs02_venue_admin_cannot_change_a_court_in_another_venue(): void
+    {
+        $court = Court::create([
+            'venue_id' => $this->otherVenue->id,
+            'court_number' => 6,
+            'name' => 'Sân thuộc cụm khác',
+            'environment' => 'outdoor',
+            'surface_type' => 'Thảm gốc',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->venueAdmin)
+            ->put(route('admin.courts.update', $court), [
+                'court_number' => 6,
+                'name' => 'Không được sửa',
+                'environment' => 'indoor',
+                'surface_type' => 'Không được đổi',
+            ])
+            ->assertForbidden();
+        $this->actingAs($this->venueAdmin)
+            ->post(route('admin.courts.toggle', $court), ['reason' => 'Không được ngừng'])
+            ->assertForbidden();
+        $this->actingAs($this->venueAdmin)
+            ->delete(route('admin.courts.destroy', $court), [
+                'effective_at' => now()->addMinute()->format('Y-m-d\\TH:i'),
+                'reason' => 'Không được xóa',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('courts', [
+            'id' => $court->id,
+            'name' => 'Sân thuộc cụm khác',
+            'environment' => 'outdoor',
+            'surface_type' => 'Thảm gốc',
+            'is_active' => true,
+        ]);
     }
 
     public function test_qs03_warns_when_maintenance_overlaps_an_active_booking(): void

@@ -31,9 +31,12 @@ class CourtAvailabilityService
             $endFormatted = CourtTime::normalizeEnd($startFormatted, $endFormatted);
         }
 
-        // Verify slot is in the future
+        // Online bookings must start in the future. Staff walk-ins can use an
+        // in-progress slot as long as its end time has not passed.
         $slotStartDatetime = CourtTime::at($date, $startFormatted);
-        if ($allowStartAtNow ? $slotStartDatetime->lt(Carbon::now()->startOfMinute()) : $slotStartDatetime->lte(Carbon::now())) {
+        $slotEndDatetime = CourtTime::at($date, $endFormatted);
+        $now = Carbon::now();
+        if ($allowStartAtNow ? $slotEndDatetime->lte($now) : $slotStartDatetime->lte($now)) {
             return false;
         }
 
@@ -61,8 +64,6 @@ class CourtAvailabilityService
             return false;
         }
 
-        $slotStartDatetime = CourtTime::at($date, $startFormatted);
-        $slotEndDatetime = CourtTime::at($date, $endFormatted);
         $hasMaintenance = CourtMaintenance::query()
             ->where('court_id', $courtId)
             ->whereIn('status', ['scheduled', 'in_progress'])

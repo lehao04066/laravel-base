@@ -267,7 +267,7 @@
                     <div class="mt-2 text-xs">
                         <p>
                             {{ number_format($refund->amount, 0, ',', '.') }} đ —
-                            {{ ['pending' => 'Dữ liệu cũ chờ xử lý', 'approved' => 'Dữ liệu cũ đã duyệt', 'rejected' => 'Dữ liệu cũ bị từ chối', 'processed' => 'Đã hoàn tự động'][strtolower($refund->status)] ?? $refund->status }}
+                            {{ ['pending' => 'Chờ duyệt', 'approved' => 'Đã duyệt, chờ xử lý', 'rejected' => 'Từ chối', 'processed' => 'Đã hoàn'][strtolower($refund->status)] ?? $refund->status }}
                         </p>
                         @if($refund->status === 'rejected' && $refund->rejection_reason)
                             <p class="mt-1 text-rose-700">Lý do từ chối: {{ $refund->rejection_reason }}</p>
@@ -302,17 +302,23 @@
                 &larr; Về danh sách đơn
             </a>
 
+            @php
+                $isUnpaidHold = $booking->status === 'pending_payment' && $paidAmount <= 0;
+                $cancellationMessage = $paidAmount <= 0 && $cancellationPolicy['can_cancel']
+                    ? 'Đơn chưa thanh toán. Không có khoản tiền cần hoàn.'
+                    : $cancellationPolicy['message'];
+            @endphp
             <div class="flex items-center gap-2">
-                @if(in_array($booking->status, ['pending_payment', 'confirmed'], true))
+                @if(! $holdExpired && in_array($booking->status, ['pending_payment', 'confirmed'], true))
                     <div class="mr-2 rounded-xl border px-4 py-2 text-xs {{ $cancellationPolicy['refund_eligible'] ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : ($cancellationPolicy['can_cancel'] ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-rose-200 bg-rose-50 text-rose-800') }}">
-                        <strong class="block">Điều kiện hủy &amp; hoàn tiền</strong>
-                        <span>{{ $cancellationPolicy['message'] }}</span>
+                        <strong class="block">{{ $isUnpaidHold ? 'Bỏ giữ chỗ' : 'Điều kiện hủy và hoàn tiền' }}</strong>
+                        <span>{{ $cancellationMessage }}</span>
                     </div>
                 @endif
 
-                @if($cancellationPolicy['can_cancel'] && in_array($booking->status, ['pending_payment', 'confirmed'], true))
+                @if(! $holdExpired && $cancellationPolicy['can_cancel'] && in_array($booking->status, ['pending_payment', 'confirmed'], true))
                     <button type="button" onclick="openCancelPolicyModal()" class="px-5 py-2.5 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold rounded-xl border border-rose-200 transition">
-                        Hủy Đơn Đặt Sân
+                        {{ $isUnpaidHold ? 'Bỏ giữ chỗ' : 'Hủy đơn đặt sân' }}
                     </button>
                 @endif
 
@@ -358,7 +364,7 @@
             @endif
         </div>
 
-        <p class="mt-4 text-sm text-slate-600">Sau khi xác nhận, đơn sẽ chuyển sang trạng thái đã hủy, khung giờ được trả lại và khoản hoàn theo chính sách sẽ tự cộng vào Ví GoSport của bạn.</p>
+        <p class="mt-4 text-sm text-slate-600">Sau khi xác nhận, đơn sẽ chuyển sang trạng thái đã hủy và khung giờ được trả lại. Nếu đủ điều kiện, yêu cầu hoàn tiền sẽ được gửi đến quản trị viên để duyệt và xử lý.</p>
 
         <form method="POST" action="{{ route('my-bookings.cancel', $booking->booking_code) }}" class="mt-6 flex justify-end gap-2">
             @csrf

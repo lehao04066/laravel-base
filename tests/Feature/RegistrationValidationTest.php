@@ -47,6 +47,25 @@ class RegistrationValidationTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_registration_shows_actionable_error_when_gmail_smtp_password_is_missing(): void
+    {
+        Notification::fake();
+        config([
+            'mail.default' => 'smtp',
+            'mail.mailers.smtp.host' => 'smtp.gmail.com',
+            'mail.mailers.smtp.username' => 'sender@example.com',
+            'mail.mailers.smtp.password' => '',
+            'mail.from.address' => 'sender@example.com',
+        ]);
+
+        $this->post(route('register'), $this->registration())
+            ->assertSessionHasErrors(['email' => 'Chưa gửi được mã xác thực: cấu hình SMTP còn thiếu MAIL_PASSWORD. Với Gmail, hãy dùng App Password trong MAIL_PASSWORD, không dùng mật khẩu đăng nhập Gmail.']);
+
+        Notification::assertNothingSent();
+        $this->assertNull(session('registration'));
+        $this->assertDatabaseMissing('users', ['email' => 'customer@example.com']);
+    }
+
     public function test_otp_is_required_and_consumed_after_verification(): void
     {
         Notification::fake();

@@ -103,6 +103,10 @@
                 <span class="material-symbols-outlined text-base">calendar_view_week</span>
                 <span>Lịch Sân &amp; Cảnh Báo</span>
             </a>
+            <a href="{{ route('staff.dashboard') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('staff.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-base">point_of_sale</span>
+                <span>Quầy Đặt Sân Nhanh</span>
+            </a>
             <a href="{{ route('admin.products.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.products.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
                 <span class="material-symbols-outlined text-base">inventory_2</span>
                 <span>Dịch Vụ &amp; Kho</span>
