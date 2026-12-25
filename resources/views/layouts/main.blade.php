@@ -24,6 +24,13 @@
             vertical-align: middle;
             line-height: 1;
         }
+        .notification-menu-scroll {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        .notification-menu-scroll::-webkit-scrollbar {
+            display: none;
+        }
     </style>
     @stack('styles')
 </head>
@@ -60,7 +67,6 @@
                             <a href="{{ route('about') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('about') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Giới Thiệu</a>
                             <a href="{{ route('faq') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('faq') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">FAQ</a>
                             <a href="{{ route('matchmaking') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('matchmaking*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Ghép Kèo</a>
-                            <a href="{{ route('match-history.index') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('match-history.*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Lịch Sử Trận Đấu</a>
                             <a href="{{ route('my-bookings') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('my-bookings*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Đơn Đặt Của Tôi</a>
                             <a href="{{ route('support.index') }}" class="px-3 py-2 rounded-lg {{ request()->routeIs('support.*') ? 'text-blue-600 bg-blue-50 font-bold' : 'hover:text-blue-600 hover:bg-blue-50/50' }} transition">Hỗ Trợ</a>
                         @endauth
@@ -70,12 +76,62 @@
                 <!-- Right Actions -->
                 <div class="flex items-center gap-3">
                     @auth
+                        @php
+                            $headerNotificationQuery = Auth::user()->visibleNotifications();
+                            $headerUnreadCount = (clone $headerNotificationQuery)->whereNull('read_at')->count();
+                            $headerNotifications = (clone $headerNotificationQuery)->latest()->limit(12)->get();
+                        @endphp
+
                         @if(Auth::user()->isAdmin())
                             <a href="{{ route('admin.dashboard') }}" class="hidden sm:inline-flex items-center gap-1 px-2 xl:px-2.5 2xl:px-3.5 py-2 rounded-xl text-[10px] 2xl:text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm shadow-indigo-500/20 transition">
                                 <span class="material-symbols-outlined text-base">admin_panel_settings</span>
                                 <span>Khu Vực Quản Trị</span>
                             </a>
                         @endif
+
+                        <!-- Notification Bell -->
+                        <div class="relative" x-data="{ open: false }" @keydown.escape.window="open = false">
+                            <button type="button" @click="open = !open" :aria-expanded="open" aria-controls="customer-notification-menu" aria-label="Thông báo"
+                                    class="relative flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                                <span class="material-symbols-outlined text-[23px]">notifications</span>
+                                @if($headerUnreadCount > 0)
+                                    <span class="absolute right-0 top-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+                                        {{ $headerUnreadCount > 99 ? '99+' : $headerUnreadCount }}
+                                    </span>
+                                @endif
+                            </button>
+
+                            <div id="customer-notification-menu" x-cloak x-show="open" @click.outside="open = false" x-transition
+                                 class="absolute right-0 z-[60] mt-2 w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                                <div class="flex items-center justify-between border-b border-slate-100 px-3 py-2.5">
+                                    <div>
+                                        <h2 class="text-xs font-bold text-slate-900">Thông báo</h2>
+                                        <p class="text-[10px] text-slate-500">{{ $headerUnreadCount }} chưa đọc</p>
+                                    </div>
+                                    <a href="{{ route('inbox') }}" class="text-[11px] font-bold text-blue-700 hover:underline">Xem tất cả</a>
+                                </div>
+                                <div class="notification-menu-scroll max-h-40 divide-y divide-slate-100 overflow-y-auto overscroll-contain">
+                                    @forelse($headerNotifications as $notification)
+                                        <div class="px-3 py-2 {{ $notification->read_at ? 'bg-white' : 'bg-blue-50/70' }}">
+                                            @if(($notification->data['event'] ?? null) === 'booking_confirmed' && !empty($notification->data['booking_id']))
+                                                <form method="POST" action="{{ route('inbox.open', $notification->id) }}">
+                                                    @csrf
+                                                    <button type="submit" class="block w-full text-left">
+                                                        <span class="line-clamp-2 block text-[11px] leading-snug {{ $notification->read_at ? 'font-medium text-slate-700' : 'font-bold text-slate-900' }}">{{ $notification->data['message'] ?? 'Bạn có thông báo mới.' }}</span>
+                                                        <span class="mt-0.5 block text-[10px] font-semibold text-blue-700">Xem đơn đặt sân</span>
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <p class="line-clamp-2 text-[11px] leading-snug {{ $notification->read_at ? 'font-medium text-slate-700' : 'font-bold text-slate-900' }}">{{ $notification->data['message'] ?? 'Bạn có thông báo mới.' }}</p>
+                                            @endif
+                                            <time datetime="{{ $notification->created_at->toIso8601String() }}" class="mt-0.5 block text-[9px] text-slate-500">{{ $notification->created_at->diffForHumans() }}</time>
+                                        </div>
+                                    @empty
+                                        <p class="px-3 py-6 text-center text-xs text-slate-500">Bạn chưa có thông báo.</p>
+                                    @endforelse
+                                </div>
+                            </div>
+                        </div>
 
                         <!-- User Profile Menu -->
                         <div class="relative" x-data="{ open: false }">
@@ -123,7 +179,6 @@
                                 </div>
 
                                 <div class="border-t border-slate-100 pt-1">
-                                    <a class="block px-4 py-2" href="{{ route('inbox') }}">Thông báo ({{ auth()->user()->visibleNotifications()->whereNull('read_at')->count() }} chưa đọc)</a>
                                     <form method="POST" action="{{ route('logout') }}">
                                         @csrf
                                         <button type="submit" class="w-full flex items-center gap-3 px-4 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 transition text-left">
@@ -161,7 +216,6 @@
                 @endguest
                 <a href="{{ route('promotions.index') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Ưu Đãi & Voucher</a>
                 @auth
-                    <a href="{{ route('inbox') }}" class="block px-3 py-2">Thông báo ({{ auth()->user()->visibleNotifications()->whereNull('read_at')->count() }} chưa đọc)</a>
                     <a href="{{ route('hub') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Cẩm Nang</a>
                     <a href="{{ route('about') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">Giới Thiệu</a>
                     <a href="{{ route('faq') }}" class="block px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">FAQ</a>

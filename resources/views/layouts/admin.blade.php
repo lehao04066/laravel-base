@@ -23,6 +23,13 @@
             vertical-align: middle;
             line-height: 1;
         }
+        .admin-scrollbar-hidden {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        .admin-scrollbar-hidden::-webkit-scrollbar {
+            display: none;
+        }
     </style>
     @stack('styles')
 </head>
@@ -63,7 +70,7 @@
         </div>
 
         <!-- Navigation Menu -->
-        <div class="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+        <div class="admin-scrollbar-hidden flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
             <div class="px-3 pb-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Tổng Quan</div>
             
             <!-- Dashboard Link -->
@@ -231,11 +238,13 @@
                             <b class="text-sm">Thông báo</b>
                             <button type="button" @click="markRead()" class="text-xs font-bold text-blue-600">Đánh dấu đã đọc</button>
                         </div>
-                        <template x-for="item in items" :key="item.id">
-                            <a :href="item.booking_id ? '{{ url('admin/bookings') }}/' + item.booking_id : '#'" class="block rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50" :class="item.read ? 'text-slate-500' : 'font-bold text-slate-900'">
-                                <span x-text="item.message"></span> <span class="text-slate-400" x-text="'· ' + item.time"></span>
-                            </a>
-                        </template>
+                        <div class="admin-scrollbar-hidden max-h-40 overflow-y-auto overscroll-contain">
+                            <template x-for="item in items" :key="item.id">
+                                <a :href="item.booking_id ? '{{ url('admin/bookings') }}/' + item.booking_id : '#'" class="block rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50" :class="item.read ? 'text-slate-500' : 'font-bold text-slate-900'">
+                                    <span x-text="item.message"></span> <span class="text-slate-400" x-text="'· ' + item.time"></span>
+                                </a>
+                            </template>
+                        </div>
                         <p x-show="items.length === 0" class="text-xs text-slate-400">Chưa có thông báo.</p>
                     </div>
                 </div>
@@ -252,7 +261,7 @@
         </header>
 
         <!-- Main Body Area -->
-        <main class="flex-1 p-4 sm:p-8 overflow-y-auto">
+        <main class="admin-scrollbar-hidden flex-1 p-4 sm:p-8 overflow-y-auto">
             @if(session('success'))
                 <div class="p-4 mb-6 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-3 shadow-sm">
                     <span class="material-symbols-outlined text-emerald-600 text-xl">check_circle</span>

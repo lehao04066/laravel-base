@@ -126,6 +126,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/my-bookings/{id}/vnpay', [VnpayController::class, 'create'])->name('my-bookings.vnpay');
     Route::get('/my-bookings', [CustomerBookingController::class, 'index'])->name('my-bookings');
     Route::get('/my-bookings/list', [CustomerBookingController::class, 'index'])->name('my-bookings.index');
+    Route::get('/my-bookings/{id}/reschedule', [CustomerBookingController::class, 'rescheduleForm'])->name('my-bookings.reschedule');
+    Route::get('/my-bookings/{id}/reschedule/availability', [CustomerBookingController::class, 'rescheduleOptions'])->name('my-bookings.reschedule-options');
+    Route::post('/my-bookings/{id}/reschedule', [CustomerBookingController::class, 'reschedule'])->name('my-bookings.reschedule.store');
     Route::get('/my-bookings/{id}/invoice', [CustomerBookingController::class, 'invoice'])->name('my-bookings.invoice');
     Route::get('/my-bookings/{id}', [CustomerBookingController::class, 'show'])->name('my-bookings.show');
     Route::get('/my-bookings/{id}/qr', [CustomerBookingController::class, 'qr'])->name('my-bookings.qr');
@@ -209,6 +212,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     // Bookings Management (Quản lý đơn đặt sân)
     Route::get('/bookings', [AdminBookingController::class, 'index'])->name('bookings.index');
     Route::get('/bookings/{id}', [AdminBookingController::class, 'show'])->name('bookings.show');
+    Route::get('/bookings/{id}/reschedule/availability', [AdminBookingController::class, 'rescheduleOptions'])->name('bookings.reschedule-options');
     Route::post('/bookings/{id}/cancel', [AdminBookingController::class, 'cancel'])->name('bookings.cancel');
     Route::post('/bookings/{id}/confirm-payment', [AdminBookingController::class, 'confirmPayment'])->name('bookings.confirm-payment');
     Route::post('/bookings/{id}/check-in', [AdminBookingController::class, 'checkIn'])->name('bookings.check-in');

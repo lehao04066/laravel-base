@@ -100,6 +100,28 @@ class AdminBookingController extends Controller
         return view('admin.bookings.show', compact('booking', 'courts', 'outstanding'));
     }
 
+    public function rescheduleOptions(Request $request, int $id)
+    {
+        $booking = Booking::with('items')->findOrFail($id);
+        $this->authorizeVenue((int) $booking->venue_id);
+
+        $data = $request->validate([
+            'date' => ['required', 'date', 'after_or_equal:today'],
+        ], [
+            'date.required' => 'Vui lòng chọn ngày muốn đổi.',
+            'date.date' => 'Ngày muốn đổi không hợp lệ.',
+            'date.after_or_equal' => 'Không thể chọn ngày trong quá khứ.',
+        ]);
+
+        if (! in_array($booking->status, ['pending_payment', 'confirmed'], true) || $booking->items->count() !== 1) {
+            return response()->json(['message' => 'Đơn này không còn đủ điều kiện đổi lịch.'], 422);
+        }
+
+        return response()->json([
+            'options' => $this->bookingService->availableRescheduleSlots($booking, $data['date']),
+        ]);
+    }
+
     public function reschedule(Request $request, int $id, BookingNotifier $notifier)
     {
         $booking = Booking::findOrFail($id);
@@ -109,9 +131,11 @@ class AdminBookingController extends Controller
             'court_id' => ['required', 'integer'],
             'booking_date' => ['required', 'date', 'after_or_equal:today'],
             'start_time' => ['required', 'date_format:H:i'],
-            'admin_note' => ['nullable', 'string', 'max:1000'],
+            'admin_note' => ['required', 'string', 'max:1000'],
         ], [
             'booking_date.after_or_equal' => 'Không thể đổi sang ngày trong quá khứ.',
+            'admin_note.required' => 'Vui lòng ghi lý do đổi lịch để gửi cho khách.',
+            'admin_note.max' => 'Lý do đổi lịch không được vượt quá 1.000 ký tự.',
         ]);
 
         $oldItem = $booking->items()->with('court')->first();
@@ -152,7 +176,8 @@ class AdminBookingController extends Controller
             .number_format(abs($difference), 0, ',', '.').' đ. Còn phải trả '
             .number_format($booking->outstandingAmount(), 0, ',', '.').' đ.';
         $notifier->toCustomer($booking, 'booking_rescheduled', "Đơn {$booking->booking_code} đã được đổi sang {$item->court->name}, "
-            .substr($item->start_time, 0, 5).'-'.substr($item->end_time, 0, 5).' ngày '.$booking->booking_date->format('d/m/Y').'.'.$priceNotice);
+            .substr($item->start_time, 0, 5).'-'.substr($item->end_time, 0, 5).' ngày '.$booking->booking_date->format('d/m/Y').'. '
+            .'Lý do: '.$data['admin_note'].'.'.$priceNotice);
 
         return back()->with('success', 'Đã đổi lịch và gửi thông báo cho khách.'.$priceNotice);
     }

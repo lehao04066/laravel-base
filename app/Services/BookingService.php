@@ -717,12 +717,68 @@ class BookingService
         });
     }
 
-    /**
-     * QTV sân đổi đơn sang sân/ngày/giờ khác, giữ nguyên thời lượng và số tiền.
-     */
-    public function reschedule(Booking $booking, User $admin, int $courtId, string $date, string $startTime, ?string $note = null): Booking
+    /** List available courts and starts for this booking's fixed duration. */
+    public function availableRescheduleSlots(Booking $booking, string $date): array
     {
-        return DB::transaction(function () use ($booking, $admin, $courtId, $date, $startTime, $note) {
+        $booking->loadMissing(['items', 'venue']);
+        $item = $booking->items->first();
+        if ($booking->items->count() !== 1 || ! $item || (int) $item->duration_minutes < 1) {
+            return [];
+        }
+
+        $duration = (int) $item->duration_minutes;
+        $options = [];
+        $courts = Court::query()
+            ->where('venue_id', $booking->venue_id)
+            ->where('is_active', true)
+            ->orderBy('court_number')
+            ->get();
+
+        foreach ($courts as $court) {
+            foreach ($this->availabilityService->getCourtSlots($court, $date) as $slot) {
+                $startTime = (string) $slot['start_time'];
+                $endTime = CourtTime::format(CourtTime::minutes($startTime) + $duration);
+
+                // Exclude this booking while checking so its existing slot can
+                // remain selectable, but reject every other booking/hold and maintenance window.
+                if (! $this->availabilityService->isSlotAvailable(
+                    (int) $court->id,
+                    $date,
+                    $startTime,
+                    $endTime,
+                    (int) $booking->id
+                )) {
+                    continue;
+                }
+
+                $pricing = $this->pricingService->calculateSlotPrice($court, $date, $startTime, $endTime);
+                $options[] = [
+                    'court_id' => (int) $court->id,
+                    'court_name' => $court->name,
+                    'start_time' => $startTime,
+                    'end_time' => $endTime,
+                    'display_time' => CourtTime::display($startTime).' - '.CourtTime::display($endTime),
+                    'price' => (float) $pricing['amount'],
+                    'formatted_price' => number_format((float) $pricing['amount'], 0, ',', '.').' đ',
+                ];
+            }
+        }
+
+        return $options;
+    }
+
+    public function reschedule(
+        Booking $booking,
+        User $actor,
+        int $courtId,
+        string $date,
+        string $startTime,
+        ?string $note = null,
+        string $actorLabel = 'QTV sân',
+        bool $writeAdminNote = true
+    ): Booking
+    {
+        return DB::transaction(function () use ($booking, $actor, $courtId, $date, $startTime, $note, $actorLabel, $writeAdminNote) {
             $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
             if (! in_array($booking->status, ['pending_payment', 'confirmed'], true)) {
                 throw new Exception('Chỉ đổi được đơn đang chờ thanh toán hoặc đã xác nhận.');
@@ -764,13 +820,13 @@ class BookingService
             ]);
             $booking->update([
                 'booking_date' => $date,
-                'admin_note' => $note ?? $booking->admin_note,
+                'admin_note' => $writeAdminNote ? ($note ?? $booking->admin_note) : $booking->admin_note,
             ]);
             $booking->statusHistories()->create([
                 'old_status' => $booking->status,
                 'new_status' => $booking->status,
-                'changed_by_user_id' => $admin->id,
-                'reason' => "Đổi lịch từ {$oldSlot} sang {$court->name} {$start->format('d/m/Y H:i')}-".CourtTime::display($endTime).($note ? " | {$note}" : ''),
+                'changed_by_user_id' => $actor->id,
+                'reason' => "Đổi lịch bởi {$actorLabel} từ {$oldSlot} sang {$court->name} {$start->format('d/m/Y H:i')}-".CourtTime::display($endTime).($note ? " | {$note}" : ''),
             ]);
 
             return $booking->fresh(['items.court', 'user', 'venue']);
