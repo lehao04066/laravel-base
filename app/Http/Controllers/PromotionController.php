@@ -18,14 +18,22 @@ class PromotionController extends Controller
             ->whereColumn('used_count', '<', 'usage_limit')
             ->orderBy('end_date')
             ->get();
+        $savedVoucherIds = auth()->check()
+            ? auth()->user()->savedVouchers()->pluck('vouchers.id')->map(fn ($id) => (int) $id)->all()
+            : [];
 
-        return view('customer.promotions', compact('vouchers'));
+        return view('customer.promotions', compact('vouchers', 'savedVoucherIds'));
     }
 
     public function saveVoucher(int $id): RedirectResponse
     {
         $voucher = Voucher::where('is_active', true)->findOrFail($id);
-        request()->user()->savedVouchers()->syncWithoutDetaching([
+        $user = request()->user();
+        if ($user->savedVouchers()->where('vouchers.id', $voucher->id)->exists()) {
+            return back()->with('info', "Mã {$voucher->code} đã có trong ví ưu đãi của bạn.");
+        }
+
+        $user->savedVouchers()->syncWithoutDetaching([
             $voucher->id => ['saved_at' => now()],
         ]);
 

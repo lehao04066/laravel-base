@@ -108,7 +108,7 @@
             <div class="flex flex-wrap items-center gap-2">
                 @if($booking->status === 'confirmed' && $booking->payment_status === 'paid')
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đã xác nhận
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đã thanh toán
                     </span>
                 @elseif($booking->status === 'confirmed')
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200">
@@ -132,7 +132,7 @@
                     {{ ['wallet' => 'Ví GoSport', 'vietqr' => 'VietQR', 'cash' => 'Tiền mặt', 'vnpay' => 'VNPay', 'pay_at_venue' => 'Thanh toán tại sân'][$booking->payment_method] ?? $booking->payment_method }}
                 </span>
                 <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
-                    {{ $booking->status === 'cancelled' ? 'Đã hủy' : ($booking->payment_status === 'paid' ? 'Đã thanh toán đủ' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa thanh toán')) }}
+                    {{ $booking->status === 'cancelled' ? 'Đã hủy' : ($booking->payment_status === 'paid' ? 'Đã thanh toán' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa thanh toán')) }}
                 </span>
             </div>
         </div>
@@ -281,7 +281,7 @@
                 <span>Lịch Sử Thay Đổi Trạng Thái Đơn</span>
             </h3>
 
-            <div class="space-y-3">
+            <div class="max-h-80 space-y-3 overflow-y-auto overscroll-contain pr-2">
                 @forelse($booking->statusHistories->sortByDesc('created_at') as $h)
                     <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-xs flex items-center justify-between">
                         <div>

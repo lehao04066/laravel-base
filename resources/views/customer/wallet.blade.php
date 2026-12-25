@@ -108,7 +108,11 @@
                     <div class="min-w-0">
                         <div class="flex items-center gap-2">
                             <span class="font-mono text-sm font-bold text-slate-900">{{ $voucher->code }}</span>
-                            <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Đã lưu</span>
+                            @if($voucher->redemptions->isNotEmpty())
+                                <span class="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">Đã dùng</span>
+                            @else
+                                <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Đã lưu</span>
+                            @endif
                         </div>
                         <p class="mt-1 truncate text-xs text-slate-500">{{ $voucher->title }}</p>
                         <p class="mt-1 text-[11px] text-slate-400">HSD: {{ $voucher->end_date->format('d/m/Y') }}</p>

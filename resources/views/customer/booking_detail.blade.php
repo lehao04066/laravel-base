@@ -35,9 +35,11 @@
                     </a>
                 @endif
                 @if($booking->status === 'confirmed')
-                    <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                        ĐÃ XÁC NHẬN
-                    </span>
+                    @if($booking->payment_status === 'paid')
+                        <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">ĐÃ THANH TOÁN</span>
+                    @else
+                        <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">CHƯA XÁC NHẬN</span>
+                    @endif
                 @elseif($booking->status === 'cancelled')
                     <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">
                         ĐÃ HỦY
@@ -58,7 +60,7 @@
                     </span>
                 @endif
                 <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
-                    {{ ['vnpay' => 'VNPAY', 'wallet' => 'VÍ GOSPORT', 'vietqr' => 'VIETQR', 'cash' => 'TIỀN MẶT'][$booking->payment_method] ?? 'THANH TOÁN TẠI SÂN' }}
+                    {{ ['vnpay' => 'VNPAY', 'wallet' => 'VÍ GOSPORT', 'vietqr' => 'VIETQR', 'cash' => 'TIỀN MẶT TẠI SÂN', 'pay_at_venue' => 'THANH TOÁN TẠI SÂN'][$booking->payment_method] ?? 'THANH TOÁN TẠI SÂN' }}
                 </span>
             </div>
         </div>
@@ -122,7 +124,7 @@
             </div>
             <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 text-xs font-medium text-slate-200">
                 <span class="material-symbols-outlined text-sm text-emerald-400">check_circle</span>
-                <span>Trạng thái: {{ $booking->status === 'pending_payment' && $holdExpired ? 'Hết hạn thanh toán, sân đã mở lại' : ($booking->status === 'pending_payment' ? 'Đang giữ sân, chờ thanh toán' : ($booking->status === 'confirmed' ? 'Đã xác nhận giữ chỗ' : ($booking->status === 'cancelled' ? 'Đơn đã hủy' : ($booking->status === 'expired' ? 'Hết hạn thanh toán, sân đã mở lại' : ($booking->status === 'checked_in' ? 'Đã check-in' : ($booking->status === 'completed' ? 'Đã hoàn thành' : $booking->status)))))) }}</span>
+                <span>Trạng thái: {{ $booking->status === 'pending_payment' && $holdExpired ? 'Hết hạn thanh toán, sân đã mở lại' : ($booking->status === 'pending_payment' ? 'Đang giữ sân, chờ thanh toán' : ($booking->status === 'confirmed' ? ($booking->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa xác nhận') : ($booking->status === 'cancelled' ? 'Đơn đã hủy' : ($booking->status === 'expired' ? 'Hết hạn thanh toán, sân đã mở lại' : ($booking->status === 'checked_in' ? 'Đã check-in' : ($booking->status === 'completed' ? 'Đã hoàn thành' : $booking->status)))))) }}</span>
             </div>
         </div>
 
@@ -168,12 +170,12 @@
         <div class="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
             <div class="flex justify-between">
                 <span class="text-slate-500">Hình thức thanh toán:</span>
-                <span class="font-bold text-slate-800">{{ ['vnpay' => 'VNPay', 'wallet' => 'Ví GoSport', 'vietqr' => 'VietQR', 'cash' => 'Tiền mặt tại sân'][$booking->payment_method] ?? 'Thanh toán tại sân khi nhận sân' }}</span>
+                <span class="font-bold text-slate-800">{{ ['vnpay' => 'VNPay', 'wallet' => 'Ví GoSport', 'vietqr' => 'VietQR', 'cash' => 'Tiền mặt tại sân', 'pay_at_venue' => 'Thanh toán tại sân khi nhận sân'][$booking->payment_method] ?? 'Thanh toán tại sân khi nhận sân' }}</span>
             </div>
             <div class="flex justify-between">
                 <span class="text-slate-500">Trạng thái thanh toán:</span>
                 <span class="font-bold {{ $booking->payment_status === 'paid' ? 'text-emerald-600' : 'text-amber-600' }}">
-                    {{ $booking->status === 'cancelled' && $refundedAmount > 0 ? 'Đã hoàn vào Ví GoSport' : ($booking->payment_status === 'paid' ? 'Đã thanh toán đủ' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa thanh toán')) }}
+                    {{ $booking->status === 'cancelled' && $refundedAmount > 0 ? 'Đã hoàn vào Ví GoSport' : ($booking->payment_status === 'paid' ? 'Đã thanh toán' : ($booking->payment_status === 'partially_paid' ? 'Đã thanh toán một phần' : 'Chưa thanh toán')) }}
                 </span>
             </div>
             @if($booking->status === 'cancelled' && $refundedAmount > 0)
@@ -281,7 +283,7 @@
         @if($booking->statusHistories->isNotEmpty())
             <div class="pt-4 border-t border-slate-100">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Lịch sử trạng thái đơn:</h4>
-                <div class="space-y-1.5">
+                <div class="max-h-64 space-y-1.5 overflow-y-auto overscroll-contain pr-2">
                     @foreach($booking->statusHistories->sortByDesc('created_at') as $h)
                         <div class="text-xs text-slate-600 flex items-center justify-between p-2 rounded-lg bg-slate-50">
                             <span>

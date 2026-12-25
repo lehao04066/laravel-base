@@ -268,7 +268,7 @@
                             <td class="py-3.5 px-6">
                                 @if($b->status === 'confirmed')
                                     <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Đã xác nhận
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> {{ $b->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa xác nhận' }}
                                     </span>
                                 @elseif($b->status === 'cancelled')
                                     <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">

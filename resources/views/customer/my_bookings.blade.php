@@ -32,7 +32,7 @@
     <!-- Filter Tabs -->
     <div class="flex items-center gap-2 border-b border-slate-200 pb-4 mb-8 overflow-x-auto">
         <a href="{{ route('my-bookings', ['tab' => 'upcoming']) }}" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 shrink-0 {{ $tab === 'upcoming' ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100' }}">
-            <span>Sắp Diễn Ra (Đã Xác Nhận)</span>
+            <span>Sắp diễn ra</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] {{ $tab === 'upcoming' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">{{ $upcomingCount }}</span>
         </a>
 
@@ -63,6 +63,13 @@
                     $estimatedRefund = $cancellationPolicy['refund_eligible']
                         ? round((float) $booking->paid_amount * (float) $cancellationPolicy['refund_percentage'] / 100, 0)
                         : 0;
+                    $paymentMethodLabels = [
+                        'wallet' => 'Ví GoSport',
+                        'vnpay' => 'VNPay',
+                        'vietqr' => 'VietQR',
+                        'cash' => 'Tiền mặt tại sân',
+                        'pay_at_venue' => 'Thanh toán tại sân khi nhận sân',
+                    ];
                 @endphp
                 <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-md hover:shadow-lg transition">
                     <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
@@ -74,7 +81,11 @@
                                 <div class="flex items-center gap-2">
                                     <span class="font-headline font-bold text-lg text-slate-900">{{ $booking->venue->name ?? 'Cụm sân' }}</span>
                                     @if($booking->status === 'confirmed')
-                                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Đã Xác Nhận</span>
+                                        @if($booking->payment_status === 'paid')
+                                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Đã thanh toán</span>
+                                        @else
+                                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Chưa xác nhận</span>
+                                        @endif
                                     @elseif($booking->status === 'cancelled')
                                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">Đã Hủy</span>
                                     @elseif($booking->status === 'expired')
@@ -151,7 +162,7 @@
                     <!-- Actions -->
                     <div class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
                         <div class="text-xs text-slate-500">
-                            Hình thức: <span class="font-semibold text-slate-700">Thanh toán tại sân khi nhận sân</span>
+                            Hình thức: <span class="font-semibold text-slate-700">{{ $paymentMethodLabels[$booking->payment_method] ?? 'Thanh toán tại sân khi nhận sân' }}</span>
                         </div>
 
                         <div class="flex items-center gap-4 text-xs">

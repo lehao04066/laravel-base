@@ -141,7 +141,9 @@ class CourtBookingController extends Controller
                 ->whereDate('vouchers.start_date', '<=', now())
                 ->whereDate('vouchers.end_date', '>=', now())
                 ->whereColumn('vouchers.used_count', '<', 'vouchers.usage_limit')
-                ->whereDoesntHave('redemptions', fn ($query) => $query->where('user_id', Auth::id()))
+                ->whereDoesntHave('redemptions', fn ($query) => $query
+                    ->where('user_id', Auth::id())
+                    ->whereNull('released_at'))
                 ->orderBy('vouchers.end_date')
                 ->get()
             : collect();

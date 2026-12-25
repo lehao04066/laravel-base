@@ -59,13 +59,20 @@
                         </div>
 
                         @auth
-                            <form method="POST" action="{{ route('promotions.save', $voucher->id) }}" class="relative z-10">
-                                @csrf
-                                <button type="submit" class="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white shadow-md transition hover:bg-slate-800">
-                                    <span class="material-symbols-outlined text-base">content_copy</span>
-                                    Lưu mã vào ví ưu đãi
+                            @if(in_array((int) $voucher->id, $savedVoucherIds, true))
+                                <button type="button" disabled class="relative z-10 flex w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-xl bg-emerald-50 py-2.5 text-xs font-bold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                                    <span class="material-symbols-outlined text-base">check_circle</span>
+                                    Đã lưu trong ví ưu đãi
                                 </button>
-                            </form>
+                            @else
+                                <form method="POST" action="{{ route('promotions.save', $voucher->id) }}" class="relative z-10">
+                                    @csrf
+                                    <button type="submit" class="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white shadow-md transition hover:bg-slate-800">
+                                        <span class="material-symbols-outlined text-base">content_copy</span>
+                                        Lưu mã vào ví ưu đãi
+                                    </button>
+                                </form>
+                            @endif
                         @else
                             <a href="{{ route('login') }}" class="relative z-10 block w-full rounded-xl bg-blue-600 py-2.5 text-center text-xs font-bold text-white shadow-md transition hover:bg-blue-700">
                                 Đăng nhập để lưu mã
