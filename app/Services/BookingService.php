@@ -24,10 +24,6 @@ use Illuminate\Support\Str;
 
 class BookingService
 {
-    public const CUSTOMER_REFUND_CUTOFF_HOURS = 24;
-
-    public const CUSTOMER_REFUND_PERCENTAGE = 100;
-
     protected CourtAvailabilityService $availabilityService;
 
     protected PricingService $pricingService;
@@ -953,7 +949,7 @@ class BookingService
         return $this->invoiceService->issueForBooking($booking, $payment);
     }
 
-    public function cancellationPolicy(Booking $booking, bool $customerCancellation = false): array
+    public function cancellationPolicy(Booking $booking): array
     {
         $items = $booking->relationLoaded('items') ? $booking->items : $booking->items()->get();
         $startsAt = $items
@@ -965,7 +961,7 @@ class BookingService
         $defaultCutoffHours = PlatformSetting::read('booking_cancel_cutoff_hours', (int) config('booking.cancellation.cutoff_hours', 24));
         $defaultRefundPercentage = PlatformSetting::read('booking_refund_percentage', (float) config('booking.cancellation.refund_percentage', 100));
         $rules = collect();
-        if (! $customerCancellation && $venue) {
+        if ($venue) {
             $venuePolicies = $venue->relationLoaded('cancellationPolicies')
                 ? $venue->cancellationPolicies
                 : $venue->cancellationPolicies()->get();
@@ -973,15 +969,6 @@ class BookingService
                 'min_hours_before_start' => (int) $policy->min_hours_before_start,
                 'refund_percentage' => min(100, max(0, (float) $policy->refund_percentage)),
             ])->sortByDesc('min_hours_before_start')->values();
-        }
-
-        // KH25 has a fixed customer cancellation rule. Venue-configured rules
-        // continue to apply to staff/admin cancellations.
-        if ($customerCancellation) {
-            $rules = collect([[
-                'min_hours_before_start' => self::CUSTOMER_REFUND_CUTOFF_HOURS,
-                'refund_percentage' => self::CUSTOMER_REFUND_PERCENTAGE,
-            ]]);
         }
 
         // Keep the old single-rule columns and global settings as a fallback
@@ -1012,7 +999,7 @@ class BookingService
 
         $now = now();
         $canCancel = $startsAt->gt($now);
-        $hoursUntilStart = round(($startsAt->getTimestamp() - $now->getTimestamp()) / 3600, 2);
+        $hoursUntilStart = ($startsAt->getTimestamp() - $now->getTimestamp()) / 3600;
         $matchedRule = $rules->first(fn (array $rule): bool => $hoursUntilStart >= $rule['min_hours_before_start']);
         $refundPercentage = $matchedRule ? (float) $matchedRule['refund_percentage'] : 0.0;
         $refundEligible = $canCancel && $matchedRule !== null && $refundPercentage > 0;
@@ -1033,11 +1020,7 @@ class BookingService
             'hours_until_start' => max(0, $hoursUntilStart),
             'matched_rule' => $matchedRule,
             'rules' => $rules->all(),
-            'message' => ! $canCancel
-                ? 'Không thể hủy sau khi khung giờ đã bắt đầu.'
-                : ($refundEligible
-                    ? "Nếu hủy ngay, hệ thống sẽ tạo yêu cầu hoàn {$refundPercentage}% số tiền đã thanh toán để quản trị viên duyệt và xử lý."
-                    : "Có thể hủy, nhưng do hủy trong vòng {$cutoffHours} giờ trước giờ bắt đầu nên không được hoàn tiền."),
+            'message' => $message,
         ];
     }
 
@@ -1105,9 +1088,9 @@ class BookingService
     /**
      * Cancel booking, release time slot, and record status history.
      */
-    public function cancelBooking(Booking $booking, User $user, string $reason, bool $customerCancellation = false): array
+    public function cancelBooking(Booking $booking, User $user, string $reason): array
     {
-        return DB::transaction(function () use ($booking, $user, $reason, $customerCancellation) {
+        return DB::transaction(function () use ($booking, $user, $reason) {
             $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
             if ($booking->status === 'cancelled') {
                 return ['success' => false, 'message' => 'Đơn đặt sân này đã được hủy trước đó.'];
@@ -1121,7 +1104,7 @@ class BookingService
                 return ['success' => false, 'message' => 'Không tìm thấy khung giờ của đơn để xác thực việc hủy.'];
             }
 
-            $policy = $this->cancellationPolicy($booking->setRelation('items', $items), $customerCancellation);
+            $policy = $this->cancellationPolicy($booking->setRelation('items', $items));
             if (! $policy['can_cancel']) {
                 return ['success' => false, 'message' => $policy['message']];
             }
@@ -1152,29 +1135,13 @@ class BookingService
                     continue;
                 }
 
-                $refundTotal += $refundAmount;
-                $refundId = DB::table('refunds')->insertGetId([
-                    'booking_id' => $booking->id,
-                    'payment_transaction_id' => $payment->id,
-                    'amount' => $refundAmount,
-                    'reason' => $reason,
-                    'status' => 'pending',
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                if (DB::table('refunds')->where('payment_transaction_id', $payment->id)
+                    ->whereIn('status', ['pending', 'approved', 'processed'])->exists()) {
+                    continue;
+                }
 
-                DB::table('payment_events')->insert([
-                    'payment_transaction_id' => $payment->id,
-                    'event_type' => 'refund_requested',
-                    'payload' => json_encode([
-                        'refund_id' => $refundId,
-                        'booking_code' => $booking->booking_code,
-                        'amount' => $refundAmount,
-                        'reason' => $reason,
-                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                $this->createAutomaticRefund($booking, $payment, $refundAmount, $reason);
+                $refundTotal += $refundAmount;
             }
 
             $booking->update(['status' => 'cancelled']);
@@ -1182,7 +1149,7 @@ class BookingService
             $this->releaseServiceInventory($booking);
 
             $historyReason = $reason.($refundTotal > 0
-                ? ' | Yêu cầu hoàn '.number_format($refundTotal, 2, '.', '').' đang chờ admin duyệt theo chính sách.'
+                ? ' | Đã tự động hoàn '.number_format($refundTotal, 2, '.', '').' theo chính sách.'
                 : ' | Không hoàn tiền theo chính sách.');
             $booking->statusHistories()->create([
                 'old_status' => $oldStatus,
@@ -1193,7 +1160,7 @@ class BookingService
 
             $message = 'Đã hủy đơn đặt sân. Khung giờ đã được giải phóng.';
             if ($refundTotal > 0) {
-                $message .= ' Yêu cầu hoàn '.number_format($refundTotal, 0, ',', '.').' đ đang chờ quản trị viên duyệt và xử lý.';
+                $message .= ' Đã tự động cộng '.number_format($refundTotal, 0, ',', '.').' đ vào Ví GoSport theo chính sách.';
             } elseif (! $payments->contains(fn (PaymentTransaction $payment) => $payment->status === 'succeeded' && (float) $payment->amount > 0)) {
                 $message .= ' Đơn chưa phát sinh khoản thanh toán thành công nên không có khoản hoàn tiền.';
             } elseif (! $policy['refund_eligible']) {
