@@ -5,7 +5,7 @@
 
 @php
     $statusLabels = [
-        'pending_payment' => 'Chờ thanh toán', 'confirmed' => 'Đã xác nhận', 'checked_in' => 'Đã đến',
+        'pending_payment' => 'Chờ thanh toán', 'confirmed' => 'Chưa xác nhận', 'checked_in' => 'Đã đến',
         'completed' => 'Hoàn thành', 'cancelled' => 'Đã hủy', 'expired' => 'Hết hạn', 'no_show' => 'Không đến',
     ];
 @endphp
@@ -41,7 +41,7 @@
                             <td class="px-4 py-3"><a href="{{ route('admin.bookings.show', $booking->id) }}" class="font-mono font-bold text-blue-700">{{ $booking->booking_code }}</a></td>
                             <td class="px-4 py-3">{{ $booking->booking_date->format('d/m/Y') }}</td>
                             <td class="px-4 py-3">{{ $booking->venue->name }} · {{ $booking->items->map(fn ($item) => $item->court->name.' '.substr($item->start_time, 0, 5))->join(', ') }}</td>
-                            <td class="px-4 py-3">{{ $statusLabels[$booking->status] ?? $booking->status }}</td>
+                            <td class="px-4 py-3">{{ $booking->status === 'confirmed' && $booking->payment_status === 'paid' ? 'Đã thanh toán' : ($statusLabels[$booking->status] ?? $booking->status) }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="4" class="p-6 text-center text-slate-500">Chưa có đơn nào.</td></tr>

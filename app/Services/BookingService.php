@@ -402,8 +402,8 @@ class BookingService
         }
     }
 
-    /** Return a voucher use for a booking that was cancelled or expired before its payment completed. */
-    public function releaseVoucherRedemption(Booking $booking, string $reason): void
+    /** Return a voucher use when its booking is cancelled or expires. */
+    public function releaseVoucherRedemption(Booking $booking, string $reason): bool
     {
         $redemption = VoucherRedemption::query()
             ->where('booking_id', $booking->id)
@@ -412,7 +412,7 @@ class BookingService
             ->first();
 
         if (! $redemption) {
-            return;
+            return false;
         }
 
         $voucher = Voucher::query()->whereKey($redemption->voucher_id)->lockForUpdate()->first();
@@ -425,6 +425,8 @@ class BookingService
             'released_at' => now(),
             'release_reason' => $reason,
         ]);
+
+        return true;
     }
 
     /**
@@ -1154,9 +1156,7 @@ class BookingService
             }
 
             $booking->update(['status' => 'cancelled']);
-            if ($oldStatus === 'pending_payment') {
-                $this->releaseVoucherRedemption($booking, 'Đơn bị hủy khi đang chờ thanh toán.');
-            }
+            $voucherReturned = $this->releaseVoucherRedemption($booking, 'Đơn đặt sân đã được hủy thành công.');
             $this->releaseServiceInventory($booking);
 
             $historyReason = $reason.($refundTotal > 0
@@ -1177,11 +1177,15 @@ class BookingService
             } else {
                 $message .= ' Đơn chưa phát sinh khoản thanh toán thành công nên không có khoản hoàn tiền.';
             }
+            if ($voucherReturned) {
+                $message .= ' Voucher đã được hoàn lại vào kho voucher của bạn.';
+            }
 
             return [
                 'success' => true,
                 'message' => $message,
                 'refund_amount' => $refundTotal,
+                'voucher_returned' => $voucherReturned,
                 'booking' => $booking,
             ];
         });
@@ -1243,9 +1247,7 @@ class BookingService
 
             $oldStatus = $booking->status;
             $booking->update(['status' => 'cancelled']);
-            if ($oldStatus === 'pending_payment') {
-                $this->releaseVoucherRedemption($booking, 'Đơn bị hủy khi đang chờ thanh toán do sân ngừng hoạt động.');
-            }
+            $this->releaseVoucherRedemption($booking, 'Đơn bị hủy do sân ngừng hoạt động theo kế hoạch.');
             $this->releaseServiceInventory($booking);
             $booking->statusHistories()->create([
                 'old_status' => $oldStatus,

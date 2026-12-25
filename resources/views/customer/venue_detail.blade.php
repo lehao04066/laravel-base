@@ -500,7 +500,7 @@
 
             <div class="mt-4">
                 <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Chọn voucher của bạn</label>
-                <select name="voucher_code" class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 focus:outline-none focus:border-blue-600 transition">
+                <select name="voucher_code" x-model="selectedVoucherCode" class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 focus:outline-none focus:border-blue-600 transition">
                     <option value="">Không sử dụng voucher</option>
                     @forelse($savedVouchers as $voucher)
                         <option value="{{ $voucher->code }}" @selected(old('voucher_code') === $voucher->code)>
@@ -512,6 +512,21 @@
                 </select>
                 @error('voucher_code')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                 <p class="mt-2 text-[11px] text-slate-500">Chỉ hiển thị voucher bạn đã lưu, còn hạn và chưa sử dụng. Hệ thống vẫn kiểm tra lại điều kiện khi đặt sân.</p>
+                <div x-cloak x-show="selectedVoucher" class="mt-3 rounded-xl border border-emerald-200 bg-white p-4 text-xs">
+                    <div class="flex justify-between gap-3 text-slate-600">
+                        <span>Giá trước khi giảm</span>
+                        <span class="font-semibold" x-text="formatMoney(totalPrice)"></span>
+                    </div>
+                    <div class="mt-2 flex justify-between gap-3 text-emerald-700">
+                        <span>Voucher <span class="font-semibold" x-text="selectedVoucher ? selectedVoucher.title : ''"></span></span>
+                        <span class="font-bold" x-text="'-' + formatMoney(voucherDiscountAmount)"></span>
+                    </div>
+                    <p x-show="!voucherEligible" class="mt-2 text-rose-600" x-text="voucherMinimumMessage"></p>
+                    <div class="mt-3 flex justify-between gap-3 border-t border-slate-100 pt-3 text-sm font-extrabold text-slate-900">
+                        <span>Tổng sau voucher</span>
+                        <span class="text-blue-700" x-text="formatMoney(discountedTotalPrice)"></span>
+                    </div>
+                </div>
             </div>
 
         </div>
@@ -573,8 +588,11 @@
 
             <div class="flex items-center gap-5 w-full sm:w-auto justify-between sm:justify-end">
                 <div class="text-right">
-                        <span class="text-xs text-slate-500 block font-medium">Tổng tiền</span>
-                    <span class="text-2xl sm:text-3xl font-extrabold text-blue-600 font-headline" x-text="formatMoney(totalPrice)"></span>
+                    <span class="text-xs text-slate-500 block font-medium" x-text="selectedVoucher ? 'Tổng sau voucher' : 'Tổng tiền'"></span>
+                    <span class="text-2xl sm:text-3xl font-extrabold text-blue-600 font-headline" x-text="formatMoney(discountedTotalPrice)"></span>
+                    <span x-show="selectedVoucher" class="block text-[11px] text-slate-400 line-through" x-text="'Trước giảm: ' + formatMoney(totalPrice)"></span>
+                    <span x-show="selectedVoucher && voucherEligible" class="block text-[11px] font-semibold text-emerald-700" x-text="'Voucher giảm: ' + formatMoney(voucherDiscountAmount)"></span>
+                    <span x-show="selectedVoucher && !voucherEligible" class="block text-[11px] font-semibold text-rose-600">Chưa đủ điều kiện áp dụng voucher</span>
                     <span class="block text-xs font-semibold text-emerald-700">Trả ngay: <span x-text="formatMoney(dueNow)"></span></span>
                 </div>
 
@@ -631,6 +649,15 @@ function bookingApp(slotAvailabilityByCourt) {
         maxDurationHours: @json((float) config('booking.max_duration_hours', 4)),
         serviceQuantities: @json($products->mapWithKeys(fn ($product) => [(string) $product->id => (int) old('services.'.$product->id, 0)])->all()),
         servicePrices: @json($products->mapWithKeys(fn ($product) => [(string) $product->id => (float) $product->selling_price])->all()),
+        selectedVoucherCode: @js(old('voucher_code', '')),
+        savedVouchers: @js($savedVouchers->map(fn ($voucher) => [
+            'code' => $voucher->code,
+            'title' => $voucher->title,
+            'discount_type' => $voucher->discount_type,
+            'discount_value' => (float) $voucher->discount_value,
+            'min_order_amount' => (float) $voucher->min_order_amount,
+            'max_discount_amount' => (float) $voucher->max_discount_amount,
+        ])->values()),
         paymentMode: @json(old('payment_mode', 'deposit')),
         depositPercentage: @json((float) config('booking.deposit_percentage', 30)),
 
@@ -829,16 +856,44 @@ function bookingApp(slotAvailabilityByCourt) {
             }, 0);
         },
 
+        get selectedVoucher() {
+            return this.savedVouchers.find(voucher => voucher.code === this.selectedVoucherCode) || null;
+        },
+
+        get voucherEligible() {
+            return !this.selectedVoucher || this.totalPrice >= Number(this.selectedVoucher.min_order_amount || 0);
+        },
+
+        get voucherMinimumMessage() {
+            if (!this.selectedVoucher || this.voucherEligible) return '';
+            return `Voucher cần đơn tối thiểu ${this.formatMoney(Number(this.selectedVoucher.min_order_amount || 0))}.`;
+        },
+
+        get voucherDiscountAmount() {
+            if (!this.selectedVoucher || !this.voucherEligible) return 0;
+            const voucher = this.selectedVoucher;
+            let discount = voucher.discount_type === 'percent'
+                ? this.totalPrice * Number(voucher.discount_value || 0) / 100
+                : Math.min(this.totalPrice, Number(voucher.discount_value || 0));
+            const maximumDiscount = Number(voucher.max_discount_amount || 0);
+            if (maximumDiscount > 0) discount = Math.min(discount, maximumDiscount);
+            return Math.min(this.totalPrice, discount);
+        },
+
+        get discountedTotalPrice() {
+            return Math.max(0, this.totalPrice - this.voucherDiscountAmount);
+        },
+
         get depositDue() {
-            return Math.min(this.totalPrice, Math.round(this.totalPrice * this.depositPercentage / 100));
+            return Math.min(this.discountedTotalPrice, Math.round(this.discountedTotalPrice * this.depositPercentage / 100));
         },
 
         get balanceDue() {
-            return Math.max(0, this.totalPrice - this.depositDue);
+            return Math.max(0, this.discountedTotalPrice - this.depositDue);
         },
 
         get dueNow() {
-            return this.paymentMode === 'deposit' ? this.depositDue : this.totalPrice;
+            return this.paymentMode === 'deposit' ? this.depositDue : this.discountedTotalPrice;
         },
 
         formatMoney(amount) {

@@ -31,6 +31,9 @@ class WalletController extends Controller
                 ->where('vouchers.is_active', true)
                 ->whereDate('vouchers.start_date', '<=', now())
                 ->whereDate('vouchers.end_date', '>=', now())
+                ->with(['redemptions' => fn ($query) => $query
+                    ->where('user_id', $user->id)
+                    ->whereNull('released_at')])
                 ->orderBy('vouchers.end_date')
                 ->get()
             : collect();
