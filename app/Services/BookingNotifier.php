@@ -33,7 +33,7 @@ class BookingNotifier
             $customer = $confirmedBooking?->user;
             $startTime = $confirmedBooking?->items->min('start_time');
 
-            if (! $confirmedBooking || ! $customer || ! filled($customer->email) || ! $startTime) {
+            if (! $confirmedBooking || $confirmedBooking->status !== 'confirmed' || ! $customer || ! filled($customer->email) || ! $startTime) {
                 return;
             }
 

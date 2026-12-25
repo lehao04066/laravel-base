@@ -1267,7 +1267,7 @@ class GoSportCondensedFeatureTest extends TestCase
         app(BookingService::class)->createBooking($this->client2, $this->venue, $date, [
             ['court_id' => $this->court2->id, 'start_time' => '11:00', 'end_time' => '12:00'],
         ]);
-        $data = ['court_id' => $this->court2->id, 'booking_date' => $date, 'start_time' => '11:00'];
+        $data = ['court_id' => $this->court2->id, 'booking_date' => $date, 'start_time' => '11:00', 'admin_note' => 'Đổi lịch theo yêu cầu'];
         $this->actingAs($this->admin)->post(route('admin.bookings.reschedule', $booking), $data)
             ->assertSessionHas('error');
         $this->assertEquals($this->court1->id, $booking->items()->firstOrFail()->court_id);
@@ -1310,7 +1310,7 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->assertSame($originalAmount, $booking->fresh()->final_amount);
     }
 
-    public function test_kh18_wallet_refund_is_processed_automatically_without_admin_approval(): void
+    public function test_kh18_wallet_refund_waits_for_admin_approval(): void
     {
         $booking = $this->checklistBooking();
         $payment = app(BookingService::class)->recordPayment($booking, $this->admin, 30000, 'cash');
@@ -1319,9 +1319,9 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->actingAs($this->client1)->post(route('my-bookings.cancel', $booking), ['reason' => 'Khách đổi kế hoạch'])
             ->assertSessionHas('success');
         $refund = \App\Models\Refund::where('booking_id', $booking->id)->sole();
-        $this->assertEquals(40000, $wallet->fresh()->balance);
-        $this->assertSame(1, $wallet->ledgerEntries()->where('type', 'refund')->count());
-        $this->assertSame('processed', $refund->status);
+        $this->assertEquals(10000, $wallet->fresh()->balance);
+        $this->assertSame(0, $wallet->ledgerEntries()->where('type', 'refund')->count());
+        $this->assertSame('pending', $refund->status);
         $this->assertNull($refund->processed_by_user_id);
     }
 
@@ -1393,7 +1393,7 @@ class GoSportCondensedFeatureTest extends TestCase
         }
         app(BookingService::class)->recordPayment($booking, $this->admin, 30000, 'cash');
         $this->actingAs($this->admin)->post(route('admin.bookings.reschedule', $booking), [
-            'court_id' => $this->court2->id, 'booking_date' => $date->toDateString(), 'start_time' => '18:00',
+            'court_id' => $this->court2->id, 'booking_date' => $date->toDateString(), 'start_time' => '18:00', 'admin_note' => 'Đổi lịch theo yêu cầu',
         ])->assertSessionHas('success');
         $changed = $booking->fresh();
         $this->assertEquals(200000, $changed->items()->sole()->amount);
@@ -1420,7 +1420,7 @@ class GoSportCondensedFeatureTest extends TestCase
         ]);
         $service->recordPayment($booking, $this->admin, 150000, 'cash');
         $this->actingAs($this->admin)->post(route('admin.bookings.reschedule', $booking), [
-            'court_id' => $this->court2->id, 'booking_date' => $date, 'start_time' => '10:00',
+            'court_id' => $this->court2->id, 'booking_date' => $date, 'start_time' => '10:00', 'admin_note' => 'Đổi lịch theo yêu cầu',
         ])->assertSessionHas('error');
         $this->assertEquals(200000, $booking->fresh()->final_amount);
         $this->assertSame('18:00:00', $booking->items()->sole()->start_time);
@@ -1434,7 +1434,7 @@ class GoSportCondensedFeatureTest extends TestCase
             ['court_id' => $this->court1->id, 'start_time' => '18:00', 'end_time' => '19:00'],
         ]);
         $this->actingAs($this->admin)->post(route('admin.bookings.reschedule', $booking), [
-            'court_id' => $this->court2->id, 'booking_date' => $date, 'start_time' => '10:00',
+            'court_id' => $this->court2->id, 'booking_date' => $date, 'start_time' => '10:00', 'admin_note' => 'Đổi lịch theo yêu cầu',
         ])->assertSessionHas('success');
         $this->assertEquals(120000, $booking->fresh()->outstandingAmount());
         $this->assertEquals(120000, $booking->paymentTransactions()->where('status', 'pending')->sole()->amount);

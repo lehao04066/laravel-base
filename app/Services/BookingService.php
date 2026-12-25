@@ -1153,7 +1153,28 @@ class BookingService
                 }
 
                 $refundTotal += $refundAmount;
-                $this->createAutomaticRefund($booking, $payment, $refundAmount, $reason);
+                $refundId = DB::table('refunds')->insertGetId([
+                    'booking_id' => $booking->id,
+                    'payment_transaction_id' => $payment->id,
+                    'amount' => $refundAmount,
+                    'reason' => $reason,
+                    'status' => 'pending',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                DB::table('payment_events')->insert([
+                    'payment_transaction_id' => $payment->id,
+                    'event_type' => 'refund_requested',
+                    'payload' => json_encode([
+                        'refund_id' => $refundId,
+                        'booking_code' => $booking->booking_code,
+                        'amount' => $refundAmount,
+                        'reason' => $reason,
+                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
             }
 
             $booking->update(['status' => 'cancelled']);
@@ -1161,7 +1182,7 @@ class BookingService
             $this->releaseServiceInventory($booking);
 
             $historyReason = $reason.($refundTotal > 0
-                ? ' | Đã tự động hoàn '.number_format($refundTotal, 2, '.', '').' theo chính sách.'
+                ? ' | Yêu cầu hoàn '.number_format($refundTotal, 2, '.', '').' đang chờ admin duyệt theo chính sách.'
                 : ' | Không hoàn tiền theo chính sách.');
             $booking->statusHistories()->create([
                 'old_status' => $oldStatus,
