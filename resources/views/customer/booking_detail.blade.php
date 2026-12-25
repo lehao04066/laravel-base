@@ -364,7 +364,7 @@
             @endif
         </div>
 
-        <p class="mt-4 text-sm text-slate-600">Sau khi xác nhận, đơn sẽ chuyển sang trạng thái đã hủy và khung giờ được trả lại. Nếu đủ điều kiện, yêu cầu hoàn tiền sẽ được gửi đến quản trị viên để duyệt và xử lý.</p>
+        <p class="mt-4 text-sm text-slate-600">Sau khi xác nhận, đơn sẽ chuyển sang trạng thái đã hủy và khung giờ được trả lại. Khoản đủ điều kiện hoàn sẽ được tự động cộng vào Ví GoSport.</p>
 
         <form method="POST" action="{{ route('my-bookings.cancel', $booking->booking_code) }}" class="mt-6 flex justify-end gap-2">
             @csrf

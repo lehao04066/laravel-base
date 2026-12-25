@@ -841,8 +841,8 @@ class GoSportCondensedFeatureTest extends TestCase
             $refunds = \App\Models\Refund::where('booking_id', $booking->id);
             $this->assertSame($refundable ? 1 : 0, $refunds->count());
             if ($refundable) {
-                $this->assertEquals(30000, $refunds->value('amount'));
-                $this->assertSame('pending', $refunds->value('status'));
+                $this->assertEquals(15000, $refunds->value('amount'));
+                $this->assertSame('processed', $refunds->value('status'));
                 $this->post(route('my-bookings.cancel', $booking), ['reason' => 'Gửi lại'])->assertSessionHas('error');
                 $this->assertSame(1, $refunds->count());
             }
@@ -1310,7 +1310,31 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->assertSame($originalAmount, $booking->fresh()->final_amount);
     }
 
-    public function test_kh18_wallet_refund_waits_for_admin_approval(): void
+    public function test_customer_cancellation_uses_venue_refund_tiers(): void
+    {
+        $this->travelTo(Carbon::parse('2030-01-07 10:00:00'));
+        $booking = $this->checklistBooking('2030-01-08');
+        $this->venue->cancellationPolicies()->createMany([
+            ['min_hours_before_start' => 2, 'refund_percentage' => 100],
+            ['min_hours_before_start' => 1, 'refund_percentage' => 50],
+        ]);
+        $this->get(route('venues.show', $this->venue->slug))->assertOk()
+            ->assertSee('Hủy trước ít nhất 2 giờ được hoàn 100%')
+            ->assertSee('Hủy trước ít nhất 1 giờ được hoàn 50%');
+        $service = app(BookingService::class);
+        foreach (['08:00' => 100, '09:00' => 50, '09:30' => 0] as $time => $percentage) {
+            $this->travelTo(Carbon::parse('2030-01-08 '.$time));
+            $this->assertEquals($percentage, $service->cancellationPolicy($booking->fresh())['refund_percentage']);
+        }
+        $this->travelTo(Carbon::parse('2030-01-08 09:00'));
+        $service->recordPayment($booking, $this->admin, 30000, 'cash');
+        $this->actingAs($this->client1)->post(route('my-bookings.cancel', $booking), ['reason' => 'Đổi kế hoạch'])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('refunds', ['booking_id' => $booking->id, 'amount' => 15000, 'status' => 'processed']);
+        $this->assertDatabaseHas('wallet_accounts', ['user_id' => $this->client1->id, 'balance' => 15000]);
+    }
+
+    public function test_kh18_wallet_refund_is_credited_automatically(): void
     {
         $booking = $this->checklistBooking();
         $payment = app(BookingService::class)->recordPayment($booking, $this->admin, 30000, 'cash');
@@ -1319,10 +1343,13 @@ class GoSportCondensedFeatureTest extends TestCase
         $this->actingAs($this->client1)->post(route('my-bookings.cancel', $booking), ['reason' => 'Khách đổi kế hoạch'])
             ->assertSessionHas('success');
         $refund = \App\Models\Refund::where('booking_id', $booking->id)->sole();
-        $this->assertEquals(10000, $wallet->fresh()->balance);
-        $this->assertSame(0, $wallet->ledgerEntries()->where('type', 'refund')->count());
-        $this->assertSame('pending', $refund->status);
+        $this->assertEquals(40000, $wallet->fresh()->balance);
+        $this->assertSame(1, $wallet->ledgerEntries()->where('type', 'refund')->count());
+        $this->assertSame('processed', $refund->status);
+        $this->assertNotNull($refund->processed_at);
         $this->assertNull($refund->processed_by_user_id);
+        $this->post(route('my-bookings.cancel', $booking), ['reason' => 'Gửi lại'])->assertSessionHas('error');
+        $this->assertEquals(40000, $wallet->fresh()->balance);
     }
 
     public function test_kh11_monthly_preview_identifies_conflict_and_preserves_end_of_month(): void

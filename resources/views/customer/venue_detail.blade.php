@@ -636,7 +636,19 @@
                     <li><strong>Đặt cọc:</strong> Mặc định thanh toán trước {{ rtrim(rtrim(number_format((float) config('booking.deposit_percentage', 30), 2, '.', ''), '0'), '.') }}% để giữ sân; phần còn lại thanh toán qua VNPay hoặc tại quầy.</li>
                     <li><strong>Xác nhận đơn:</strong> Thanh toán bằng Ví GoSport được xác nhận ngay; thanh toán VNPay được xác nhận sau khi cổng thanh toán phản hồi thành công.</li>
                     <li><strong>Khóa slot chống trùng:</strong> Hệ thống tự động khóa khung giờ trong giao dịch đảm bảo không ai có thể đặt trùng sân của bạn.</li>
-                    <li><strong>Hủy và hoàn tiền:</strong> Hủy trước giờ chơi ít nhất {{ \App\Services\BookingService::CUSTOMER_REFUND_CUTOFF_HOURS }} giờ được hoàn {{ \App\Services\BookingService::CUSTOMER_REFUND_PERCENTAGE }}% số tiền đã thanh toán. Hủy sát giờ khi sân chưa bắt đầu thì không hoàn tiền. Từ giờ bắt đầu, đơn không thể hủy. Yêu cầu hoàn tiền cần quản trị viên duyệt và xử lý.</li>
+                    <li>
+                        <strong>Hủy và hoàn tiền:</strong>
+                        @if ($venue->cancellationPolicies->isNotEmpty())
+                            Theo các mốc của chủ sân
+                            @foreach ($venue->cancellationPolicies->sortByDesc('min_hours_before_start') as $policy)
+                                Hủy trước ít nhất {{ $policy->min_hours_before_start }} giờ được hoàn {{ (float) $policy->refund_percentage }}%{{ $loop->last ? '.' : ';' }}
+                            @endforeach
+                            Dưới mốc thấp nhất không được hoàn tiền.
+                        @else
+                            Hủy trước ít nhất {{ (int) ($venue->cancellation_cutoff_hours ?? $defaultCancellationCutoffHours) }} giờ được hoàn {{ (float) ($venue->cancellation_refund_percentage ?? $defaultCancellationRefundPercentage) }}%. Dưới mốc này không được hoàn tiền.
+                        @endif
+                        Tiền hoàn tự động vào Ví GoSport. Từ giờ bắt đầu, đơn không thể hủy.
+                    </li>
                 </ul>
             </div>
         </div>
