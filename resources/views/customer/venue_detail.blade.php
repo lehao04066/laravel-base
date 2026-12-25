@@ -301,7 +301,7 @@
                     <select id="time-slot-filter" x-model="selectedTimeSlot" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 focus:border-blue-600 focus:outline-none">
                         <option value="all">Tất cả khung giờ</option>
                         @foreach($timeFilters as $timeFilter)
-                            <option value="{{ $timeFilter['start_time'] }}">{{ $timeFilter['display_time'] }}</option>
+                            <option value="{{ $timeFilter['start_time'] }}" :hidden="isPastTime('{{ $timeFilter['start_time'] }}')" :disabled="isPastTime('{{ $timeFilter['start_time'] }}')">{{ $timeFilter['display_time'] }}</option>
                         @endforeach
                     </select>
                     <p class="mt-1 text-[11px] text-slate-500">Chỉ hiện các sân còn trống trong giờ đã chọn.</p>
@@ -402,6 +402,7 @@
                         <!-- Slots Grid -->
                         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2.5">
                             @foreach($slots as $slot)
+                                @continue($slot['status'] === 'past')
                                 @php
                                     $isUnavailable = !$slot['is_available'];
                                     $isPeak = $slot['is_peak'];
@@ -410,7 +411,7 @@
                                     data-slot-button
                                     data-court-id="{{ $court->id }}"
                                     data-start-time="{{ $slot['start_time'] }}"
-                                    x-show="selectedTimeSlot === 'all' || selectedTimeSlot === '{{ $slot['start_time'] }}'"
+                                    x-show="slotStatus({{ $court->id }}, '{{ $slot['start_time'] }}') !== 'past' && (selectedTimeSlot === 'all' || selectedTimeSlot === '{{ $slot['start_time'] }}')"
                                     :disabled="slotStatus({{ $court->id }}, '{{ $slot['start_time'] }}') === 'past'"
                                     @click="handleSlot({{ $court->id }}, {{ \Illuminate\Support\Js::from($court->name) }}, '{{ $slot['start_time'] }}', '{{ $slot['end_time'] }}', '{{ $slot['display_time'] }}', {{ $slot['price'] }})"
                                     :class="isSlotSelected({{ $court->id }}, '{{ $slot['start_time'] }}') 
@@ -743,6 +744,9 @@ function bookingApp(slotAvailabilityByCourt) {
                 }
             }));
 
+            if (this.selectedTimeSlot !== 'all' && this.isPastTime(this.selectedTimeSlot)) {
+                this.selectedTimeSlot = 'all';
+            }
             const availability = this.slotAvailabilityByCourt;
             this.selectedSlots = this.selectedSlots.filter(selected =>
                 this.isSlotAvailable(selected.court_id, selected.start_time)
@@ -758,6 +762,11 @@ function bookingApp(slotAvailabilityByCourt) {
                     else if (state?.status === 'booked') button.dataset.slotStatus = 'booked';
                 });
             });
+        },
+
+        isPastTime(startTime) {
+            const slots = Object.values(this.slotAvailabilityByCourt).flat().filter(slot => slot.start_time === startTime);
+            return slots.length > 0 && slots.every(slot => slot.status === 'past');
         },
 
         slotStatus(courtId, startTime) {

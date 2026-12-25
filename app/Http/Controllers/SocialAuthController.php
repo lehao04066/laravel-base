@@ -134,11 +134,11 @@ class SocialAuthController extends Controller
     {
         $existing = SocialAccount::where('provider', $provider)->where('provider_user_id', $providerId)->first();
         if ($existing && $existing->user_id !== $user->id) {
-            throw new \RuntimeException('Social identity already belongs to another account.');
+            throw new \RuntimeException('Tài khoản đăng nhập mạng xã hội này đã được liên kết với tài khoản khác.');
         }
         $userProvider = SocialAccount::where('user_id', $user->id)->where('provider', $provider)->first();
         if ($userProvider && $userProvider->provider_user_id !== $providerId) {
-            throw new \RuntimeException('The user already linked another identity for this provider.');
+            throw new \RuntimeException('Tài khoản của bạn đã liên kết với một tài khoản khác của nhà cung cấp này.');
         }
 
         SocialAccount::firstOrCreate(

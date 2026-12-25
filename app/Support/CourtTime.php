@@ -11,13 +11,13 @@ final class CourtTime
     public static function minutes(string $time): int
     {
         if (! preg_match('/^(\d{2}):(\d{2})(?::(\d{2}))?$/', $time, $matches)) {
-            throw new InvalidArgumentException('Invalid court time.');
+            throw new InvalidArgumentException('Giờ sân không hợp lệ.');
         }
         $hours = (int) $matches[1];
         $minutes = (int) $matches[2];
         $seconds = (int) ($matches[3] ?? 0);
         if ($minutes > 59 || $seconds !== 0 || $hours > 47 || ($hours === 47 && $minutes > 59)) {
-            throw new InvalidArgumentException('Invalid court time.');
+            throw new InvalidArgumentException('Giờ sân không hợp lệ.');
         }
 
         return $hours * 60 + $minutes;

@@ -20,7 +20,7 @@ class TwilioSmsService
         $messagingService = (string) ($config['messaging_service_sid'] ?? '');
         $from = (string) ($config['from'] ?? '');
         if ($sid === '' || $token === '' || ($messagingService === '' && $from === '')) {
-            throw new RuntimeException('Twilio SMS is enabled but its account credentials or sender are incomplete.');
+            throw new RuntimeException('Dịch vụ SMS Twilio đã bật nhưng chưa cấu hình đầy đủ tài khoản hoặc người gửi.');
         }
 
         $to = $this->toE164($phone);

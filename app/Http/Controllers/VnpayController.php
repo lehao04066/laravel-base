@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Booking;
 use App\Services\VnpayService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class VnpayController extends Controller
@@ -38,6 +39,13 @@ class VnpayController extends Controller
         $success = ($input['vnp_ResponseCode'] ?? '') === '00'
             && ($input['vnp_TransactionStatus'] ?? '') === '00'
             && in_array($settlementCode, ['00', '02'], true);
+
+        if ($success && DB::table('refunds')
+            ->join('payment_transactions', 'refunds.payment_transaction_id', '=', 'payment_transactions.id')
+            ->where('payment_transactions.transaction_code', $input['vnp_TxnRef'] ?? '')
+            ->exists()) {
+            return redirect()->route('my-bookings')->with('error', 'VNPay đã ghi nhận tiền nhưng đơn không thể xác nhận. Hệ thống đã tạo yêu cầu hoàn tiền. Vui lòng không thanh toán lại và liên hệ GoSport.');
+        }
 
         $message = match (true) {
             $success => 'Thanh toán VNPay đã được ghi nhận và trạng thái đơn đã cập nhật.',

@@ -35,11 +35,11 @@
                         <select name="district" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none"><option value="all">Tất cả khu vực</option>@foreach($districts as $district)<option value="{{ $district }}" @selected(request('district') === $district)>{{ $district }}</option>@endforeach</select>
                     </label>
                     <label class="text-xs font-semibold text-slate-600">Giá thấp nhất / giờ
-                        <input type="number" name="min_price" step="10000" value="{{ request('min_price') }}" placeholder="Không giới hạn" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none">
+                        <input type="number" name="min_price" min="0" max="20000000" step="1" value="{{ request('min_price') }}" placeholder="Không giới hạn" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none">
                         @error('min_price')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </label>
                     <label class="text-xs font-semibold text-slate-600">Giá cao nhất / giờ
-                        <input type="number" name="max_price" step="10000" value="{{ request('max_price') }}" placeholder="Không giới hạn" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none">
+                        <input type="number" name="max_price" min="0" max="20000000" step="1" value="{{ request('max_price') }}" placeholder="Không giới hạn" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm focus:border-blue-600 focus:outline-none">
                         @error('max_price')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </label>
                     <label class="text-xs font-semibold text-slate-600">Loại sân
@@ -78,7 +78,7 @@
                 @endif
                 <div class="grid gap-3 rounded-2xl bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto_auto] lg:items-end">
                     <label class="text-xs font-semibold text-slate-600">Ngày chơi
-                        <input type="date" name="date" value="{{ request('date') }}" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
+                        <input type="date" name="date" min="{{ today()->toDateString() }}" value="{{ request('date') }}" class="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none">
                         @error('date')<p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p>@enderror
                     </label>
                     <label class="text-xs font-semibold text-slate-600">Từ giờ
@@ -160,6 +160,27 @@
     const form = document.getElementById('venue-search-form');
     const status = document.getElementById('location-status');
     if (!button || !form) return;
+
+    const dateInput = form.elements.date;
+    const startInput = form.elements.start_time;
+    const updateTimeLimits = () => {
+        const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+        }).formatToParts(new Date()).map(part => [part.type, part.value]));
+        const today = `${parts.year}-${parts.month}-${parts.day}`;
+        dateInput.min = today;
+        startInput.min = dateInput.value === today ? `${parts.hour}:${parts.minute}` : '';
+    };
+    dateInput.addEventListener('change', updateTimeLimits);
+    updateTimeLimits();
+    setInterval(updateTimeLimits, 60000);
+
+    form.querySelectorAll('input[type="number"][min="0"]').forEach(input => {
+        input.addEventListener('input', () => {
+            if (input.value !== '' && Number(input.value) < 0) input.value = '0';
+        });
+    });
 
     button.addEventListener('click', () => {
         if (!navigator.geolocation) {

@@ -116,6 +116,13 @@ class VnpayService
             ]);
         }
 
+        // Đơn chờ đặt sân dùng đúng hạn giữ sân, kể cả khi mở lại VNPay.
+        // Với đơn đã xác nhận, thời hạn này chỉ áp dụng cho lượt thanh toán số dư.
+        $createdAt = now('Asia/Ho_Chi_Minh');
+        $expiresAt = $booking->status === 'pending_payment'
+            ? $booking->created_at->copy()->timezone('Asia/Ho_Chi_Minh')->addMinutes((int) config('booking.payment_hold_minutes', 3))
+            : $createdAt->copy()->addMinutes((int) config('booking.payment_hold_minutes', 3));
+
         $params = [
             'vnp_Version' => config('services.vnpay.version'),
             'vnp_Command' => config('services.vnpay.command'),
@@ -128,7 +135,8 @@ class VnpayService
             'vnp_Locale' => config('services.vnpay.locale'),
             'vnp_ReturnUrl' => $returnUrl,
             'vnp_IpAddr' => $ipAddress,
-            'vnp_CreateDate' => now()->format('YmdHis'),
+            'vnp_CreateDate' => $createdAt->format('YmdHis'),
+            'vnp_ExpireDate' => $expiresAt->format('YmdHis'),
         ];
         ksort($params);
         // VNPay's v2.1.0 PHP sample uses urlencode() for both the signed

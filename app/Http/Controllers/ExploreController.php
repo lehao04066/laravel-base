@@ -32,7 +32,28 @@ class ExploreController extends Controller
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'favorites' => ['nullable', 'boolean'],
+        ], [
+            'min_price.min' => 'Giá thấp nhất không được nhỏ hơn 0 đồng.',
+            'max_price.min' => 'Giá cao nhất không được nhỏ hơn 0 đồng.',
+            'min_price.numeric' => 'Giá thấp nhất phải là một số.',
+            'max_price.numeric' => 'Giá cao nhất phải là một số.',
+            'min_price.max' => 'Giá thấp nhất không được vượt quá 20.000.000 đồng.',
+            'max_price.max' => 'Giá cao nhất không được vượt quá 20.000.000 đồng.',
+            'max_price.gte' => 'Giá cao nhất phải lớn hơn hoặc bằng giá thấp nhất.',
+            'date.after_or_equal' => 'Ngày chơi không được ở trong quá khứ.',
+            'date.date_format' => 'Ngày chơi không hợp lệ.',
+            'date.required_with' => 'Vui lòng chọn ngày chơi khi nhập giờ.',
+            'start_time.required_with' => 'Vui lòng chọn giờ bắt đầu.',
+            'end_time.required_with' => 'Vui lòng chọn giờ kết thúc.',
+            'start_time.date_format' => 'Giờ bắt đầu không hợp lệ.',
+            'end_time.date_format' => 'Giờ kết thúc không hợp lệ.',
         ]);
+
+        if (! empty($filters['date']) && ! empty($filters['start_time'])
+            && $filters['date'] === today()->toDateString()
+            && $filters['start_time'] <= now()->format('H:i')) {
+            return back()->withErrors(['start_time' => 'Giờ bắt đầu đã qua. Vui lòng chọn giờ tiếp theo.'])->withInput();
+        }
 
         if (($filters['favorites'] ?? false) && ! Auth::check()) {
             return redirect()->route('login');

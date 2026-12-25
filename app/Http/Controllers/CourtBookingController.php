@@ -144,6 +144,7 @@ class CourtBookingController extends Controller
 
         $timeFilters = collect($courtSlotsData)
             ->flatMap(fn ($slots) => $slots)
+            ->reject(fn ($slot) => $slot['status'] === 'past')
             ->unique('start_time')
             ->sortBy('start_time')
             ->values();
