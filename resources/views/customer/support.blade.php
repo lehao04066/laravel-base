@@ -8,6 +8,11 @@
         <p class="text-xs font-bold uppercase tracking-wider text-blue-600">Trung tâm hỗ trợ</p>
         <h1 class="mt-1 font-headline text-3xl font-extrabold text-slate-900">Liên hệ cụm sân</h1>
         <p class="mt-2 max-w-2xl text-sm text-slate-500">Yêu cầu được chuyển trực tiếp đến quản trị viên phụ trách cụm sân và quản trị viên tổng của GoSport.</p>
+        <a href="{{ route('customer-support-policy') }}" class="mt-4 inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-700 transition hover:bg-blue-100">
+            <span class="material-symbols-outlined text-base">support_agent</span>
+            Xem chính sách chăm sóc khách hàng
+            <span class="material-symbols-outlined text-sm">arrow_forward</span>
+        </a>
     </div>
 
     <div class="grid gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)]">

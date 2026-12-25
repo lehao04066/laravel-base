@@ -86,6 +86,13 @@ class ContentHubController extends Controller
         return view('customer.terms', compact('terms'));
     }
 
+    public function customerSupportPolicy()
+    {
+        $policy = Post::query()->published()->where('kind', 'support_policy')->latest('published_at')->latest('id')->first();
+
+        return view('customer.support-policy', compact('policy'));
+    }
+
     public function about()
     {
         $about = Post::published()->where('kind', 'about')->latest('published_at')->latest('id')->first();

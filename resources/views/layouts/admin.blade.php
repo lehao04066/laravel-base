@@ -118,6 +118,10 @@
                 <span class="material-symbols-outlined text-base">loyalty</span>
                 <span>CRM &amp; Hội Viên</span>
             </a>
+            <a href="{{ route('admin.customer-care-policy.edit') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.customer-care-policy.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
+                <span class="material-symbols-outlined text-base">support_agent</span>
+                <span>CSKH &amp; Chính Sách</span>
+            </a>
             @if(Auth::user()?->isSuperAdmin())
                 <a class="block px-3 py-2 text-sm" href="{{ route('admin.content.index') }}">Nội dung và banner</a>
                 <a href="{{ route('admin.policies.index') }}" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.policies.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25' : 'hover:bg-slate-800 hover:text-white text-slate-400' }}">
